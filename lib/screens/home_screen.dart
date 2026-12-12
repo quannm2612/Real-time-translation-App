@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../link/link_session.dart';
+import '../link/guest_recovery.dart';
 import '../link/protocol.dart';
 import '../native/native_bridge.dart';
 import '../settings/app_settings.dart';
@@ -69,7 +70,30 @@ class _HomeScreenState extends State<HomeScreen> {
     } catch (_) {}
   }
 
+  bool _canResume = false;
+
+  Future<PairingInfo?> _readRecovery() async {
+    PairingInfo? info;
+    try {
+      info = await GuestRecovery.load().timeout(const Duration(seconds: 2));
+    } catch (_) {}
+    if (mounted) setState(() => _canResume = info != null);
+    return info;
+  }
+
+  Future<void> _forgetRecovery() async {
+    try {
+      await GuestRecovery.clear().timeout(const Duration(seconds: 2));
+      if (mounted) setState(() => _canResume = false);
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Không xóa được phiên cũ / 삭제하지 못했어요.')),
+      );
+    }
+  }
+
   Future<void> _reload() async {
+    unawaited(_readRecovery());
     unawaited(_checkBattery());
     unawaited(_checkAbnormal());
     try {
@@ -118,18 +142,29 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  Future<void> _join() async {
+  Future<void> _join({bool resume = false}) async {
     if (_busy) return;
     _busy = true;
     try {
       if (!await _permissions() || !mounted) return;
-      final info = await Navigator.of(context).push<PairingInfo>(
-        MaterialPageRoute(builder: (_) => const ScanScreen()),
-      );
-      if (info == null || !mounted) return;
+      final info = resume
+          ? await _readRecovery()
+          : await Navigator.of(context).push<PairingInfo>(
+              MaterialPageRoute(builder: (_) => const ScanScreen()),
+            );
+      if (!mounted) return;
+      if (info == null) {
+        if (resume) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Hãy quét lại mã QR / QR 코드를 다시 스캔해 주세요.'),
+          ));
+        }
+        return;
+      }
       await Navigator.of(context).push(MaterialPageRoute<void>(
         builder: (_) => SessionScreen(session: LinkSession.guest(info, _settings)),
       ));
+      if (mounted) await _readRecovery();
     } finally {
       _busy = false;
       unawaited(_checkBattery());
@@ -198,6 +233,20 @@ class _HomeScreenState extends State<HomeScreen> {
               padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.sm, Gap.lg, Gap.xl),
               children: [
                 _intro(),
+                if (_canResume && s != null) ...[
+                  const SizedBox(height: Gap.lg),
+                  Notice(
+                    level: NoticeLevel.info,
+                    icon: Icons.restore,
+                    title: 'Nối lại phiên máy khách / 이전 통역 재연결',
+                    body: 'Chỉ nối lại khi đang ở gần máy chủ cũ. Thao tác này sẽ bật micro. '
+                        '상대방의 통역이 진행 중이면 재연결 시 마이크가 켜져요.',
+                    actions: [
+                      NoticeAction('Xóa / 삭제', _forgetRecovery),
+                      NoticeAction('Nối lại / 재연결', () => _join(resume: true), primary: true),
+                    ],
+                  ),
+                ],
                 if (_abnormal != null) ...[
                   const SizedBox(height: Gap.lg),
                   Notice(
