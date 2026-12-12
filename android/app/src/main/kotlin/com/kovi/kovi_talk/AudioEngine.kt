@@ -330,6 +330,8 @@ class AudioEngine(
             "output" to describe(output),
             "bluetooth" to (isBluetooth(input) || isBluetooth(output) || isBluetooth(comm)),
             "headset" to (isHeadset(output) || isHeadset(comm)),
+            // Cùng điều kiện với canPlayTranslation(): bộ đọc phát theo kênh đàm thoại, không theo loa của app
+            "tts_headset" to (running && isHeadset(currentOutput())),
             "paused_for_call" to pausedForCall,
             "queued" to playQueue.size,
             "dropped" to droppedChunks,

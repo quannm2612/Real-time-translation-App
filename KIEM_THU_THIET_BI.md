@@ -1,4 +1,4 @@
-# Kiểm thử KoVi Talk trên máy thật (bản 5.26)
+# Kiểm thử KoVi Talk trên máy thật (bản 5.27)
 
 Máy chủ = điện thoại Samsung có SIM (của bạn). Máy khách = máy Samsung còn lại (không cần SIM).
 Cách nối mặc định từ bản 5.7: **Điểm phát di động** của máy chủ (xem mục 0b).
@@ -109,6 +109,7 @@ Phần lớn lỗi "tự nhiên ngừng dịch" trên Samsung là do các cài �
 | 4.2f | Đang đeo tai nghe, gọi điện thoại cho máy chủ, nghe 30 giây rồi cúp | Trong ~15 giây tiếng về lại tai nghe (có thể thấy "headset_stuck_restart" trong nhật ký) | Gửi nhật ký máy chủ |
 | 4.2g | Dịch 15 phút bình thường (cả hai cùng nói), rồi Gửi nhật ký máy chủ | Có dòng "Độ trễ 5 phút qua – Đối tác→Tôi … \| Tôi→Đối tác …"; có dòng "Soniox (micro Tôi): đang dùng stt-rt-v6 – v6 + bối cảnh" (và micro Đối tác); nếu thấy "không nhận cấu hình" thì gửi nhật ký ngay | Gửi nhật ký máy chủ để so độ trễ hai chiều |
 | 4.2h | (5.25) Trên **máy khách**: Cài đặt → tốc độ đọc 0.8, tắt "Giữ màn hình sáng", rồi vào phiên | Máy khách đọc chậm hơn rõ; màn hình máy khách tự tắt theo hẹn giờ của máy | |
+| 4.2i | (5.27) Đeo Buds, máy chủ gọi điện 30 giây rồi cúp, đối tác nói liền 5 câu đánh số | Nghe đủ 5 câu (câu đầu có thể trễ tới 10 giây), không câu nào ra loa, không đọc lặp | Gửi nhật ký máy chủ; tìm "TTS drop" và "headset_stuck" |
 | 4.3 | Phiên chạy khi chưa đeo tai nghe | Banner "Chưa dùng được tai nghe"; **không đọc ra loa** (trừ khi bật trong Cài đặt) | |
 | 4.4 | Có cuộc gọi đến (nghe máy 30 giây rồi cúp) trên từng máy | Tạm dừng, máy kia thấy thông báo; cúp máy thì **micro tự mở lại** và dịch tiếp | "phone_call", "resumed", "audio_restarted:hết cuộc gọi" |
 | 4.5 | Gọi Zalo / KakaoTalk (gọi qua app) giữa phiên | Như 4.4, hoặc báo "Micro đang bị app khác dùng"; tắt cuộc gọi là chạy lại | "mic_silenced", "mic_ok" |

@@ -17,6 +17,7 @@ import '../pipeline/host_pipeline.dart';
 import '../settings/app_settings.dart';
 import '../stt/stt_source.dart';
 import '../translation/translation_router.dart';
+import '../version.dart';
 import 'device_health.dart';
 import 'error_alert.dart';
 import 'latency_stats.dart';
@@ -195,24 +196,47 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
   Future<bool> _playbackReady() async {
     if (_stopped || paused || !speakEnabled) return false;
     final current = await NativeBridge.audioRoute().timeout(const Duration(milliseconds: 450));
+    _speechRoute = current;
     if (_stopped || paused || !speakEnabled || current.pausedForCall) return false;
-    return (settings?.speakWithoutHeadset ?? false) || (current.running && current.headset);
+    return (settings?.speakWithoutHeadset ?? false) || (current.running && current.ttsHeadset);
+  }
+
+  /// Đường phát ở lần kiểm gần nhất trước khi đọc.
+  AudioRoute? _speechRoute;
+
+  /// Có tai nghe Bluetooth để dùng mà tiếng chưa sang (không phải đang có cuộc gọi) → app đang tự chuyển / mở lại.
+  bool _routeRecovering() {
+    final r = _speechRoute;
+    return r != null && !r.pausedForCall && !r.ttsHeadset && r.devices.any((d) => d['bluetooth'] == true);
+  }
+
+  /// Đường phát cho dòng nhật ký bỏ câu: biết ngay câu mất vì tai nghe, cuộc gọi hay bộ đọc.
+  String _speechRouteText() {
+    final r = _speechRoute;
+    if (r == null) return 'chưa rõ';
+    return [
+      r.output ?? '?',
+      if (!r.running) 'âm thanh chưa chạy',
+      if (r.pausedForCall) 'đang có cuộc gọi',
+      if (!r.ttsHeadset) r.devices.any((d) => d['bluetooth'] == true) ? 'tai nghe có nối mà tiếng chưa sang' : 'không có tai nghe',
+    ].join(', ');
   }
 
   late final SpeechQueue _speech = SpeechQueue(
     routeReady: _playbackReady,
+    routeRecovering: _routeRecovering,
     // Ước lượng ban đầu (tự chỉnh theo thời gian đọc thật): tiếng Hàn ~160 ms / chữ, tiếng Việt ~75 ms / ký tự
     msPerChar: listenLanguage == 'ko' ? 160 : 75,
     speak: (item, rate) => unawaited(_speakItem(item, rate)),
     onDrop: (item, reason) {
       speechDropped++;
-      _logEvent('TTS drop id=${item.id} reason=$reason');
+      _logEvent('TTS drop id=${item.id} reason=$reason route=${_speechRouteText()} waiting=${_speech.pendingCount}');
       if (reason == 'no_start' || reason == 'no_finish') {
         _clearPlayback();
         unawaited(_safe(NativeBridge.ttsStop, 'dừng câu bị treo'));
       }
       _logEvent(switch (reason) {
-        'route_timeout' => 'Tai nghe chưa sẵn sàng sau 2 giây',
+        'route_timeout' => 'Không đọc một câu: tai nghe chưa sẵn sàng (câu vẫn hiện trên màn hình)',
         'no_finish' => 'Bộ đọc không báo kết thúc',
         'replied' => 'Bỏ đọc một câu cũ: người dùng máy này đã trả lời',
         'stale' => 'Bỏ đọc một câu: đã nói xong quá ${maxQueuedSpeechAgeMs ~/ 1000} giây',
@@ -608,6 +632,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     _subs.add(NativeBridge.audioEvents.listen(_onAudioEvent, onError: (Object e) => _logEvent('Lỗi kênh âm thanh: $e')));
     WidgetsBinding.instance.addObserver(this);
     _logEvent(isHost ? 'Bắt đầu phiên (máy chủ)' : 'Bắt đầu phiên (máy khách)');
+    _logEvent('KoVi Talk $appVersion'); // mỗi phiên tự ghi số bản đang chạy (file gửi đi chỉ ghi bản lúc gửi)
     unawaited(_openEventLog());
     unawaited(_prepareTts());
     final serviceOk = await _safe(
@@ -897,7 +922,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     if (c.flags.contains('translation_error')) return;
     // Lớp chặn cuối: không đọc bản dịch dài bất thường so với câu gốc
     if (c.translatedText.length > c.sourceText.length * 4 + 60) {
-      _spoken.add(c.id);
+      if (_spoken.add(c.id)) _logEvent('TTS skip id=${c.id} reason=too_long');
       return;
     }
     if (ageMs > maxSpeakAgeMs || (speechAgeMs != null && speechAgeMs > maxSpeechAgeMs)) {

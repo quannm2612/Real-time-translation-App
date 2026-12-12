@@ -1,4 +1,4 @@
-# KoVi Talk – Hướng dẫn cài đặt và sử dụng (bản 5.26)
+# KoVi Talk – Hướng dẫn cài đặt và sử dụng (bản 5.27)
 
 KoVi Talk dịch hội thoại trực tiếp Việt ↔ Hàn bằng **hai điện thoại**, mỗi người đeo **một tai nghe Bluetooth**:
 

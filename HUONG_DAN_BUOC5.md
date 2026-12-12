@@ -348,6 +348,31 @@ không phải lúc đọc.
   câu 1, 5, 6; câu chờ quá hạn bị bỏ; tạm dừng bỏ câu chờ; bộ đọc không báo gì vẫn không kẹt) – tổng 201/201 (dart analyze không lỗi).
 - Chưa thử trên máy thật: mục 2.24 trong KIEM_THU_THIET_BI.md.
 
+## Bản 5.27 – câu không còn mất im lặng khi tai nghe chưa sẵn sàng; gộp nhánh codex/kovi-p0-watchdog
+- **Vì sao:** nhật ký máy thật 29/11, phiên 18:36. Sau cuộc gọi lúc 18:53, tiếng kẹt ở loa thoại điện thoại từ 18:54:11 tới
+  hết phiên (16 phút). 18/26 câu Hàn → Việt của phiên rơi vào lúc này và bị bỏ mà nhật ký không ghi gì. Bản 5.21 đã thêm
+  cách tự mở lại âm thanh khi kẹt; bản này giữ câu trong lúc chờ và ghi lý do mỗi lần bỏ câu.
+- **Từ nhánh codex:**
+  - Tai nghe chưa sẵn sàng thì câu chờ trong hàng tối đa 2 giây, không bị bỏ ngay. Không có tai nghe thì vẫn không đọc ra loa.
+  - Bộ đọc: câu bị dừng báo "stopped" (không còn báo "done"); Android từ chối đọc thì thử lại một lần, trong lúc đó các câu sau
+    vẫn chờ; tín hiệu về muộn của lần đọc cũ bị bỏ qua.
+  - Máy vừa "ngủ" dậy (bộ hẹn giờ trễ): gửi ping thử thêm một nhịp trước khi ngắt kết nối. Bấm Tiếp tục thì ping ngay.
+  - Trở lại app thì thử bật lại dịch vụ chạy nền nếu nó đã tắt. Bấm Kết thúc rồi mở phiên mới ngay thì phiên mới không bị tắt theo.
+  - Máy khách: màn hình chính có thẻ "Nối lại phiên máy khách" trong 15 phút nếu app bị đóng giữa phiên (lưu trong kho bảo mật,
+    xóa khi kết thúc phiên).
+- **Thêm ở 5.27:**
+  - Tai nghe Bluetooth vẫn nối mà tiếng chưa sang (app đang chuyển lại / mở lại âm thanh): giữ câu tới **10 giây** thay vì 2.
+    Mỗi lần kẹt chỉ một câu được chờ lâu; kẹt hẳn thì các câu sau bỏ sau 2 giây, không nối đuôi nhau chờ.
+  - Dart và Kotlin dùng chung một điều kiện "bộ đọc sẽ ra tai nghe" (`tts_headset`). Trước đó hai bên có thể lệch nhau
+    → Dart cho đọc, Kotlin từ chối, câu mất ngay.
+  - Nhật ký ghi: số bản ở đầu mỗi phiên ("KoVi Talk 5.27"); mỗi câu bị bỏ có lý do, đường phát và số câu đang chờ, ví dụ
+    "TTS drop id=… reason=route_timeout route=Loa thoại điện thoại, tai nghe có nối mà tiếng chưa sang waiting=0".
+- Test: sim_test/v527_test.dart (6). Bộ đầy đủ 253/253, `dart analyze` không lỗi.
+- Máy ảo (bản release): phiên máy chủ, cuộc gọi giả lập 13 giây → tạm dừng rồi tự mở lại âm thanh; nhật ký ghi "KoVi Talk 5.27";
+  Kết thúc thì dịch vụ nền tắt, không crash. Bộ đọc Android thật: đọc xong, dừng giữa chừng, không tai nghe thì không ra loa,
+  đọc lại được sau khi dừng.
+- **Chưa thử với tai nghe Bluetooth thật** (máy ảo không có Bluetooth): mục 4.2f và 4.2i trong KIEM_THU_THIET_BI.md.
+
 ## Bản 5.26 – đợt 3 trong DE_XUAT_SUA_LOI_V523.md: dọn các lỗi nhỏ còn lại
 - **Hủy bản dịch đang trả dở (mục 2.5).** Bài thử viết trước xác nhận lỗi: sau `abort()` kết nối HTTP tới model vẫn mở
   hơn 5 giây (tới khi máy chủ tự đóng). Giờ đọc phản hồi bằng `StreamSubscription` và hủy nó ngay khi `abort()`:

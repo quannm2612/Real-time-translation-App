@@ -18,6 +18,9 @@ class AudioRoute {
 
   /// Âm thanh đang ra tai nghe (không phải loa điện thoại)
   final bool headset;
+
+  /// Bộ đọc (TTS) sẽ ra tai nghe: kênh đàm thoại đang ở tai nghe. Có thể khác [headset] trong lúc Android đang chuyển.
+  final bool ttsHeadset;
   final bool pausedForCall;
   final String source;
 
@@ -34,10 +37,11 @@ class AudioRoute {
     this.devices = const [],
     this.sdk = 0,
     this.headset = false,
+    bool? ttsHeadset,
     this.pausedForCall = false,
     this.source = 'communication',
     this.restarts = 0,
-  });
+  }) : ttsHeadset = ttsHeadset ?? headset;
 
   factory AudioRoute.fromMap(Map<Object?, Object?>? m) {
     if (m == null) return const AudioRoute(running: false);
@@ -51,6 +55,7 @@ class AudioRoute {
       devices: [for (final d in (m['devices'] as List?) ?? const []) if (d is Map) d.cast<Object?, Object?>()],
       sdk: (m['sdk'] as num?)?.toInt() ?? 0,
       headset: m['headset'] == true,
+      ttsHeadset: m['tts_headset'] as bool?,
       pausedForCall: m['paused_for_call'] == true,
       source: (m['source'] as String?) ?? 'communication',
       restarts: (m['restarts'] as num?)?.toInt() ?? 0,

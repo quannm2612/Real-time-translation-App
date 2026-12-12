@@ -48,6 +48,12 @@ class SpeechQueue {
 
   final Future<bool> Function()? routeReady;
   final Duration routeTimeout;
+
+  /// Tai nghe vẫn nối với máy nhưng âm thanh chưa sang (app đang chuyển lại / mở lại âm thanh, ví dụ sau cuộc gọi):
+  /// câu đang chờ được giữ tới [routeRecoveryTimeout] thay vì [routeTimeout]. Chỉ một câu được chờ lâu cho mỗi lần
+  /// kẹt: kẹt hẳn (máy thật 29/11: 16 phút) thì các câu sau không phải nối đuôi nhau chờ.
+  final bool Function()? routeRecovering;
+  final Duration routeRecoveryTimeout;
   final int maxPending;
   final Duration startTimeout;
   final int catchUpMs;
@@ -66,6 +72,8 @@ class SpeechQueue {
     this.onBusyChanged,
     this.routeReady,
     this.routeTimeout = const Duration(seconds: 2),
+    this.routeRecovering,
+    this.routeRecoveryTimeout = const Duration(seconds: 10),
     this.maxPending = 12,
     this.startTimeout = const Duration(seconds: 8),
     this.catchUpMs = 8000,
@@ -82,6 +90,7 @@ class SpeechQueue {
   double _currentRate = 1;
   bool _started = false;
   bool _waitingRoute = false;
+  bool _longRouteWaitUsed = false;
   int _startedAtMs = 0;
   Timer? _watchdog;
   bool _busy = false;
@@ -201,10 +210,21 @@ class SpeechQueue {
     _started = false;
     if (routeReady != null) {
       _waitingRoute = true;
-      _watchdog = Timer(routeTimeout, () {
+      void giveUp() {
         if (identical(_current, item) && _waitingRoute) {
           onDrop(item, 'route_timeout');
           _next();
+        }
+      }
+
+      _watchdog = Timer(routeTimeout, () {
+        if (!identical(_current, item) || !_waitingRoute) return;
+        final more = routeRecoveryTimeout - routeTimeout;
+        if (more > Duration.zero && !_longRouteWaitUsed && (routeRecovering?.call() ?? false)) {
+          _longRouteWaitUsed = true;
+          _watchdog = Timer(more, giveUp);
+        } else {
+          giveUp();
         }
       });
       unawaited(_checkRoute(item));
@@ -229,6 +249,7 @@ class SpeechQueue {
       }
       if (ready) {
         _waitingRoute = false;
+        _longRouteWaitUsed = false;
         _submit(item);
         return;
       }

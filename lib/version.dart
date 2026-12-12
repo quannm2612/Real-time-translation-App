@@ -1,2 +1,2 @@
 /// Phiên bản app (ghi vào nhật ký gửi hỗ trợ). Tăng mỗi lần sửa.
-const String appVersion = '5.26';
+const String appVersion = '5.27';

@@ -36,6 +36,10 @@ class FakeNative {
   int hotspotCount = 0;
   bool headset = true;
 
+  /// Kênh đàm thoại (bộ đọc) ở tai nghe; null = như [headset]
+  bool? ttsHeadset;
+  List<Map<String, Object?>> devices = const [];
+
   /// IP của Điểm phát di động (null = đang tắt)
   String? tetherIp;
   String wifiSaveResult = 'saved';
@@ -115,7 +119,8 @@ class FakeNative {
         'output': 'Tai nghe Bluetooth',
         'bluetooth': headset,
         'headset': headset,
-        'devices': const [],
+        'tts_headset': ttsHeadset ?? headset,
+        'devices': devices,
         'sdk': 34,
       };
 }
