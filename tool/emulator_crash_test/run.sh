@@ -19,6 +19,18 @@ ADB="${ADB:-adb}"
 MODE="${1:-hunt}"
 PKG=com.kovi.kovi_talk
 
+if [ "$MODE" = "apk" ]; then
+  # BẢN CÀI CHO ĐIỆN THOẠI THẬT (release: chạy mượt, nhẹ hơn bản debug) → <project>/apk/KoVi_Talk_<phiên bản>.apk
+  # Dựng thẳng từ project gốc (đã đủ file Flutter/Gradle), không qua _app/.
+  cd "$P"
+  "$FL" build apk --release
+  V=$(sed -n "s/.*appVersion = '\(.*\)'.*/\1/p" "$P/lib/version.dart")
+  mkdir -p "$P/apk"
+  cp build/app/outputs/flutter-apk/app-release.apk "$P/apk/KoVi_Talk_$V.apk"
+  echo "APK: $P/apk/KoVi_Talk_$V.apk"
+  exit 0
+fi
+
 if [ ! -f "$W/pubspec.yaml" ]; then
   "$FL" create --org com.kovi --project-name kovi_talk --platforms android "$W"
   cp -r "$P/packages" "$W/packages"
@@ -38,15 +50,6 @@ cp "$P/tool/stability_harness/sim_test/chaos_kit.dart" "$W/lib/crash_hunt/chaos_
 sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 26/' "$W/android/app/build.gradle.kts" 2>/dev/null || true
 
 cd "$W"
-if [ "$MODE" = "apk" ]; then
-  # BẢN CÀI CHO ĐIỆN THOẠI THẬT (release: chạy mượt, nhẹ hơn bản debug) → <project>/apk/KoVi_Talk_<phiên bản>.apk
-  "$FL" build apk --release
-  V=$(sed -n "s/.*appVersion = '\(.*\)'.*/\1/p" "$P/lib/version.dart")
-  mkdir -p "$P/apk"
-  cp build/app/outputs/flutter-apk/app-release.apk "$P/apk/KoVi_Talk_$V.apk"
-  echo "APK: $P/apk/KoVi_Talk_$V.apk"
-  exit 0
-fi
 if [ "$MODE" = "app" ]; then
   "$FL" build apk --debug
   "$ADB" install -r -g build/app/outputs/flutter-apk/app-debug.apk

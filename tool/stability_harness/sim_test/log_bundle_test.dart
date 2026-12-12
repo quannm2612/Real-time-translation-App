@@ -160,8 +160,13 @@ void main() {
       expect(snap, contains(want), reason: want);
     }
     expect(guest.diagnosticsText(), contains('máy khách'));
+    // Hai máy giả ghi chung một thư mục: chỉ đúng phiên máy chủ (file máy khách có thể mới hơn vài ms)
     final f = await buildLogBundle(LogBundleOptions(
-        logDir: logs.path, outDir: out.path, sessionSnapshot: snap, settings: host.settings));
+        logDir: logs.path,
+        outDir: out.path,
+        sessionSnapshot: snap,
+        settings: host.settings,
+        sessionFile: File(path).uri.pathSegments.last));
     expect(f.readAsStringSync(), contains('Bắt đầu phiên (máy chủ)'));
     await guest.stop();
     await host.stop();
