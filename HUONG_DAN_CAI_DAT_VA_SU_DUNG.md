@@ -1,4 +1,4 @@
-# KoVi Talk – Hướng dẫn cài đặt và sử dụng (bản 5.27)
+# KoVi Talk – Hướng dẫn cài đặt và sử dụng (bản 5.28)
 
 KoVi Talk dịch hội thoại trực tiếp Việt ↔ Hàn bằng **hai điện thoại**, mỗi người đeo **một tai nghe Bluetooth**:
 
@@ -36,7 +36,7 @@ Hai máy nối với nhau qua Wi-Fi (Điểm phát di động của máy chủ),
 | 2 tai nghe Bluetooth có micro | Mỗi máy một tai nghe. Tai nghe phải hỗ trợ **gọi điện** (có micro). |
 | API key **Soniox** | Nhận dạng giọng nói. Tạo tại console.soniox.com. |
 | API key **Anthropic** (Claude) và/hoặc **OpenAI** (GPT) | Dịch. Nên có cả hai: một làm model chính, một làm dự phòng. Tạo tại console.anthropic.com / platform.openai.com. |
-| File `KoVi_Talk_5.27.apk` | Tự dựng từ mã nguồn (xem mục 2.0). File APK không nằm trong repo. |
+| File `KoVi_Talk_5.28.apk` | Tự dựng từ mã nguồn (xem mục 2.0). File APK không nằm trong repo. |
 
 ---
 
@@ -58,7 +58,7 @@ File cài nằm ở `build/app/outputs/flutter-apk/app-release.apk`. Hoặc ch�
 
 ### Cách A – không cần cáp (dễ nhất)
 
-1. Gửi file `KoVi_Talk_5.27.apk` sang điện thoại: qua Zalo ("Cloud của tôi"), Google Drive, Quick Share, hoặc cắm
+1. Gửi file `KoVi_Talk_5.28.apk` sang điện thoại: qua Zalo ("Cloud của tôi"), Google Drive, Quick Share, hoặc cắm
    cáp USB rồi chép vào thư mục **Download**.
 2. Trên điện thoại mở **My Files / File của bạn** → **Tải về (Download)** → bấm vào file APK.
 3. Android hỏi "Cài đặt ứng dụng không rõ nguồn gốc" → **Cài đặt** → bật **Cho phép từ nguồn này** → quay lại →
@@ -74,7 +74,7 @@ chạy trên máy tính:
 
 ```powershell
 # Chạy trong thư mục project
-& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r "apk\KoVi_Talk_5.27.apk"
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r "apk\KoVi_Talk_5.28.apk"
 ```
 
 ### Nếu báo "Ứng dụng chưa được cài đặt" / "xung đột với gói hiện có"
@@ -99,7 +99,7 @@ App xin các quyền sau – bấm **Cho phép** hết (trên cả hai máy):
 | Thông báo | Thông báo "đang dịch" khi khóa màn hình (không có thì Android có thể tắt app chạy nền) |
 | Camera (máy khách) | Quét mã QR |
 
-Kiểm tra đúng bản: màn hình đầu → nút 🐞 **Gửi nhật ký lỗi** → trong file có ghi `5.27`.
+Kiểm tra đúng bản: màn hình đầu → nút 🐞 **Gửi nhật ký lỗi** → trong file có ghi `5.28`.
 
 ---
 

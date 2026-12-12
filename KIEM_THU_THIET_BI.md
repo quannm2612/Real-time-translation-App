@@ -1,4 +1,4 @@
-# Kiểm thử KoVi Talk trên máy thật (bản 5.27)
+# Kiểm thử KoVi Talk trên máy thật (bản 5.28)
 
 Máy chủ = điện thoại Samsung có SIM (của bạn). Máy khách = máy Samsung còn lại (không cần SIM).
 Cách nối mặc định từ bản 5.7: **Điểm phát di động** của máy chủ (xem mục 0b).
@@ -81,6 +81,7 @@ Phần lớn lỗi "tự nhiên ngừng dịch" trên Samsung là do các cài �
 |---|---|---|---|
 | 3.1 | Hai máy cách nhau 5 m, 10 m, 20 m; có người đi qua giữa | Vẫn nối; độ trễ khứ hồi < 200 ms | "Không nhận được dữ liệu 5 giây" ít hoặc không có |
 | 3.2 | Đi ra xa tới khi mất kết nối, rồi quay lại | Android tự nối lại Wi-Fi, app nối lại trong ~15 giây, **không cần quét lại mã** | "Mất Wi-Fi", "Đã vào Wi-Fi" |
+| 3.2b | (5.28) Máy khách: tắt Wi-Fi rồi bật lại ngay, làm 10 lần – vài lần bấm đúng lúc màn hình đang hiện "đang nối tới máy chủ" | Không lần nào hiện "Đã kết nối" trong lúc Wi-Fi đang tắt; bật lại thì tự nối lại, dịch được cả hai chiều, không phải quét mã | "Wi-Fi máy khách: lost" rồi "Kết nối với máy kia: đã nối" – không có "đã nối" nằm giữa "lost" và "available" |
 | 3.3 | Ra khỏi vùng **5 phút** rồi quay lại | Vẫn tự nối lại, không phải quét mã (bản cũ: sau 1 phút 15 giây phải quét lại) | |
 | 3.3b | Máy chủ tắt Điểm phát di động 30 giây rồi bật lại | Máy chủ báo "Điểm phát di động đang tắt"; bật lại thì máy khách tự nối, **mã QR không đổi** | "Điểm phát di động đang tắt", "đang bật, IP …" |
 | 3.4 | Máy chủ: bật Chế độ máy bay 10 giây rồi tắt | Cả hai máy báo mất internet; có mạng lại thì các câu lỗi trong 30 giây gần nhất được dịch lại; **câu cũ hơn 25 giây không bị đọc** | "Mất internet", "Có internet", "Không đọc câu đã cũ" |

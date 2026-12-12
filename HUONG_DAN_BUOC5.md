@@ -348,6 +348,23 @@ không phải lúc đọc.
   câu 1, 5, 6; câu chờ quá hạn bị bỏ; tạm dừng bỏ câu chờ; bộ đọc không báo gì vẫn không kẹt) – tổng 201/201 (dart analyze không lỗi).
 - Chưa thử trên máy thật: mục 2.24 trong KIEM_THU_THIET_BI.md.
 
+## Bản 5.28 – máy khách không còn báo "đã kết nối" trên Wi-Fi vừa mất
+- **Lỗi:** máy khách đã gửi khóa phiên, đang chờ máy chủ trả lời thì Android báo mất Wi-Fi. Lệnh "nối lại" chỉ đóng kết nối
+  đã xác thực, không đóng kết nối đang chờ; trả lời của máy chủ đến sau đó vẫn được công nhận → máy khách báo "Đã kết nối"
+  trên socket của mạng đã mất, tới khi hết 5 giây không có gói mới tự nối lại. Nếu Wi-Fi có lại ngay, trả lời muộn của mạng
+  cũ cũng được nhận. Tái hiện bằng test với TCP thật trên máy tính.
+- **Sửa (chỉ `TcpGuestLink` trong lib/link/tcp_link.dart, LinkSession không đổi):**
+  - Mỗi lần mất Wi-Fi tăng một số thứ tự mạng và đóng ngay kết nối đang chờ xác thực.
+  - Lần nối chỉ được công nhận nếu vẫn cùng số thứ tự mạng, Wi-Fi còn, phiên chưa kết thúc. Kiểm tra cả lúc TCP vừa mở
+    (chưa gửi khóa phiên) và lúc nhận trả lời xác thực.
+  - Bấm Kết thúc đóng luôn kết nối đang chờ (trước đây chờ hết hạn xác thực 3 giây).
+  - Đổi mạng giữa lúc đang thử danh sách địa chỉ: bỏ các địa chỉ còn lại của mạng cũ, thử lại ngay (không chờ).
+- Test: test/tcp_link_test.dart thêm 5 bài – mất Wi-Fi lúc chờ xác thực; mạng A mất, mạng B có ngay, A trả lời trễ;
+  Kết thúc lúc đang chờ; 100 lần mất Wi-Fi liên tiếp; mất rồi vào lại đúng máy chủ, gửi nhận hai chiều. 4 bài đầu
+  fail trên 5.27, pass trên 5.28.
+- Không đổi: ngưỡng kết nối, cách chọn mạng, giao thức (máy chủ 5.27 và máy khách 5.28 vẫn nối được với nhau).
+- Chưa thử trên máy thật: mục 3.2b trong KIEM_THU_THIET_BI.md.
+
 ## Bản 5.27 – câu không còn mất im lặng khi tai nghe chưa sẵn sàng; gộp nhánh codex/kovi-p0-watchdog
 - **Vì sao:** nhật ký máy thật 29/11, phiên 18:36. Sau cuộc gọi lúc 18:53, tiếng kẹt ở loa thoại điện thoại từ 18:54:11 tới
   hết phiên (16 phút). 18/26 câu Hàn → Việt của phiên rơi vào lúc này và bị bỏ mà nhật ký không ghi gì. Bản 5.21 đã thêm

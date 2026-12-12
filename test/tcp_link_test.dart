@@ -35,6 +35,64 @@ TcpGuestLink guestFor(TcpHostLink host, {String key = secret, List<String>? cand
       authTimeout: const Duration(milliseconds: 500),
     );
 
+/// Máy chủ giả: nhận kết nối, ghi lại gói xác thực, chỉ trả authOk khi test gọi [release] – để giả lập Wi-Fi mất đúng
+/// lúc máy khách đang chờ xác thực (5.28).
+class HeldAuthHost {
+  final ServerSocket server;
+  final List<Socket> clients = [];
+  final List<Completer<void>> authReceived = [];
+  final List<bool> clientClosed = [];
+  HeldAuthHost._(this.server) {
+    server.listen((s) {
+      final i = clients.length;
+      clients.add(s);
+      authReceived.add(Completer<void>());
+      clientClosed.add(false);
+      s.listen((_) {
+        if (!authReceived[i].isCompleted) authReceived[i].complete();
+      }, onDone: () => clientClosed[i] = true, onError: (Object _) => clientClosed[i] = true);
+      s.done.then((_) {}, onError: (Object _) {});
+    });
+  }
+
+  static Future<HeldAuthHost> start() async => HeldAuthHost._(await ServerSocket.bind(InternetAddress.loopbackIPv4, 0));
+
+  int get port => server.port;
+
+  /// Chờ tới khi kết nối thứ [i] đã nối vào và gửi gói xác thực.
+  Future<void> authOf(int i) async {
+    await waitFor(() => authReceived.length > i);
+    await authReceived[i].future;
+  }
+
+  int get openClients => clientClosed.where((c) => !c).length;
+
+  /// Trả authOk cho kết nối thứ [i], kèm một gói đánh dấu [tag] để biết gói đi theo kết nối nào.
+  void release(int i, int tag) {
+    try {
+      clients[i].add(encodeFrame(Packet(PacketType.authOk, 0, 0, Uint8List(0)).encode()));
+      clients[i].add(encodeFrame(audio(tag).encode()));
+    } catch (_) {}
+  }
+
+  Future<void> close() async {
+    for (final c in clients) {
+      c.destroy();
+    }
+    await server.close();
+  }
+}
+
+TcpGuestLink heldGuest(HeldAuthHost host) => TcpGuestLink(
+      secret: secret,
+      port: host.port,
+      candidates: ['127.0.0.1'],
+      networkReady: true,
+      retryDelay: const Duration(milliseconds: 20),
+      connectTimeout: const Duration(milliseconds: 500),
+      authTimeout: const Duration(seconds: 3),
+    );
+
 void main() {
   group('Đóng khung gói tin', () {
     test('ghép đúng khi dữ liệu bị cắt nhỏ hoặc dính nhau', () {
@@ -153,6 +211,103 @@ void main() {
       await host.close();
       await waitFor(() => !guest.connected && states.last == 'connecting');
       await guest.close();
+    });
+  });
+
+  group('Wi-Fi đổi trong lúc đang nối (5.28)', () {
+    test('mất Wi-Fi khi đang chờ xác thực: không bao giờ báo "đã nối", socket chờ bị đóng ngay', () async {
+      final host = await HeldAuthHost.start();
+      final guest = heldGuest(host);
+      final states = <String>[];
+      guest.states.listen(states.add);
+      guest.start();
+      await host.authOf(0);
+      // Android báo mất Wi-Fi (như LinkSession làm)
+      guest.networkReady = false;
+      guest.reconnectNow();
+      host.release(0, 111);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(states, isNot(contains('connected')));
+      expect(guest.connected, isFalse);
+      expect(host.openClients, 0);
+      await guest.close();
+      await host.close();
+    });
+
+    test('mạng A mất, mạng B có ngay, A trả lời trễ: chỉ B được công nhận, gói của A không lọt sang', () async {
+      final host = await HeldAuthHost.start();
+      final guest = heldGuest(host);
+      final got = <int>[];
+      guest.packets.listen((p) => got.add(p.seq));
+      guest.start();
+      await host.authOf(0);
+      guest.networkReady = false;
+      guest.reconnectNow();
+      guest.networkReady = true; // mạng B có ngay
+      host.release(0, 111); // A trả lời trễ, lúc mạng B đã có
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(guest.connected, isFalse);
+      expect(got, isEmpty);
+      await host.authOf(1);
+      host.release(1, 222);
+      await waitFor(() => guest.connected);
+      await waitFor(() => got.isNotEmpty);
+      expect(got, [222]);
+      await guest.close();
+      await host.close();
+    });
+
+    test('bấm Kết thúc khi đang chờ xác thực: không còn socket chờ', () async {
+      final host = await HeldAuthHost.start();
+      final guest = heldGuest(host);
+      guest.start();
+      await host.authOf(0);
+      await guest.close();
+      await waitFor(() => host.openClients == 0, timeout: const Duration(milliseconds: 500));
+      host.release(0, 111);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(guest.connected, isFalse);
+      await host.close();
+    });
+
+    test('100 lần mất Wi-Fi giữa lúc chờ xác thực: không lần nào báo "đã nối", không dồn socket', () async {
+      final host = await HeldAuthHost.start();
+      final guest = heldGuest(host);
+      final states = <String>[];
+      guest.states.listen(states.add);
+      guest.start();
+      for (var i = 0; i < 100; i++) {
+        await host.authOf(i);
+        guest.networkReady = false;
+        guest.reconnectNow();
+        host.release(i, i);
+        await waitFor(() => host.openClients == 0);
+        guest.networkReady = true;
+      }
+      expect(states, isNot(contains('connected')));
+      await guest.close();
+      await host.close();
+    });
+
+    test('mất Wi-Fi rồi vào lại đúng máy chủ: tự nối lại, gửi nhận được cả hai chiều', () async {
+      final host = await startHost();
+      final guest = guestFor(host);
+      final hostGot = <int>[];
+      final guestGot = <int>[];
+      host.packets.listen((p) => hostGot.add(p.seq));
+      guest.packets.listen((p) => guestGot.add(p.seq));
+      guest.start();
+      await waitFor(() => guest.connected && host.connected);
+      guest.networkReady = false;
+      guest.reconnectNow();
+      await waitFor(() => !guest.connected);
+      guest.networkReady = true;
+      await waitFor(() => guest.connected && host.connected);
+      expect(guest.send(audio(7)), isTrue);
+      expect(host.send(audio(8)), isTrue);
+      await waitFor(() => hostGot.contains(7) && guestGot.contains(8));
+      await guest.close();
+      await host.close();
     });
   });
 }
