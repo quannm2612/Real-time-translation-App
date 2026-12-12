@@ -7,6 +7,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:kovi_talk/link/guest_recovery.dart';
 import 'package:kovi_talk/link/link_session.dart';
 import 'package:kovi_talk/link/protocol.dart';
 import 'package:kovi_talk/link/tcp_link.dart';
@@ -157,6 +159,36 @@ void main() {
     try {
       tmp.deleteSync(recursive: true);
     } catch (_) {}
+  });
+
+  test('Phiên đã xác thực lưu được, hết hạn và kết thúc đều xóa', () async {
+    final (host, guest) = await connectedPair();
+    final saved = await GuestRecovery.load();
+    expect(saved?.toQr(), host.pairing!.toQr());
+    final now = DateTime.utc(2026, 12, 12);
+    await GuestRecovery.remember(saved!, now: now);
+    expect(await GuestRecovery.load(now: now.add(GuestRecovery.lifetime)), isNull);
+    expect(await GuestRecovery.load(now: now), isNull);
+    unawaited(GuestRecovery.remember(saved));
+    await guest.stop();
+    expect(await GuestRecovery.load(), isNull);
+    await host.stop();
+  });
+
+  test('Bật chạy nền lần đầu thất bại, trở lại app thì thử lại', () async {
+    var attempts = 0;
+    FakePlatform.methodHandlers['kovi/native'] = (method, args) async {
+      if (method == 'serviceStart') return ++attempts > 1;
+      if (method == 'serviceMode') return attempts > 1 ? 'microphone' : null;
+      return native.handle(method, args);
+    };
+    final host = LinkSession.host(localSettings());
+    await host.start();
+    expect(host.localStatus, contains('service'));
+    host.didChangeAppLifecycleState(AppLifecycleState.resumed);
+    await waitFor(() => !host.localStatus.containsKey('service'));
+    expect(attempts, 2);
+    await host.stop();
   });
 
   test('hai máy nối được với nhau, máy khách gửi tiếng micro sang máy chủ', () async {

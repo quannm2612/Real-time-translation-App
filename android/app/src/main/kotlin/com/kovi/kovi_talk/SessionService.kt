@@ -79,6 +79,10 @@ class SessionService : Service() {
     }
 
     private val handler = Handler(Looper.getMainLooper())
+    private val forceStopPending = Runnable {
+        KoviApp.instance.forceStop()
+        stopSelf()
+    }
 
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
@@ -90,13 +94,12 @@ class SessionService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // A new start supersedes the previous notification's delayed cleanup.
+        handler.removeCallbacks(forceStopPending)
         if (intent?.action == ACTION_STOP) {
             // Bấm "Kết thúc" trên thông báo: nhờ Flutter dừng phiên gọn gàng; quá 3 giây thì tự dừng hẳn
             KoviApp.instance.requestStopFromNotification()
-            handler.postDelayed({
-                KoviApp.instance.forceStop()
-                stopSelf()
-            }, 3000)
+            handler.postDelayed(forceStopPending, 3000)
             return START_NOT_STICKY
         }
         val text = intent?.getStringExtra(EXTRA_TEXT) ?: "Đang dịch hội thoại"

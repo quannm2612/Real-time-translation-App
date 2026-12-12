@@ -159,8 +159,8 @@ class NativeBridge {
       (await _method.invokeMethod<String>('ttsPrepare', lang)) ?? 'no_engine';
 
   /// Xếp câu vào hàng đọc (đọc lần lượt, ra tai nghe đang dùng).
-  static Future<void> ttsSpeak(String text, String id, double rate) =>
-      _method.invokeMethod<void>('ttsSpeak', {'text': text, 'id': id, 'rate': rate});
+  static Future<void> ttsSpeak(String text, String id, double rate, {bool allowSpeaker = false}) =>
+      _method.invokeMethod<void>('ttsSpeak', {'text': text, 'id': id, 'rate': rate, 'allowSpeaker': allowSpeaker});
 
   static Future<void> ttsStop() => _method.invokeMethod<void>('ttsStop');
 

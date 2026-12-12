@@ -140,29 +140,18 @@ class TtsEngine(context: Context, private val onEvent: (Map<String, Any?>) -> Un
                 .build()
         )
         t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(utteranceId: String?) {
-                onEvent(mapOf("id" to utteranceId, "state" to "start"))
-            }
+            override fun onStart(utteranceId: String?) = report(utteranceId, "start")
 
-            override fun onDone(utteranceId: String?) {
-                onEvent(mapOf("id" to utteranceId, "state" to "done"))
-            }
+            override fun onDone(utteranceId: String?) = report(utteranceId, "done")
 
             @Deprecated("Deprecated in Java")
-            override fun onError(utteranceId: String?) {
-                onEvent(mapOf("id" to utteranceId, "state" to "error"))
-            }
+            override fun onError(utteranceId: String?) = report(utteranceId, "error")
 
-            override fun onError(utteranceId: String?, errorCode: Int) {
-                onEvent(mapOf("id" to utteranceId, "state" to "error", "code" to errorCode))
-                // Dịch vụ đọc chết (ERROR_SERVICE) → tạo lại cho các câu sau
-                if (errorCode == TextToSpeech.ERROR_SERVICE) main.post { reinit("lỗi dịch vụ đọc ($errorCode)") }
-            }
+            override fun onError(utteranceId: String?, errorCode: Int) =
+                report(utteranceId, "error", errorCode)
 
-            override fun onStop(utteranceId: String?, interrupted: Boolean) {
-                // Câu bị hủy (stop/QUEUE_FLUSH): báo "done" để giao diện bỏ biểu tượng đang đọc
-                onEvent(mapOf("id" to utteranceId, "state" to "done"))
-            }
+            override fun onStop(utteranceId: String?, interrupted: Boolean) =
+                report(utteranceId, "stopped", interrupted = interrupted)
         })
     }
 
@@ -254,37 +243,68 @@ class TtsEngine(context: Context, private val onEvent: (Map<String, Any?>) -> Un
         }
     }
 
-    fun speak(text: String, id: String, rate: Float) {
-        val t = tts
-        if (!ready || t == null) {
-            // Bộ đọc chưa sẵn sàng / đã chết: tạo lại rồi đọc câu này
-            reinit("bộ đọc chưa sẵn sàng") { ok -> if (ok) speakNow(text, id, rate, retry = false) }
-            return
+    // Dart owns the queue. Only one utterance may be in flight, including during reinit.
+    private var generation = 0L
+    private var activeAttempt: String? = null
+    private var captionId: String? = null
+
+    private fun report(token: String?, state: String, code: Int? = null, interrupted: Boolean = false) {
+        main.post {
+            val preview = token == "preview"
+            if (!preview && (token == null || token != activeAttempt)) return@post
+            val id = if (preview) token else captionId
+            if (!preview && state != "start") activeAttempt = null
+            onEvent(mapOf("id" to id, "state" to state, "code" to code, "interrupted" to interrupted))
+            if (code == TextToSpeech.ERROR_SERVICE) reinit("lỗi dịch vụ đọc ($code)")
         }
-        speakNow(text, id, rate, retry = true)
     }
 
-    private fun speakNow(text: String, id: String, rate: Float, retry: Boolean) {
-        val t = tts ?: return
-        val result = try {
-            t.setSpeechRate(rate)
-            t.speak(text, TextToSpeech.QUEUE_ADD, Bundle(), id)
-        } catch (e: Exception) {
-            Log.w(TAG, "speak", e)
-            TextToSpeech.ERROR
+    fun speak(text: String, id: String, rate: Float, canPlay: () -> Boolean) {
+        val request = ++generation
+        activeAttempt = null
+        captionId = id
+
+        fun submit(retried: Boolean) {
+            if (generation != request) return
+            val token = "$request-$retried"
+            activeAttempt = token
+            if (!runCatching { canPlay() }.getOrDefault(false)) {
+                report(token, "stopped")
+                return
+            }
+            val engine = tts
+            val result = if (!ready || engine == null) TextToSpeech.ERROR else try {
+                engine.setSpeechRate(rate)
+                engine.speak(text, TextToSpeech.QUEUE_ADD, Bundle(), token)
+            } catch (e: Exception) {
+                Log.w(TAG, "speak", e)
+                TextToSpeech.ERROR
+            }
+            if (result == TextToSpeech.SUCCESS) return
+            if (retried) {
+                report(token, "error", result)
+                return
+            }
+            activeAttempt = null
+            onEvent(mapOf("id" to id, "state" to "retrying"))
+            reinit("speak báo lỗi $result") { ok ->
+                if (generation == request) {
+                    if (ok) submit(true)
+                    else onEvent(mapOf("id" to id, "state" to "error", "code" to result))
+                }
+            }
         }
-        if (result != TextToSpeech.SUCCESS) {
-            Log.w(TAG, "speak lỗi $result")
-            onEvent(mapOf("id" to id, "state" to "error", "code" to result))
-            if (retry) reinit("speak báo lỗi $result") { ok -> if (ok) speakNow(text, id, rate, retry = false) }
-        }
+        submit(false)
     }
 
     fun stop() {
+        generation++
+        activeAttempt = null
         try { tts?.stop() } catch (e: Exception) { Log.w(TAG, "stop", e) }
     }
 
     fun shutdown() {
+        stop()
         try { tts?.shutdown() } catch (e: Exception) { Log.w(TAG, "shutdown", e) }
         tts = null
         ready = false

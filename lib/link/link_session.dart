@@ -21,6 +21,7 @@ import 'device_health.dart';
 import 'error_alert.dart';
 import 'latency_stats.dart';
 import 'protocol.dart';
+import 'guest_recovery.dart';
 import 'speech_queue.dart';
 import 'tcp_link.dart';
 import 'wifi_key_hash.dart';
@@ -191,13 +192,28 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
   /// Câu của chính người dùng máy này đã tính là "trả lời" (mỗi câu một lần)
   final Set<String> _replies = {};
 
+  Future<bool> _playbackReady() async {
+    if (_stopped || paused || !speakEnabled) return false;
+    final current = await NativeBridge.audioRoute().timeout(const Duration(milliseconds: 450));
+    if (_stopped || paused || !speakEnabled || current.pausedForCall) return false;
+    return (settings?.speakWithoutHeadset ?? false) || (current.running && current.headset);
+  }
+
   late final SpeechQueue _speech = SpeechQueue(
+    routeReady: _playbackReady,
     // Ước lượng ban đầu (tự chỉnh theo thời gian đọc thật): tiếng Hàn ~160 ms / chữ, tiếng Việt ~75 ms / ký tự
     msPerChar: listenLanguage == 'ko' ? 160 : 75,
     speak: (item, rate) => unawaited(_speakItem(item, rate)),
     onDrop: (item, reason) {
       speechDropped++;
+      _logEvent('TTS drop id=${item.id} reason=$reason');
+      if (reason == 'no_start' || reason == 'no_finish') {
+        _clearPlayback();
+        unawaited(_safe(NativeBridge.ttsStop, 'dừng câu bị treo'));
+      }
       _logEvent(switch (reason) {
+        'route_timeout' => 'Tai nghe chưa sẵn sàng sau 2 giây',
+        'no_finish' => 'Bộ đọc không báo kết thúc',
         'replied' => 'Bỏ đọc một câu cũ: người dùng máy này đã trả lời',
         'stale' => 'Bỏ đọc một câu: đã nói xong quá ${maxQueuedSpeechAgeMs ~/ 1000} giây',
         'too_many' => 'Bỏ đọc một câu: quá nhiều câu chờ đọc',
@@ -212,7 +228,8 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
       _logEvent('Đọc nhanh hơn để đuổi kịp (tốc độ ${rate.toStringAsFixed(2)})');
     }
     try {
-      await NativeBridge.ttsSpeak(item.text, item.id, rate).timeout(nativeTimeout);
+      await NativeBridge.ttsSpeak(item.text, item.id, rate,
+          allowSpeaker: settings?.speakWithoutHeadset ?? false).timeout(nativeTimeout);
     } catch (e) {
       _logEvent('Lỗi đọc bản dịch: $e');
       _speech.onFinished(item.id, completed: false);
@@ -237,6 +254,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
   /// Dừng đọc và bỏ các câu đang chờ đọc.
   Future<void> _stopSpeaking([Duration timeout = nativeTimeout]) async {
     _speech.clear();
+    _clearPlayback();
     await _safe(NativeBridge.ttsStop, 'dừng đọc', timeout);
   }
 
@@ -372,6 +390,10 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
       AppLifecycleState.hidden => 'App bị ẩn',
     };
     _logEvent(text);
+    if (!_stopped && _serviceWanted && lifecycle == AppLifecycleState.resumed) {
+      _serviceRestarts = 0;
+      unawaited(_checkService(foreground: true));
+    }
   }
 
   // ---------------- tự khôi phục
@@ -510,6 +532,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     _wifiReady = false;
     _wifiReadySinceMs = null;
     wifiSettingsHint = false;
+    unawaited(_updateRecovery(clear: true));
     pairing = info;
     code = info.code;
     secret = info.secret;
@@ -590,13 +613,13 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     final serviceOk = await _safe(
             () => NativeBridge.serviceStart(isHost ? 'Máy chủ – đang dịch hội thoại' : '통역 중'), 'bật chạy nền') ??
         false;
+    _serviceWanted = true;
     if (!serviceOk) {
       _logEvent('Không bật được dịch vụ chạy nền');
       localStatus['service'] = isHost
           ? 'Không bật được chạy nền – khóa màn hình có thể làm dừng dịch. Mở app lên màn hình rồi bắt đầu lại.'
           : '백그라운드 실행을 켜지 못했어요. 화면을 끄지 마세요.';
     } else {
-      _serviceWanted = true;
       unawaited(_checkServiceMode());
     }
     await _safe(() => NativeBridge.keepScreenOn(settings?.keepScreenOn ?? true), 'giữ màn hình sáng');
@@ -624,7 +647,11 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     if (_stopped) return;
     final mode = await _safe(NativeBridge.serviceMode);
     _logEvent('Chạy nền kiểu: ${mode ?? 'không rõ'}');
-    if (mode == 'connected_device') {
+    if (_stopped) return;
+    if (mode == 'microphone' || mode == 'plain') {
+      _serviceRestarts = 0;
+      if (localStatus.remove('service') != null) notifyListeners();
+    } else if (mode == 'connected_device') {
       localStatus['service'] = isHost
           ? 'Android không cho chạy nền kiểu "micro" – đừng khóa màn hình, hoặc kết thúc và bắt đầu lại khi app đang mở.'
           : '화면을 끄면 마이크가 멈출 수 있어요.';
@@ -873,11 +900,6 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
       _spoken.add(c.id);
       return;
     }
-    // Không có tai nghe: mặc định không đọc ra loa điện thoại (tránh đọc to giữa đường và tránh vọng)
-    if (route.running && !route.headset && !(settings?.speakWithoutHeadset ?? false)) {
-      _spoken.add(c.id);
-      return;
-    }
     if (ageMs > maxSpeakAgeMs || (speechAgeMs != null && speechAgeMs > maxSpeechAgeMs)) {
       if (_spoken.add(c.id)) _logEvent('Không đọc câu đã cũ (${((speechAgeMs ?? ageMs) / 1000).round()} giây)');
       return;
@@ -888,6 +910,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     final now = _nowMs();
     // Lúc người kia nói xong, theo đồng hồ máy này (đồng hồ hai máy có thể lệch nhau)
     final speechEnd = now - (speechAgeMs ?? ageMs);
+    _logEvent('TTS queued id=${c.id}');
     _speech.add(SpeechItem(
       id: c.id,
       text: c.translatedText,
@@ -939,9 +962,18 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
+  void _clearPlayback() {
+    final id = speakingId;
+    if (id == null) return;
+    speakingId = null;
+    _notePlayback(false, id);
+  }
+
   void _onTtsEvent(Map<Object?, Object?> event) {
     final id = event['id'] as String?;
     final st = event['state'];
+    _logEvent('TTS $st id=$id');
+    if (st == 'retrying') return;
     if (st == 'reinit') {
       _logEvent('Bộ đọc bị tắt – khởi tạo lại (${event['reason'] ?? ''})');
       return;
@@ -950,7 +982,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     if (st == 'start') {
       if (isHost && id != null) _noteReadStart(id);
       _speech.onStart(id);
-    } else if (st == 'done' || st == 'error') {
+    } else if (st == 'done' || st == 'error' || st == 'stopped') {
       // Đọc lỗi giữa chừng: không dùng thời gian đó để học tốc độ đọc (DE_XUAT_SUA_LOI_V523 mục 2.4)
       _speech.onFinished(id, completed: st == 'done');
     }
@@ -1127,6 +1159,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> _applyPaused(bool on) async {
     paused = on;
+    if (!on && connected) _pingPeer();
     _logEvent(on ? 'Tạm dừng dịch' : 'Tiếp tục dịch');
     _sendPauseState();
     notifyListeners();
@@ -1181,6 +1214,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> _applyPeerPaused(bool on) async {
     paused = on;
+    if (!on && connected) _pingPeer();
     _logEvent(on ? 'Máy chủ tạm dừng dịch – tắt micro' : 'Máy chủ tiếp tục dịch – mở micro');
     notifyListeners();
     if (on) {
@@ -1365,6 +1399,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> _stopInner() async {
     _logEvent(endedByPeer ? 'Kết thúc phiên (máy kia đã kết thúc)' : 'Kết thúc phiên');
     _stopped = true;
+    final forget = _updateRecovery(clear: true);
     if (identical(_activeHost, this)) _activeHost = null;
     if (identical(_activeGuest, this)) _activeGuest = null;
     _rejoinTimer?.cancel();
@@ -1410,6 +1445,9 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     } catch (e) {
       _logEvent('Lỗi khi dừng nhận dạng/dịch: $e');
     }
+    await forget.timeout(const Duration(seconds: 1), onTimeout: () {
+      _logEvent('Kho bảo mật chậm khi xóa thông tin nối lại');
+    });
     final f = _eventFile;
     _eventFile = null;
     try {
@@ -1535,25 +1573,35 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Mỗi 10 giây: dịch vụ chạy nền còn chạy không. Bị tắt giữa phiên (máy thật 29/11: phiên khác kết thúc đã tắt
   /// nó) thì micro bị Android tắt mỗi khi app xuống nền và app dễ bị dọn → bật lại ngay.
-  Future<void> _checkService() async {
+  Future<void> _checkService({bool foreground = false}) async {
     if (_stopped || _serviceRestarting) return;
     _serviceRestarting = true;
     try {
       final mode = await _safe(NativeBridge.serviceMode);
-      if (_stopped || mode != null || _serviceRestarts >= 3) return;
-      _serviceRestarts++;
-      _logEvent('Dịch vụ chạy nền đã bị tắt giữa phiên → bật lại');
-      final ok = await _safe(
-              () => NativeBridge.serviceStart(isHost ? 'Máy chủ – đang dịch hội thoại' : '통역 중'), 'bật lại chạy nền') ??
-          false;
       if (_stopped) return;
-      if (!ok) {
-        _logEvent('Không bật lại được dịch vụ chạy nền');
+      if (mode == 'microphone' || mode == 'plain') {
+        _serviceRestarts = 0;
+        if (localStatus.remove('service') != null) notifyListeners();
         return;
       }
-      await Future<void>.delayed(const Duration(seconds: 2));
+      if (mode != null && !(foreground && mode == 'connected_device')) return;
+      if (_serviceRestarts >= 3) return;
+      _serviceRestarts++;
+      _logEvent('Khôi phục chạy nền (lần $_serviceRestarts, kiểu ${mode ?? "chưa chạy"})');
+      final text = isHost
+          ? (paused ? 'Máy chủ – đang tạm dừng dịch' : 'Máy chủ – đang dịch hội thoại')
+          : '통역 중';
+      final ok = await _safe(() => NativeBridge.serviceStart(text), 'bật lại chạy nền') ?? false;
       if (_stopped) return;
-      _logEvent('Chạy nền kiểu: ${await _safe(NativeBridge.serviceMode) ?? 'không rõ'} (bật lại)');
+      if (!ok) {
+        localStatus['service'] = isHost
+            ? 'Chưa bật được chạy nền. Mở lại app để thử lại.'
+            : '백그라운드 실행을 위해 앱을 다시 열어 주세요.';
+        _logEvent('Không bật lại được dịch vụ chạy nền');
+        notifyListeners();
+        return;
+      }
+      await _checkServiceMode();
     } finally {
       _serviceRestarting = false;
     }
@@ -1688,13 +1736,30 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _updateRecovery({bool clear = false}) async {
+    if (isHost || (!clear && (_stopped || pairing == null))) return;
+    try {
+      if (clear) {
+        await GuestRecovery.clear();
+      } else {
+        await GuestRecovery.remember(pairing!);
+      }
+    } catch (_) {
+      _logEvent('Không cập nhật được thông tin nối lại trong kho bảo mật');
+    }
+  }
+
   void _onLinkState(String linkState) {
+    if (_stopped) return;
+    if (linkState == 'connected') unawaited(_updateRecovery());
     _logEvent('Kết nối với máy kia: ${linkState == 'connected' ? 'đã nối' : 'mất – đang chờ nối lại'}');
     if (linkState == 'connected') {
       if (_wasConnected) reconnects++;
       _wasConnected = true;
       rttMs = null;
       lastReceivedMs = _nowMs();
+      _lastPacketTick = _heartbeatClock.elapsedMilliseconds;
+      _probeSent = false;
       peerAddress = isHost ? null : _guest?.connectedHost;
       receivedAudio.reset();
       _send(Packet.hello(isHost ? 'host' : 'guest', _nowMs()));
@@ -1753,6 +1818,8 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
 
   void _onPacket(Packet packet) {
     lastReceivedMs = _nowMs();
+    _lastPacketTick = _heartbeatClock.elapsedMilliseconds;
+    _probeSent = false;
     try {
       _handlePacket(packet);
     } catch (e) {
@@ -1853,7 +1920,20 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
+  final _heartbeatClock = Stopwatch()..start();
+  int? _previousTick;
+  bool _probeSent = false;
+  int? _lastPacketTick;
+
+  void _pingPeer() {
+    _send(Packet(PacketType.ping, _pingSeq++, _nowMs(), Uint8List(0)));
+    pingsSent++;
+  }
+
   void _tick() {
+    final tick = _heartbeatClock.elapsedMilliseconds;
+    final drift = tick - (_previousTick ?? tick) - 1000;
+    _previousTick = tick;
     if (_stopped) return;
     if (errorAlertEnabled) errorAlerter.update(currentProblems(), _nowMs());
     if (++_healthTick % healthEverySeconds == 1 % healthEverySeconds) unawaited(_checkHealth());
@@ -1867,17 +1947,24 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
       unawaited(_startAudio());
     }
     if (!connected) return;
-    _send(Packet(PacketType.ping, _pingSeq++, _nowMs(), Uint8List(0)));
-    pingsSent++;
-    final last = lastReceivedMs;
+    if (!isHost && _healthTick % 300 == 0) unawaited(_updateRecovery());
+    _pingPeer();
+    final last = _lastPacketTick;
     // Đang tạm dừng: chỉ còn vài gói ping nhỏ, Wi-Fi của máy tắt màn hình "ngủ" sâu hơn và hay trễ vài giây
     // (máy thật 29/11: 30 lần ngắt / 40 phút tạm dừng, lần nào cũng tự nối lại ngay). Không ai đang nói nên chờ
     // lâu hơn rồi mới ngắt – đỡ ngắt/nối vô ích và đỡ bíp.
     final stallMs = paused ? pausedStallTimeoutMs : stallTimeoutMs;
-    if (last != null && _nowMs() - last > stallMs) {
+    if (last != null && tick - last > stallMs) {
       // Không nhận được gì từ máy kia: đóng kết nối, máy khách sẽ tự nối lại
+      // The ping above gives buffered packets one turn after Android resumes.
+      if (drift > 1000 && !_probeSent) {
+        _probeSent = true;
+        _logEvent('Timer trễ ${drift}ms, chờ phản hồi ping thêm một nhịp');
+        return;
+      }
       stallResets++;
       _logEvent('Không nhận được dữ liệu ${stallMs ~/ 1000} giây${paused ? ' (đang tạm dừng)' : ''} → ngắt và nối lại');
+      _lastPacketTick = null;
       lastReceivedMs = null;
       if (isHost) {
         _host?.dropConnection();

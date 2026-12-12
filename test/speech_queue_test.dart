@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kovi_talk/link/speech_queue.dart';
 
@@ -44,6 +45,51 @@ void main() {
       now: () => now,
     );
   });
+  SpeechQueue gated(Future<bool> Function() ready, {int timeout = 1000}) => SpeechQueue(
+        routeReady: ready,
+        routeTimeout: Duration(milliseconds: timeout),
+        speak: (i, _) => spoken.add(i.id),
+        onDrop: (i, reason) => dropped.add('${i.id}:$reason'),
+        now: () => now,
+      );
+
+  test('route recovers before deadline and preserves FIFO', () async {
+    var checks = 0;
+    q = gated(() async => ++checks > 1);
+    q.add(item('a'));
+    q.add(item('b'));
+    await Future<void>.delayed(const Duration(milliseconds: 320));
+    expect(spoken, ['a']);
+    q.onFinished('a', completed: false);
+    await Future<void>.delayed(Duration.zero);
+    expect(spoken, ['a', 'b']);
+  });
+
+  test('late route after timeout cannot trigger playback', () async {
+    final route = Completer<bool>();
+    q = gated(() => route.future, timeout: 20);
+    q.add(item('a'));
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    route.complete(true);
+    await Future<void>.delayed(Duration.zero);
+    expect(dropped, ['a:route_timeout']);
+    expect(spoken, isEmpty);
+    expect(q.busy, isFalse);
+  });
+
+  test('reply, clear and expiry invalidate pending route checks', () async {
+    q = gated(() async => true);
+    q.add(item('a'));
+    q.listenerReplied(now);
+    q.add(item('b'));
+    q.clear();
+    q.add(item('c', deadlineIn: 1));
+    now += 5;
+    await Future<void>.delayed(Duration.zero);
+    expect(spoken, isEmpty);
+    expect(dropped, ['a:replied', 'c:stale']);
+  });
+
   tearDown(() => q.clear());
 
   test('lượt nói 5 câu: đọc ĐỦ cả 5 câu, lần lượt từng câu, không bỏ câu nào', () {

@@ -214,11 +214,12 @@ class KoviApp : Application() {
                 }
                 "ttsPrepare" -> tts.prepare(call.arguments as? String ?: "vi") { status -> result.success(status) }
                 "ttsSpeak" -> {
+                    val allowSpeaker = call.argument<Boolean>("allowSpeaker") == true
                     tts.speak(
                         call.argument<String>("text") ?: "",
                         call.argument<String>("id") ?: "",
                         (call.argument<Double>("rate") ?: 1.0).toFloat(),
-                    )
+                    ) { audio.canPlayTranslation(allowSpeaker) }
                     result.success(null)
                 }
                 "ttsStop" -> {
