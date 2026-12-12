@@ -1,0 +1,70 @@
+--------- beginning of system
+11-27 17:29:34.120   713  1212 W ActivityManager: pid 713 system sent binder code 7 with flags 1 and got error -32
+--------- beginning of main
+11-27 17:29:34.568  5258  5283 I flutter : [IMPORTANT:flutter/shell/platform/android/android_context_gl_impeller.cc(105)] Using the Impeller rendering backend (OpenGLES).
+11-27 17:29:34.632  5258  5290 I flutter : The Dart VM service is listening on http://127.0.0.1:42031/iboiBD4gdlw=/
+11-27 17:29:36.925  5258  5258 I flutter : CHAOS|START|quyền/thông tin: sdkInt, logDir, appDir, serviceMode, batteryExempt, wifiCheck
+11-27 17:29:37.105  5258  5258 I flutter : CHAOS|INFO|pin / nhiệt độ: {level: 100, charging: false, thermal: 0, temp_c: 25.0}
+11-27 17:29:37.106  5258  5258 I flutter : CHAOS|OK|quyền/thông tin: sdkInt, logDir, appDir, serviceMode, batteryExempt, wifiCheck|179
+11-27 17:29:37.410  5258  5258 I flutter : CHAOS|START|micro: bật/tắt 20 lần, 10 lệnh bật cùng lúc, 10 lệnh tắt cùng lúc, kiểu thu lạ
+11-27 17:29:49.858  5258  5258 I flutter : CHAOS|OK|micro: bật/tắt 20 lần, 10 lệnh bật cùng lúc, 10 lệnh tắt cùng lúc, kiểu thu lạ|12447
+11-27 17:29:50.160  5258  5258 I flutter : CHAOS|START|loa: phát dữ liệu rỗng / 1 byte / lẻ / 1 MB, khi đang chạy và khi đã tắt; chọn thiết bị bậy
+11-27 17:29:51.429  5258  5258 I flutter : CHAOS|OK|loa: phát dữ liệu rỗng / 1 byte / lẻ / 1 MB, khi đang chạy và khi đã tắt; chọn thiết bị bậy|1268
+11-27 17:29:51.730  5258  5258 I flutter : CHAOS|START|giọng đọc: chuẩn bị ngôn ngữ lạ, đọc chữ rỗng / 5.000 ký tự / ký tự hỏng, tốc độ bậy, dừng dồn dập
+11-27 17:29:52.270  5258  5258 I flutter : CHAOS|OK|giọng đọc: chuẩn bị ngôn ngữ lạ, đọc chữ rỗng / 5.000 ký tự / ký tự hỏng, tốc độ bậy, dừng dồn dập|539
+11-27 17:29:52.574  5258  5258 I flutter : CHAOS|START|chạy nền: bật/tắt dịch vụ 15 lần liền không chờ, bật rồi tắt ngay
+11-27 17:29:54.592   713  3968 W ActivityManager: Skipping manifest association check for null package. SourceUid: 10240, SourcePkg: null, TargetUid: 10240, TargetPkg: com.kovi.kovi_talk
+11-27 17:29:55.607   713   968 W ActivityManager: Skipping manifest association check for null package. SourceUid: 10240, SourcePkg: null, TargetUid: 10240, TargetPkg: com.kovi.kovi_talk
+11-27 17:30:07.613  5258  5258 I flutter : CHAOS|OK|chạy nền: bật/tắt dịch vụ 15 lần liền không chờ, bật rồi tắt ngay|15039
+11-27 17:30:07.916  5258  5258 I flutter : CHAOS|START|điểm phát riêng: bật 2 lệnh cùng lúc, bật rồi tắt ngay, tắt dồn dập
+11-27 17:30:10.507  5258  5258 I flutter : CHAOS|OK|điểm phát riêng: bật 2 lệnh cùng lúc, bật rồi tắt ngay, tắt dồn dập|2589
+11-27 17:30:10.810  5258  5258 I flutter : CHAOS|START|Wi-Fi: theo dõi / bỏ dồn dập, dò điểm phát, theo dõi internet
+11-27 17:30:10.892  5258  5258 I flutter : CHAOS|OK|Wi-Fi: theo dõi / bỏ dồn dập, dò điểm phát, theo dõi internet|80
+11-27 17:30:11.194  5258  5258 I flutter : CHAOS|START|Wi-Fi: xin vào mạng với tên rỗng / null / ký tự lạ / mật khẩu sai độ dài
+11-27 17:30:11.268  5258  5258 I flutter : CHAOS|OK|Wi-Fi: xin vào mạng với tên rỗng / null / ký tự lạ / mật khẩu sai độ dài|73
+11-27 17:30:11.571  5258  5258 I flutter : CHAOS|START|tham số sai kiểu cho mọi lệnh
+11-27 17:30:15.377  5258  5258 I flutter : CHAOS|OK|tham số sai kiểu cho mọi lệnh|3805
+11-27 17:30:15.680  5258  5258 I flutter : CHAOS|START|kênh sự kiện: nghe / bỏ nghe 50 lần mỗi kênh
+11-27 17:30:15.942  5258  5258 I flutter : CHAOS|OK|kênh sự kiện: nghe / bỏ nghe 50 lần mỗi kênh|261
+11-27 17:30:16.246  5258  5258 I flutter : CHAOS|START|máy chủ (điểm phát di động) bị máy khách hư phá: rác, JSON hỏng, âm thanh lạ, dồn dập
+11-27 17:30:22.136   713  1212 W ActivityManager: Skipping manifest association check for null package. SourceUid: 10240, SourcePkg: null, TargetUid: 10240, TargetPkg: com.kovi.kovi_talk
+11-27 17:30:22.211  5258  5258 I flutter : CHAOS|OK|máy chủ (điểm phát di động) bị máy khách hư phá: rác, JSON hỏng, âm thanh lạ, dồn dập|5965
+11-27 17:30:22.515  5258  5258 I flutter : CHAOS|START|máy khách bị máy chủ hư phá: phụ đề hỏng, 3.000 phụ đề, ngắt 15 lần
+11-27 17:30:28.200   713   968 W ActivityManager: Skipping manifest association check for null package. SourceUid: 10240, SourcePkg: null, TargetUid: 10240, TargetPkg: com.kovi.kovi_talk
+11-27 17:30:28.206  5258  5258 I flutter : CHAOS|OK|máy khách bị máy chủ hư phá: phụ đề hỏng, 3.000 phụ đề, ngắt 15 lần|5690
+11-27 17:30:28.507  5258  5258 I flutter : CHAOS|START|hai phiên thật nối nhau trên cùng máy, dịch phá phách 20 giây, bấm lung tung, tạm dừng / tiếp tục 20 lần
+11-27 17:30:59.938  5258  5258 I flutter : CHAOS|INFO|tạm dừng: micro tắt; tiếp tục: micro bật
+11-27 17:31:00.084   713  2454 W ActivityManager: Skipping manifest association check for null package. SourceUid: 10240, SourcePkg: null, TargetUid: 10240, TargetPkg: com.kovi.kovi_talk
+11-27 17:31:00.106   713  2454 W ActivityManager: Skipping manifest association check for null package. SourceUid: 10240, SourcePkg: null, TargetUid: 10240, TargetPkg: com.kovi.kovi_talk
+11-27 17:31:00.125  5258  5258 I flutter : CHAOS|OK|hai phiên thật nối nhau trên cùng máy, dịch phá phách 20 giây, bấm lung tung, tạm dừng / tiếp tục 20 lần|31617
+11-27 17:31:00.428  5258  5258 I flutter : CHAOS|START|bắt đầu / kết thúc phiên thật 15 lần liền (kết thúc giữa lúc đang bắt đầu)
+11-27 17:31:00.779   713  2454 W ActivityManager: Skipping manifest association check for null package. SourceUid: 10240, SourcePkg: null, TargetUid: 10240, TargetPkg: com.kovi.kovi_talk
+11-27 17:31:01.179   713  2454 W ActivityManager: Skipping manifest association check for null package. SourceUid: 10240, SourcePkg: null, TargetUid: 10240, TargetPkg: com.kovi.kovi_talk
+11-27 17:31:01.594   713   968 W ActivityManager: Skipping manifest association check for null package. SourceUid: 10240, SourcePkg: null, TargetUid: 10240, TargetPkg: com.kovi.kovi_talk
+11-27 17:31:01.995   713  1212 W ActivityManager: Skipping manifest association check for null package. SourceUid: 10240, SourcePkg: null, TargetUid: 10240, TargetPkg: com.kovi.kovi_talk
+11-27 17:31:02.490   713  3968 W ActivityManager: Skipping manifest association check for null package. SourceUid: 10240, SourcePkg: null, TargetUid: 10240, TargetPkg: com.kovi.kovi_talk
+11-27 17:31:02.897   713  3968 W ActivityManager: Skipping manifest association check for null package. SourceUid: 10240, SourcePkg: null, TargetUid: 10240, TargetPkg: com.kovi.kovi_talk
+11-27 17:31:03.468   713  1211 W ActivityManager: Skipping manifest association check for null package. SourceUid: 10240, SourcePkg: null, TargetUid: 10240, TargetPkg: com.kovi.kovi_talk
+11-27 17:31:03.939   713  1211 W ActivityManager: Skipping manifest association check for null package. SourceUid: 10240, SourcePkg: null, TargetUid: 10240, TargetPkg: com.kovi.kovi_talk
+11-27 17:31:04.365   713  2454 W ActivityManager: Skipping manifest association check for null package. SourceUid: 10240, SourcePkg: null, TargetUid: 10240, TargetPkg: com.kovi.kovi_talk
+11-27 17:31:04.777   713  3968 W ActivityManager: Skipping manifest association check for null package. SourceUid: 10240, SourcePkg: null, TargetUid: 10240, TargetPkg: com.kovi.kovi_talk
+11-27 17:31:05.194   713  2454 W ActivityManager: Skipping manifest association check for null package. SourceUid: 10240, SourcePkg: null, TargetUid: 10240, TargetPkg: com.kovi.kovi_talk
+11-27 17:31:05.697   713  1347 W ActivityManager: Skipping manifest association check for null package. SourceUid: 10240, SourcePkg: null, TargetUid: 10240, TargetPkg: com.kovi.kovi_talk
+11-27 17:31:05.851   713   728 W ActivityManager: Skipping manifest association check for null package. SourceUid: 10240, SourcePkg: null, TargetUid: 10240, TargetPkg: com.kovi.kovi_talk
+11-27 17:31:06.296   713  1347 W ActivityManager: Skipping manifest association check for null package. SourceUid: 10240, SourcePkg: null, TargetUid: 10240, TargetPkg: com.kovi.kovi_talk
+11-27 17:31:06.553   713  2100 W ActivityManager: Skipping manifest association check for null package. SourceUid: 10240, SourcePkg: null, TargetUid: 10240, TargetPkg: com.kovi.kovi_talk
+11-27 17:31:06.968   713  1347 W ActivityManager: Skipping manifest association check for null package. SourceUid: 10240, SourcePkg: null, TargetUid: 10240, TargetPkg: com.kovi.kovi_talk
+11-27 17:31:06.978  5258  5258 I flutter : CHAOS|OK|bắt đầu / kết thúc phiên thật 15 lần liền (kết thúc giữa lúc đang bắt đầu)|6549
+11-27 17:31:07.280  5258  5258 I flutter : CHAOS|START|máy chủ điểm phát riêng của app (LocalOnlyHotspot) bật / tắt 5 lần
+11-27 17:31:10.804  5258  5258 I flutter : CHAOS|INFO|điểm phát riêng lần 0: waiting 
+11-27 17:31:10.951   713  1211 W ActivityManager: Skipping manifest association check for null package. SourceUid: 10240, SourcePkg: null, TargetUid: 10240, TargetPkg: com.kovi.kovi_talk
+11-27 17:31:14.648  5258  5258 I flutter : CHAOS|INFO|điểm phát riêng lần 1: waiting 
+11-27 17:31:14.784   713  1212 W ActivityManager: Skipping manifest association check for null package. SourceUid: 10240, SourcePkg: null, TargetUid: 10240, TargetPkg: com.kovi.kovi_talk
+11-27 17:31:18.439  5258  5258 I flutter : CHAOS|INFO|điểm phát riêng lần 2: waiting 
+11-27 17:31:18.516   713  4013 W ActivityManager: Skipping manifest association check for null package. SourceUid: 10240, SourcePkg: null, TargetUid: 10240, TargetPkg: com.kovi.kovi_talk
+11-27 17:31:22.188  5258  5258 I flutter : CHAOS|INFO|điểm phát riêng lần 3: waiting 
+11-27 17:31:22.327   713  1212 W ActivityManager: Skipping manifest association check for null package. SourceUid: 10240, SourcePkg: null, TargetUid: 10240, TargetPkg: com.kovi.kovi_talk
+11-27 17:31:25.887  5258  5258 I flutter : CHAOS|INFO|điểm phát riêng lần 4: waiting 
+11-27 17:31:26.039   713  2862 W ActivityManager: Skipping manifest association check for null package. SourceUid: 10240, SourcePkg: null, TargetUid: 10240, TargetPkg: com.kovi.kovi_talk
+11-27 17:31:26.047  5258  5258 I flutter : CHAOS|OK|máy chủ điểm phát riêng của app (LocalOnlyHotspot) bật / tắt 5 lần|18766
+11-27 17:31:26.352  5258  5258 I flutter : CHAOS|DONE|15|0

@@ -1,0 +1,33 @@
+   0.0 SERVER|nghe cổng 8765
+   5.0 STAT|đang mở 0 phiên, đã nhận 0 gói âm thanh, ngắt lâu nhất 0ms 
+   5.7 OPEN|phiên 0 từ 127.0.0.1 (đang mở 1)
+  10.0 STAT|đang mở 1 phiên, đã nhận 37 gói âm thanh, ngắt lâu nhất 102ms (lúc    7.9, phiên 0)
+  15.0 STAT|đang mở 1 phiên, đã nhận 87 gói âm thanh, ngắt lâu nhất 104ms (lúc   12.9, phiên 0)
+  15.7 OPEN|phiên 1 từ 127.0.0.1 (đang mở 2)
+  20.0 STAT|đang mở 2 phiên, đã nhận 135 gói âm thanh, ngắt lâu nhất 298ms (lúc   15.7, phiên 1)
+  25.0 STAT|đang mở 2 phiên, đã nhận 185 gói âm thanh, ngắt lâu nhất 298ms (lúc   15.7, phiên 1)
+  30.0 STAT|đang mở 2 phiên, đã nhận 235 gói âm thanh, ngắt lâu nhất 298ms (lúc   15.7, phiên 1)
+  35.0 STAT|đang mở 2 phiên, đã nhận 285 gói âm thanh, ngắt lâu nhất 298ms (lúc   15.7, phiên 1)
+  39.7 OPEN|phiên 2 từ 127.0.0.1 (đang mở 3)
+  40.0 STAT|đang mở 3 phiên, đã nhận 334 gói âm thanh, ngắt lâu nhất 314ms (lúc   39.8, phiên 2)
+  45.0 STAT|đang mở 3 phiên, đã nhận 384 gói âm thanh, ngắt lâu nhất 314ms (lúc   39.8, phiên 2)
+  50.0 STAT|đang mở 3 phiên, đã nhận 434 gói âm thanh, ngắt lâu nhất 314ms (lúc   39.8, phiên 2)
+  55.0 STAT|đang mở 3 phiên, đã nhận 484 gói âm thanh, ngắt lâu nhất 314ms (lúc   39.8, phiên 2)
+  55.9 OPEN|phiên 3 từ 127.0.0.1 (đang mở 4)
+  60.0 STAT|đang mở 4 phiên, đã nhận 532 gói âm thanh, ngắt lâu nhất 314ms (lúc   39.8, phiên 2)
+  64.4 OPEN|phiên 4 từ 127.0.0.1 (đang mở 5)
+  64.4 GAP|767ms không có âm thanh, rồi phiên 4 nhận tiếp
+  65.0 STAT|đang mở 5 phiên, đã nhận 581 gói âm thanh, ngắt lâu nhất 767ms (lúc   64.4, phiên 4)
+  70.0 STAT|đang mở 5 phiên, đã nhận 631 gói âm thanh, ngắt lâu nhất 767ms (lúc   64.4, phiên 4)
+  75.0 STAT|đang mở 5 phiên, đã nhận 681 gói âm thanh, ngắt lâu nhất 767ms (lúc   64.4, phiên 4)
+  79.1 OPEN|phiên 5 từ 127.0.0.1 (đang mở 6)
+  80.0 STAT|đang mở 6 phiên, đã nhận 728 gói âm thanh, ngắt lâu nhất 767ms (lúc   64.4, phiên 4)
+  85.0 STAT|đang mở 6 phiên, đã nhận 778 gói âm thanh, ngắt lâu nhất 767ms (lúc   64.4, phiên 4)
+  90.0 STAT|đang mở 6 phiên, đã nhận 828 gói âm thanh, ngắt lâu nhất 767ms (lúc   64.4, phiên 4)
+  95.0 STAT|đang mở 6 phiên, đã nhận 878 gói âm thanh, ngắt lâu nhất 767ms (lúc   64.4, phiên 4)
+  98.5 OPEN|phiên 6 từ 127.0.0.1 (đang mở 7)
+  98.5 GAP|711ms không có âm thanh, rồi phiên 6 nhận tiếp
+ 100.0 STAT|đang mở 7 phiên, đã nhận 927 gói âm thanh, ngắt lâu nhất 767ms (lúc   64.4, phiên 4)
+ 105.0 STAT|đang mở 7 phiên, đã nhận 977 gói âm thanh, ngắt lâu nhất 767ms (lúc   64.4, phiên 4)
+ 106.5 END|phiên 6 được app kết thúc (đã nhận 85 gói) → trả nốt chữ rồi đóng
+ 106.5 CLOSE|phiên 6 đóng (đã nhận 85 gói, còn mở 6)

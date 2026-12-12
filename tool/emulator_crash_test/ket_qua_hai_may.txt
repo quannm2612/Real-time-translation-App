@@ -1,0 +1,80 @@
+17:59:47 (mã QR: cổng 32855)
+18:00:00 [ĐẠT]  hai máy nối nhau, nói qua lại, dịch chạy (hồi phục + chạy tiếp sau 13s)
+18:00:06 [ĐẠT]  máy khách đi xa (mất Wi-Fi): thấy mất kết nối
+18:00:08 [ĐẠT]  mất kết nối: máy khách báo lỗi (bíp + rung)
+18:00:08 [ĐẠT]  mất kết nối: Android ghi nhận máy khách rung thật
+18:00:09 [ĐẠT]  máy chủ đã báo lỗi + rung thật ít nhất một lần (máy ảo: điểm phát đang tắt)
+18:00:32 [ĐẠT]  máy khách quay lại gần (có Wi-Fi lại) → tự nối lại, không cần quét mã (hồi phục + chạy tiếp sau 11s)
+18:00:58 [ĐẠT]  máy chủ mất Wi-Fi → chuyển sang 4G giữa lúc đang nói (hồi phục + chạy tiếp sau 6s)
+18:01:24 [ĐẠT]  máy chủ có Wi-Fi lại → chuyển về Wi-Fi (hồi phục + chạy tiếp sau 6s)
+18:01:27 [ĐẠT]  máy chủ mất hẳn internet: máy chủ biết mất internet
+18:01:27 [ĐẠT]  máy chủ mất hẳn internet: máy khách được báo
+18:01:40 [ĐẠT]  máy chủ có internet lại → nhận dạng + dịch tự chạy tiếp (hồi phục + chạy tiếp sau 4s)
+18:01:41 [ĐẠT]  thông báo mất internet trên máy khách tự tắt
+18:01:58 [ĐẠT]  Wi-Fi có sóng mà không có internet (Android vẫn tưởng có): máy khách được báo
+18:01:58   (nhận ra sau 17 giây)
+18:01:58 [ĐẠT]  … máy chủ nhờ Android kiểm tra lại mạng (để chuyển 4G)
+18:02:11 [ĐẠT]  Wi-Fi có internet lại → tự chạy tiếp (hồi phục + chạy tiếp sau 8s)
+18:02:12 [ĐẠT]  thông báo 'mất internet' tự tắt trên máy khách
+18:02:18 [ĐẠT]  máy chủ chỉ dùng 4G (tắt Wi-Fi) (hồi phục + chạy tiếp sau 6s)
+18:02:25 [ĐẠT]  4G yếu (xuống hầm): máy chủ biết sóng yếu
+18:02:26   (nhận ra sau 8 giây)
+18:02:26 [ĐẠT]  4G yếu: máy khách được báo sóng yếu
+18:02:27 [ĐẠT]  4G yếu: tự chuyển sang âm thanh nhẹ (8 kHz mu-law)
+18:02:42 [ĐẠT]  4G yếu: vẫn nối, vẫn nhận dạng + dịch bằng âm thanh nhẹ (hồi phục + chạy tiếp sau 5s)
+18:02:43 [ĐẠT]  4G yếu: câu dịch không trễ dần (dưới 2,5 giây)
+18:02:48 [ĐẠT]  lên mặt đất (4G khỏe lại) (hồi phục + chạy tiếp sau 5s)
+18:02:48 [ĐẠT]  lên mặt đất: hết báo sóng yếu trên máy khách
+18:02:51 [ĐẠT]  mất sóng hẳn dưới hầm: máy chủ biết mất internet
+18:02:52 [ĐẠT]  mất sóng hẳn: máy khách được báo
+18:03:53 [ĐẠT]  mất sóng 60 giây: hai máy vẫn nối với nhau
+18:03:57 [ĐẠT]  có sóng lại sau 60 giây → nhận dạng + dịch tự chạy tiếp (hồi phục + chạy tiếp sau 4s)
+18:03:58 [ĐẠT]  có sóng lại: thông báo mất internet tự tắt
+18:04:14 [ĐẠT]  4G có sóng mà không có data: máy khách được báo
+18:04:14   (nhận ra sau 16 giây)
+18:04:28 [ĐẠT]  4G có data lại → tự chạy tiếp (hồi phục + chạy tiếp sau 9s)
+18:04:29 [ĐẠT]  4G có data lại: thông báo tự tắt
+18:05:36 [ĐẠT]  4G chập chờn 6 lần (mất 4 giây / có 6 giây) (hồi phục + chạy tiếp sau 6s)
+18:05:46 [ĐẠT]  máy chủ có Wi-Fi lại (hồi phục + chạy tiếp sau 5s)
+18:06:16 [ĐẠT]  mạng chậm / trễ cao 30 giây (sóng yếu): hai máy vẫn nối
+18:06:22 [ĐẠT]  mạng nhanh lại (hồi phục + chạy tiếp sau 5s)
+18:07:02 [ĐẠT]  Wi-Fi máy khách chập chờn 6 lần (đi ra đi vào vùng sóng) (hồi phục + chạy tiếp sau 8s)
+18:07:04 [ĐẠT]  máy khách có cuộc gọi đến: máy khách tạm dừng micro
+18:07:05 [ĐẠT]  máy khách có cuộc gọi đến: máy chủ được báo
+18:07:14 [ĐẠT]  máy khách hết cuộc gọi → micro tự mở lại (hồi phục + chạy tiếp sau 5s)
+18:07:18 [ĐẠT]  máy chủ có cuộc gọi đến: máy chủ tạm dừng micro
+18:07:28 [ĐẠT]  máy chủ hết cuộc gọi → micro tự mở lại (hồi phục + chạy tiếp sau 6s)
+18:07:48 [ĐẠT]  máy chủ pin 12%: máy khách được báo
+18:07:56 [ĐẠT]  máy khách pin 9%: máy chủ được báo
+18:08:08 [ĐẠT]  cắm sạc lại: hết cảnh báo pin trên máy khách
+18:08:28 [ĐẠT]  máy chủ nóng (mức nặng): hiện cảnh báo nóng
+18:08:33 [ĐẠT]  pin yếu / nóng máy xong → vẫn chạy bình thường (hồi phục + chạy tiếp sau 5s)
+18:09:14 [ĐẠT]  máy khách khóa màn hình + ngủ sâu (Doze) 40 giây: vẫn nối
+18:09:20 [ĐẠT]  máy khách mở màn hình lại (hồi phục + chạy tiếp sau 5s)
+18:10:06 [ĐẠT]  máy chủ khóa màn hình + ngủ sâu 40 giây (đang dịch trong túi) (hồi phục + chạy tiếp sau 5s)
+18:10:22 [ĐẠT]  xoay màn hình cả hai máy giữa phiên (hồi phục + chạy tiếp sau 6s)
+18:10:32 [ĐẠT]  Android báo thiếu RAM trên cả hai máy (hồi phục + chạy tiếp sau 5s)
+18:10:34 [ĐẠT]  máy chủ Tạm dừng: máy khách tắt micro
+18:10:42 [ĐẠT]  máy chủ Tiếp tục: hai máy chạy lại (hồi phục + chạy tiếp sau 7s)
+18:10:54 [ĐẠT]  máy chủ bấm Tạm dừng / Tiếp tục dồn dập 8 lần (lỡ tay) → micro máy khách vẫn mở (hồi phục + chạy tiếp sau 6s)
+18:11:15 [ĐẠT]  app máy khách bị tắt hẳn rồi mở lại → tự nối lại (hồi phục + chạy tiếp sau 16s)
+18:11:27 (mã QR: cổng 44219)
+18:11:37 [ĐẠT]  máy chủ Kết thúc / Bắt đầu lại liền 4 lần (có lần giữa lúc đang khởi động) → máy khách quét mã mới (hồi phục + chạy tiếp sau 9s)
+18:11:43 [ĐẠT]  không còn phiên Soniox chạy ngầm sau khi kết thúc (2 phiên đang mở = 2 micro)
+18:11:43 (chạy liền 3 phút…)
+18:14:53   máy chủ: nhận 2026 gói âm thanh, mất 0, trễ 21 ms, nối lại 0, kẹt 0, chuyển Soniox không ngắt 0
+18:14:53   máy khách: gửi 2034 gói, câu dịch tới số 208
+18:14:54 [ĐẠT]  chạy liền 3 phút không đứt
+18:15:21 [ĐẠT]  máy chủ bấm Kết thúc → máy khách kết thúc theo
+18:15:27 [ĐẠT]  máy chủ Kết thúc: máy khách không bíp / không rung
+18:15:39 (mã QR: cổng 46447)
+18:15:46 [ĐẠT]  bắt đầu lại sau khi kết thúc → máy khách quét mã mới, nối lại (hồi phục + chạy tiếp sau 7s)
+18:16:13 [ĐẠT]  máy khách bấm Kết thúc → máy chủ kết thúc theo
+18:16:20 [ĐẠT]  máy khách Kết thúc: máy chủ không bíp / không rung
+18:16:28 [ĐẠT]  emulator-5554: kết thúc gọn (dịch vụ chạy nền đã tắt)
+18:16:28 [ĐẠT]  emulator-5556: kết thúc gọn (dịch vụ chạy nền đã tắt)
+18:16:28 [ĐẠT]  emulator-5554: nhật ký giữ 10 phiên (tối đa 10), phiên cũ nhất đã tự xóa
+18:16:29 [ĐẠT]  emulator-5556: nhật ký giữ 4 phiên (tối đa 10), phiên cũ nhất đã tự xóa
+18:16:32 [ĐẠT]  Soniox: mọi phiên đã đóng
+18:16:32 
+18:16:32 Tổng: 69 đạt, 0 trượt. Chi tiết: /c/KAIST/Real-time Translation/buoc5_5_kovi_talk/tool/emulator_crash_test/ket_qua_hai_may.txt

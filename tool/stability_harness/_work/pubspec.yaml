@@ -1,0 +1,14 @@
+name: kovi_talk
+environment:
+  sdk: ^3.4.0
+dependencies:
+  translator_core:
+    path: ../../../packages/translator_core
+  flutter:
+    path: stubs/flutter
+  shared_preferences:
+    path: stubs/shared_preferences
+  flutter_secure_storage:
+    path: stubs/flutter_secure_storage
+dev_dependencies:
+  test: ^1.25.0

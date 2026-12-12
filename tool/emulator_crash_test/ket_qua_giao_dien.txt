@@ -1,0 +1,15 @@
+23:15:57 [ĐẠT]  bấm Máy chủ: phiên bắt đầu, dịch vụ chạy nền bật
+23:16:06 [ĐẠT]  bấm Kết thúc + xác nhận: về màn hình đầu, dịch vụ chạy nền tắt
+23:17:02 [ĐẠT]  bắt đầu rồi kết thúc ngay 5 lần liền (bấm thật trên màn hình)
+23:17:27 [ĐẠT]  bấm Kết thúc trên thanh thông báo khi app đang chạy nền
+23:18:08 [ĐẠT]  bấm Tạm dừng / Tiếp tục 8 lần thật nhanh → về đúng trạng thái đang chạy
+23:18:37 [ĐẠT]  pin 11% → hiện cảnh báo pin yếu; cắm sạc → cảnh báo tự tắt
+23:19:14 [ĐẠT]  máy nóng → ghi 'NÓNG' vào nhật ký; hết nóng → ghi 'đã nguội'
+23:19:27 [ĐẠT]  có cuộc gọi đến giữa phiên → hiện 'Đang có cuộc gọi'; gác máy → tự chạy lại
+23:19:45 [ĐẠT]  Chẩn đoán → Gửi nhật ký → Lưu vào Tải về (file có trạng thái phiên)
+23:20:13 [ĐẠT]  Gửi nhật ký → Gửi… rồi bấm Back liên tục lúc đang gộp / bảng chia sẻ
+23:20:28 [ĐẠT]  Gửi… mở bảng chia sẻ của Android
+23:20:49 [ĐẠT]  app crash → lần mở sau hiện thẻ đỏ; Bỏ qua → thẻ mất, mở lại không hiện nữa
+23:21:22 [ĐẠT]  mở / đóng Cài đặt dồn dập
+23:21:23 
+23:21:23 Tổng: 13 đạt, 0 trượt. Chi tiết: /c/KAIST/Real-time Translation/buoc5_5_kovi_talk/tool/emulator_crash_test/ket_qua_giao_dien.txt

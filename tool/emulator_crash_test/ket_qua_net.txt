@@ -1,0 +1,33 @@
+11-27 17:32:17.068  6913  6913 I flutter : CHAOS|START|đổi mạng thật Wi-Fi ↔ 4G: phiên Soniox chuyển mạng
+11-27 17:32:17.149  6913  6913 I flutter : CHAOS|INFO|NET|soniox: connecting
+11-27 17:32:17.168  6913  6913 I flutter : CHAOS|INFO|NET|internet: available
+11-27 17:32:17.168  6913  6913 I flutter : CHAOS|INFO|NET|mạng mặc định: wifi 114
+11-27 17:32:17.699  6913  6913 I flutter : CHAOS|INFO|NET|soniox: connected
+11-27 17:32:17.757  6913  6913 I flutter : CHAOS|INFO|NETREADY
+11-27 17:32:27.205  6913  6913 I flutter : CHAOS|INFO|NET|mạng mặc định: cellular 101
+11-27 17:32:27.775  6913  6913 I flutter : CHAOS|INFO|NET|10s: đã gửi 100 gói, nhận 24 chữ, đổi mạng 1 lần, chuyển phiên không ngắt 1 lần, nối: true
+11-27 17:32:37.805  6913  6913 I flutter : CHAOS|INFO|NET|20s: đã gửi 200 gói, nhận 54 chữ, đổi mạng 1 lần, chuyển phiên không ngắt 1 lần, nối: true
+11-27 17:32:47.830  6913  6913 I flutter : CHAOS|INFO|NET|30s: đã gửi 300 gói, nhận 84 chữ, đổi mạng 1 lần, chuyển phiên không ngắt 1 lần, nối: true
+11-27 17:32:51.222  6913  6913 I flutter : CHAOS|INFO|NET|mạng mặc định: wifi 115
+11-27 17:32:51.227  6913  6913 I flutter : CHAOS|INFO|NET|soniox: reconnecting: Soniox đóng phiên
+11-27 17:32:51.276  6913  6913 I flutter : CHAOS|INFO|NET|soniox: connected
+11-27 17:32:57.861  6913  6913 I flutter : CHAOS|INFO|NET|40s: đã gửi 401 gói, nhận 108 chữ, đổi mạng 2 lần, chuyển phiên không ngắt 1 lần, nối: true
+11-27 17:33:07.387  6913  6913 I flutter : CHAOS|INFO|NET|mạng mặc định: cellular 101
+11-27 17:33:07.398  6913  6913 I flutter : CHAOS|INFO|NET|soniox: reconnecting: Soniox đóng phiên
+11-27 17:33:07.399  6913  6913 I flutter : CHAOS|INFO|NET|soniox: connected
+11-27 17:33:07.882  6913  6913 I flutter : CHAOS|INFO|NET|50s: đã gửi 501 gói, nhận 138 chữ, đổi mạng 3 lần, chuyển phiên không ngắt 1 lần, nối: true
+11-27 17:33:15.897  6913  6913 I flutter : CHAOS|INFO|NET|mạng mặc định: wifi 116
+11-27 17:33:15.899  6913  6913 I flutter : CHAOS|INFO|NET|soniox: reconnecting: Soniox đóng phiên
+11-27 17:33:15.931  6913  6913 I flutter : CHAOS|INFO|NET|soniox: connected
+11-27 17:33:17.933  6913  6913 I flutter : CHAOS|INFO|NET|60s: đã gửi 601 gói, nhận 162 chữ, đổi mạng 4 lần, chuyển phiên không ngắt 1 lần, nối: true
+11-27 17:33:27.966  6913  6913 I flutter : CHAOS|INFO|NET|70s: đã gửi 702 gói, nhận 192 chữ, đổi mạng 4 lần, chuyển phiên không ngắt 1 lần, nối: true
+11-27 17:33:30.589  6913  6913 I flutter : CHAOS|INFO|NET|mạng mặc định: cellular 101
+11-27 17:33:37.991  6913  6913 I flutter : CHAOS|INFO|NET|80s: đã gửi 802 gói, nhận 216 chữ, đổi mạng 5 lần, chuyển phiên không ngắt 2 lần, nối: true
+11-27 17:33:48.023  6913  6913 I flutter : CHAOS|INFO|NET|90s: đã gửi 902 gói, nhận 246 chữ, đổi mạng 5 lần, chuyển phiên không ngắt 2 lần, nối: true
+11-27 17:33:50.056  6913  6913 I flutter : CHAOS|INFO|NET|mạng mặc định: wifi 117
+11-27 17:33:50.058  6913  6913 I flutter : CHAOS|INFO|NET|soniox: reconnecting: Soniox đóng phiên
+11-27 17:33:50.073  6913  6913 I flutter : CHAOS|INFO|NET|soniox: connected
+11-27 17:33:58.052  6913  6913 I flutter : CHAOS|INFO|NET|100s: đã gửi 1002 gói, nhận 276 chữ, đổi mạng 6 lần, chuyển phiên không ngắt 2 lần, nối: true
+11-27 17:33:58.054  6913  6913 I flutter : CHAOS|INFO|NETRESULT|sent=1002 changes=6 handovers=2 connected=true
+11-27 17:33:58.068  6913  6913 I flutter : CHAOS|OK|đổi mạng thật Wi-Fi ↔ 4G: phiên Soniox chuyển mạng|100998
+11-27 17:33:58.371  6913  6913 I flutter : CHAOS|DONE|1|0

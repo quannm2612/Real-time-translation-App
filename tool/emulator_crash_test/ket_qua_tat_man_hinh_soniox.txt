@@ -1,0 +1,130 @@
+   0.0 SERVER|nghe cổng 8765 (điều khiển "mất internet": http://127.0.0.1:8767/on|off)
+   5.0 STAT|đang mở 0 phiên, đã nhận 0 gói âm thanh, ngắt lâu nhất 0ms  | âm thanh nén: 0 phiên
+  10.0 STAT|đang mở 0 phiên, đã nhận 0 gói âm thanh, ngắt lâu nhất 0ms  | âm thanh nén: 0 phiên
+  13.4 OPEN|phiên 0 từ 127.0.0.1 (đang mở 1)
+  13.4 OPEN|phiên 1 từ 127.0.0.1 (đang mở 2)
+  13.5 CFG|phiên 1: pcm_s16le 16000 Hz
+  13.5 CFG|phiên 0: pcm_s16le 16000 Hz
+  15.0 STAT|đang mở 2 phiên, đã nhận 21 gói âm thanh, ngắt lâu nhất 101ms (lúc   14.0, phiên 1) | âm thanh nén: 0 phiên
+  20.0 STAT|đang mở 2 phiên, đã nhận 95 gói âm thanh, ngắt lâu nhất 150ms (lúc   17.0, phiên 1) | âm thanh nén: 0 phiên
+  25.0 STAT|đang mở 2 phiên, đã nhận 195 gói âm thanh, ngắt lâu nhất 150ms (lúc   17.0, phiên 1) | âm thanh nén: 0 phiên
+  30.0 STAT|đang mở 2 phiên, đã nhận 295 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+  35.0 STAT|đang mở 2 phiên, đã nhận 395 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+  40.0 STAT|đang mở 2 phiên, đã nhận 495 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+  45.0 STAT|đang mở 2 phiên, đã nhận 595 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+  50.0 STAT|đang mở 2 phiên, đã nhận 695 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+  55.0 STAT|đang mở 2 phiên, đã nhận 795 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+  60.0 STAT|đang mở 2 phiên, đã nhận 895 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+  65.0 STAT|đang mở 2 phiên, đã nhận 995 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+  70.0 STAT|đang mở 2 phiên, đã nhận 1095 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+  75.0 STAT|đang mở 2 phiên, đã nhận 1195 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+  80.0 STAT|đang mở 2 phiên, đã nhận 1295 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+  85.0 STAT|đang mở 2 phiên, đã nhận 1395 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+  90.0 STAT|đang mở 2 phiên, đã nhận 1495 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+  95.0 STAT|đang mở 2 phiên, đã nhận 1595 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 100.0 STAT|đang mở 2 phiên, đã nhận 1695 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 105.0 STAT|đang mở 2 phiên, đã nhận 1795 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 110.0 STAT|đang mở 2 phiên, đã nhận 1895 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 115.0 STAT|đang mở 2 phiên, đã nhận 1995 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 120.0 STAT|đang mở 2 phiên, đã nhận 2095 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 125.0 STAT|đang mở 2 phiên, đã nhận 2195 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 130.0 STAT|đang mở 2 phiên, đã nhận 2295 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 135.0 STAT|đang mở 2 phiên, đã nhận 2395 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 140.0 STAT|đang mở 2 phiên, đã nhận 2495 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 145.0 STAT|đang mở 2 phiên, đã nhận 2595 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 150.0 STAT|đang mở 2 phiên, đã nhận 2695 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 155.0 STAT|đang mở 2 phiên, đã nhận 2795 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 160.0 STAT|đang mở 2 phiên, đã nhận 2895 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 165.0 STAT|đang mở 2 phiên, đã nhận 2995 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 170.0 STAT|đang mở 2 phiên, đã nhận 3095 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 175.0 STAT|đang mở 2 phiên, đã nhận 3195 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 180.0 STAT|đang mở 2 phiên, đã nhận 3295 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 185.0 STAT|đang mở 2 phiên, đã nhận 3395 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 190.0 STAT|đang mở 2 phiên, đã nhận 3495 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 195.0 STAT|đang mở 2 phiên, đã nhận 3595 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 200.0 STAT|đang mở 2 phiên, đã nhận 3695 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 205.0 STAT|đang mở 2 phiên, đã nhận 3795 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 210.0 STAT|đang mở 2 phiên, đã nhận 3895 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 215.0 STAT|đang mở 2 phiên, đã nhận 3995 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 220.0 STAT|đang mở 2 phiên, đã nhận 4095 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 225.0 STAT|đang mở 2 phiên, đã nhận 4195 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 230.0 STAT|đang mở 2 phiên, đã nhận 4295 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 235.0 STAT|đang mở 2 phiên, đã nhận 4395 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 240.0 STAT|đang mở 2 phiên, đã nhận 4495 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 245.0 STAT|đang mở 2 phiên, đã nhận 4595 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 250.0 STAT|đang mở 2 phiên, đã nhận 4695 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 255.0 STAT|đang mở 2 phiên, đã nhận 4795 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 260.0 STAT|đang mở 2 phiên, đã nhận 4895 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 265.0 STAT|đang mở 2 phiên, đã nhận 4995 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 270.0 STAT|đang mở 2 phiên, đã nhận 5095 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 275.0 STAT|đang mở 2 phiên, đã nhận 5195 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 280.0 STAT|đang mở 2 phiên, đã nhận 5295 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 285.0 STAT|đang mở 2 phiên, đã nhận 5395 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 290.0 STAT|đang mở 2 phiên, đã nhận 5495 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 295.0 STAT|đang mở 2 phiên, đã nhận 5595 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 300.0 STAT|đang mở 2 phiên, đã nhận 5695 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 305.0 STAT|đang mở 2 phiên, đã nhận 5795 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 310.0 STAT|đang mở 2 phiên, đã nhận 5895 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 315.0 STAT|đang mở 2 phiên, đã nhận 5995 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 320.0 STAT|đang mở 2 phiên, đã nhận 6095 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 325.0 STAT|đang mở 2 phiên, đã nhận 6195 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 330.0 STAT|đang mở 2 phiên, đã nhận 6295 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 335.0 STAT|đang mở 2 phiên, đã nhận 6395 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 340.0 STAT|đang mở 2 phiên, đã nhận 6495 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 345.0 STAT|đang mở 2 phiên, đã nhận 6595 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 350.0 STAT|đang mở 2 phiên, đã nhận 6695 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 355.0 STAT|đang mở 2 phiên, đã nhận 6795 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 360.0 STAT|đang mở 2 phiên, đã nhận 6895 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 365.0 STAT|đang mở 2 phiên, đã nhận 6995 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 370.0 STAT|đang mở 2 phiên, đã nhận 7095 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 375.0 STAT|đang mở 2 phiên, đã nhận 7195 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 380.0 STAT|đang mở 2 phiên, đã nhận 7295 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 385.0 STAT|đang mở 2 phiên, đã nhận 7395 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 390.0 STAT|đang mở 2 phiên, đã nhận 7495 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 395.0 STAT|đang mở 2 phiên, đã nhận 7595 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 400.0 STAT|đang mở 2 phiên, đã nhận 7695 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 405.0 STAT|đang mở 2 phiên, đã nhận 7795 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 410.0 STAT|đang mở 2 phiên, đã nhận 7895 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 415.0 STAT|đang mở 2 phiên, đã nhận 7995 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 420.0 STAT|đang mở 2 phiên, đã nhận 8095 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 425.0 STAT|đang mở 2 phiên, đã nhận 8195 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 430.0 STAT|đang mở 2 phiên, đã nhận 8295 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 435.0 STAT|đang mở 2 phiên, đã nhận 8395 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 440.0 STAT|đang mở 2 phiên, đã nhận 8495 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 445.0 STAT|đang mở 2 phiên, đã nhận 8595 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 450.0 STAT|đang mở 2 phiên, đã nhận 8695 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 455.0 STAT|đang mở 2 phiên, đã nhận 8795 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 460.0 STAT|đang mở 2 phiên, đã nhận 8895 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 465.0 STAT|đang mở 2 phiên, đã nhận 8995 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 470.0 STAT|đang mở 2 phiên, đã nhận 9095 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 475.0 STAT|đang mở 2 phiên, đã nhận 9195 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 480.0 STAT|đang mở 2 phiên, đã nhận 9295 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 485.0 STAT|đang mở 2 phiên, đã nhận 9395 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 490.0 STAT|đang mở 2 phiên, đã nhận 9495 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 493.8 END|phiên 1 được app kết thúc (đã nhận 4809 gói) → trả nốt chữ rồi đóng
+ 493.8 CLOSE|phiên 1 đóng (đã nhận 4809 gói, còn mở 1)
+ 493.8 END|phiên 0 được app kết thúc (đã nhận 4762 gói) → trả nốt chữ rồi đóng
+ 493.8 CLOSE|phiên 0 đóng (đã nhận 4762 gói, còn mở 0)
+ 495.0 STAT|đang mở 0 phiên, đã nhận 9571 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 500.0 STAT|đang mở 0 phiên, đã nhận 9571 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 505.0 STAT|đang mở 0 phiên, đã nhận 9571 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 510.0 STAT|đang mở 0 phiên, đã nhận 9571 gói âm thanh, ngắt lâu nhất 201ms (lúc   27.2, phiên 0) | âm thanh nén: 0 phiên
+ 510.9 OPEN|phiên 2 từ 127.0.0.1 (đang mở 1)
+ 510.9 OPEN|phiên 3 từ 127.0.0.1 (đang mở 2)
+ 511.0 CFG|phiên 3: pcm_s16le 16000 Hz
+ 511.0 CFG|phiên 2: pcm_s16le 16000 Hz
+ 511.0 GAP|17299ms không có âm thanh, rồi phiên 2 nhận tiếp
+ 515.0 STAT|đang mở 2 phiên, đã nhận 9651 gói âm thanh, ngắt lâu nhất 17299ms (lúc  511.0, phiên 2) | âm thanh nén: 0 phiên
+ 520.0 STAT|đang mở 2 phiên, đã nhận 9751 gói âm thanh, ngắt lâu nhất 17299ms (lúc  511.0, phiên 2) | âm thanh nén: 0 phiên
+ 525.0 STAT|đang mở 2 phiên, đã nhận 9851 gói âm thanh, ngắt lâu nhất 17299ms (lúc  511.0, phiên 2) | âm thanh nén: 0 phiên
+ 530.0 STAT|đang mở 2 phiên, đã nhận 9951 gói âm thanh, ngắt lâu nhất 17299ms (lúc  511.0, phiên 2) | âm thanh nén: 0 phiên
+ 535.0 STAT|đang mở 2 phiên, đã nhận 10051 gói âm thanh, ngắt lâu nhất 17299ms (lúc  511.0, phiên 2) | âm thanh nén: 0 phiên
+ 540.0 STAT|đang mở 2 phiên, đã nhận 10151 gói âm thanh, ngắt lâu nhất 17299ms (lúc  511.0, phiên 2) | âm thanh nén: 0 phiên
+ 545.0 STAT|đang mở 2 phiên, đã nhận 10251 gói âm thanh, ngắt lâu nhất 17299ms (lúc  511.0, phiên 2) | âm thanh nén: 0 phiên
+ 550.0 STAT|đang mở 2 phiên, đã nhận 10351 gói âm thanh, ngắt lâu nhất 17299ms (lúc  511.0, phiên 2) | âm thanh nén: 0 phiên
+ 555.0 STAT|đang mở 2 phiên, đã nhận 10451 gói âm thanh, ngắt lâu nhất 17299ms (lúc  511.0, phiên 2) | âm thanh nén: 0 phiên
+ 555.8 END|phiên 2 được app kết thúc (đã nhận 447 gói) → trả nốt chữ rồi đóng
+ 555.8 CLOSE|phiên 2 đóng (đã nhận 447 gói, còn mở 1)
+ 555.8 END|phiên 3 được app kết thúc (đã nhận 447 gói) → trả nốt chữ rồi đóng
+ 555.8 CLOSE|phiên 3 đóng (đã nhận 447 gói, còn mở 0)
+ 560.0 STAT|đang mở 0 phiên, đã nhận 10465 gói âm thanh, ngắt lâu nhất 17299ms (lúc  511.0, phiên 2) | âm thanh nén: 0 phiên

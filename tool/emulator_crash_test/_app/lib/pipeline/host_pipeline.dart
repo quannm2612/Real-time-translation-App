@@ -1,0 +1,939 @@
+/// Bộ não trên máy chủ: 2 luồng nhận dạng (người dùng máy chủ nói tiếng Việt, người dùng máy khách
+/// nói tiếng Hàn), dịch bằng Claude/GPT, kiểm tra con số, tạo phụ đề và gửi sang máy khách.
+///
+/// Mỗi tai nghe chỉ phát một ngôn ngữ: tai người dùng máy chủ nghe tiếng Việt, tai người dùng
+/// máy khách nghe tiếng Hàn. Cả hai đều được nói thêm tiếng Anh.
+///
+/// Quy tắc 1 – micro máy chủ chỉ dịch tiếng Việt + tiếng Anh (sang tiếng Hàn), micro máy khách chỉ
+///   dịch tiếng Hàn + tiếng Anh (sang tiếng Việt). Ngôn ngữ khác lọt vào micro: nhận dạng, không dịch.
+/// Quy tắc 2 – chống vọng: câu gần giống bản dịch vừa đọc vào tai chính người đó (tiếng loa lọt
+///   ngược vào micro) thì không dịch.
+/// Tiếng Anh hợp lệ ở cả hai micro, nên khi micro của người kia to hơn rõ rệt trong lúc câu tiếng Anh
+///   được nói, câu đó là tiếng người kia lọt vào → không dịch.
+library;
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math' show max;
+import 'dart:typed_data';
+
+import 'package:translator_core/translator_core.dart';
+
+import '../link/protocol.dart' show pcmLevel;
+import '../settings/app_settings.dart';
+import '../stt/soniox.dart';
+import '../stt/stt_source.dart';
+import '../translation/model_translators.dart';
+import '../translation/translation_request.dart';
+import '../translation/translation_router.dart';
+import 'caption.dart';
+import 'speaker_stream.dart';
+
+int _nowMs() => DateTime.now().millisecondsSinceEpoch;
+
+/// Ngôn ngữ mỗi micro được phép dịch, và ngôn ngữ đích (tai của người kia).
+const Map<String, Set<String>> acceptedLanguages = {
+  'host': {'vi', 'en'},
+  'guest': {'ko', 'en'},
+};
+const Map<String, String> ownLanguageOf = {'host': 'vi', 'guest': 'ko'};
+const Map<String, String> targetLanguageOf = {'host': 'ko', 'guest': 'vi'};
+
+/// Độ giống nhau của hai câu (hệ số Dice trên cặp ký tự, bỏ dấu cách và dấu câu), 0..1.
+double textSimilarity(String a, String b) {
+  String norm(String s) => s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]', unicode: true), '');
+  final x = norm(a);
+  final y = norm(b);
+  if (x.isEmpty || y.isEmpty) return 0;
+  if (x == y) return 1;
+  if (x.length < 2 || y.length < 2) return 0;
+  final counts = <String, int>{};
+  for (var i = 0; i < x.length - 1; i++) {
+    final k = x.substring(i, i + 2);
+    counts[k] = (counts[k] ?? 0) + 1;
+  }
+  var common = 0;
+  for (var i = 0; i < y.length - 1; i++) {
+    final k = y.substring(i, i + 2);
+    final c = counts[k] ?? 0;
+    if (c > 0) {
+      common++;
+      counts[k] = c - 1;
+    }
+  }
+  return 2 * common / ((x.length - 1) + (y.length - 1));
+}
+
+class HostPipeline {
+  final AppSettings settings;
+
+  /// Gửi phụ đề / chữ đang nghe sang máy khách (JSON).
+  final void Function(Caption caption) onCaption;
+  final void Function(String speaker, String liveText) onLive;
+  final void Function() onChanged;
+
+  /// Thư mục lưu biên bản (null = không lưu).
+  final String? logDir;
+
+  /// Cho phép test thay Soniox bằng nguồn giả.
+  final SttSource Function(String speaker, String ownLanguage)? sttFactory;
+  final TranslationRouter? routerOverride;
+
+  /// File từ khóa (glossary.csv): dùng cho nhận dạng (Soniox context) và bản dịch (bảng từ khóa trong prompt)
+  final Glossary? glossary;
+
+  /// Báo trạng thái cần hiện trên máy khách: (khóa, chữ tiếng Hàn) – chữ null = xóa
+  final void Function(String key, String? koreanText)? onStatus;
+
+  /// Có mạng mà không vào được internet: nhờ Android kiểm tra lại mạng (để tự chuyển sang 4G)
+  final void Function()? onBadNetwork;
+
+  /// Ghi một dòng vào nhật ký sự kiện của phiên (sóng yếu, chuyển âm thanh nhẹ…)
+  final void Function(String line)? onEvent;
+
+  HostPipeline({
+    required this.settings,
+    required this.onCaption,
+    required this.onLive,
+    required this.onChanged,
+    this.logDir,
+    this.sttFactory,
+    this.routerOverride,
+    this.glossary,
+    this.onStatus,
+    this.onBadNetwork,
+    this.onEvent,
+  });
+
+  static const int maxConcurrentTranslations = 3;
+
+  final CaptionList captions = CaptionList();
+  final Map<String, String> sttStatus = {'host': '', 'guest': ''};
+  final Map<String, String> live = {'host': '', 'guest': ''};
+  final List<String> warnings = [];
+
+  /// Thông báo trạng thái đang có hiệu lực (khóa → chữ), tự xóa khi hết
+  final Map<String, String> status = {};
+
+  /// Thông báo đang gửi cho máy khách (tiếng Hàn) – gửi lại khi máy khách nối lại.
+  final Map<String, String> guestNotices = {};
+
+  void _notifyGuest(String key, String? text) {
+    if (text == null) {
+      guestNotices.remove(key);
+    } else {
+      guestNotices[key] = text;
+    }
+    onStatus?.call(key, text);
+  }
+  bool internetOk = true;
+
+  /// Câu dịch lỗi tạm thời (mất mạng...) → tự dịch lại khi có mạng, nếu câu chưa quá 60 giây
+  /// (Wi-Fi hỏng mà Android vẫn báo có mạng: app mất ~10–20 giây mới nhận ra, 30 giây là quá ngắn)
+  final Set<String> _retryable = {};
+  static const int retryWindowMs = 60000;
+
+  /// Dung lượng âm thanh đã gửi lên Soniox (byte)
+  int get sonioxBytes {
+    var total = _closedBytes;
+    for (final st in [_host, _guest]) {
+      final stt = st?.stt;
+      if (stt is SonioxStream) total += stt.bytesSent;
+    }
+    return total;
+  }
+
+  SpeakerStream? _host;
+  SpeakerStream? _guest;
+  TranslationRouter? _router;
+  TranscriptLogger? _transcript;
+  IOSink? _metrics;
+  int _order = 0;
+  int _active = 0;
+  final List<Caption> _queue = [];
+  final Map<String, int> _lastPublish = {};
+  bool _stopped = false;
+
+  /// Độ lớn micro theo thời gian (mili giây, 0..1) trong 15 giây gần nhất, để so ai đang nói.
+  final Map<String, List<(int, double)>> _levels = {'host': [], 'guest': []};
+
+  /// Ngưỡng chênh lệch độ lớn (thang 0..1 ≈ 60 dB) để coi là tiếng người kia lọt vào: 0.1 ≈ 6 dB.
+  static const double crosstalkMargin = 0.1;
+  static const double echoSimilarity = 0.6;
+
+  Set<String> _accepted(String speaker) =>
+      settings.recognizeEnglish ? acceptedLanguages[speaker]! : {ownLanguageOf[speaker]!};
+
+  /// Đã đủ cài đặt để dịch chưa.
+  bool get ready => _router != null && _host != null;
+
+  SpeakerStream? streamOf(String speaker) => speaker == 'host' ? _host : _guest;
+
+  void start() {
+    final problem = settings.missingSetup;
+    if (problem != null && sttFactory == null) {
+      warnings.add('$problem Vào Cài đặt ở màn hình đầu.');
+      onChanged();
+      return;
+    }
+    _router = routerOverride ?? _buildRouter();
+    _host = _buildStream('host', 'vi')..start();
+    _guest = _buildStream('guest', 'ko')..start();
+    _openLogs();
+    _lastActivityMs = _nowMs();
+    _sleepTimer = Timer.periodic(sleepCheckEvery, (_) {
+      _checkSleep();
+      _checkConnectivity();
+      _checkWeakSignal();
+    });
+    onChanged();
+  }
+
+  TranslationRouter _buildRouter() {
+    final primary = createTranslator(settings.primaryProvider, settings.keyFor(settings.primaryProvider), settings.primaryModel);
+    final fallback = settings.fallbackUsable
+        ? createTranslator(settings.fallbackProvider, settings.keyFor(settings.fallbackProvider), settings.fallbackModel)
+        : null;
+    return TranslationRouter(
+      primary: primary,
+      fallback: fallback,
+      firstTokenTimeout: Duration(seconds: settings.firstTokenTimeoutS),
+      onFatal: (m) {
+        warnings.add('Lỗi model dịch – $m');
+        onChanged();
+      },
+    );
+  }
+
+  SpeakerStream _buildStream(String speaker, String own) {
+    final other = own == 'vi' ? 'ko' : 'vi';
+    // Chỉ gợi ý ngôn ngữ của người nói (+ tiếng Anh): gợi ý cả ngôn ngữ của người kia làm Soniox dễ nghe nhầm.
+    // Tiếng của người kia lọt vào micro vẫn được nhận diện đúng ngôn ngữ nhờ tự nhận diện ngôn ngữ.
+    final hints = [own, if (settings.recognizeEnglish) 'en'];
+    final ladder = buildSonioxRequestLadder(
+      languageHints: hints,
+      endpointPreset: settings.endpointPreset,
+      contextTerms: glossary?.sttTerms([own, other]) ?? const [],
+    );
+    final stt = sttFactory?.call(speaker, own) ??
+        SonioxStream(
+          apiKey: settings.sonioxKey,
+          label: speaker,
+          // Soniox từ chối cấu hình (lỗi 400) → lùi nấc: v6 + bối cảnh → v6 không bối cảnh → v5; hai micro chung nấc
+          startRequest: ladder.first,
+          fallbackRequests: ladder.sublist(1),
+          tierLabels: sonioxTierLabels,
+          tier: _sonioxTier,
+          onEvent: (line) => onEvent?.call(line),
+        );
+    return SpeakerStream(
+      speaker: speaker,
+      ownLanguage: own,
+      acceptedLanguages: _accepted(speaker),
+      stt: stt,
+      onSentence: (s) => _onSentence(s, speaker, own),
+      onLive: (text) {
+        // Chỉ tính khi chữ đổi (chữ cũ được hiện lại liên tục không phải là có người đang nói)
+        if (text.isNotEmpty && text != live[speaker]) _lastActivityMs = _nowMs();
+        live[speaker] = text;
+        onLive(speaker, text);
+        onChanged();
+      },
+      onStatus: (st) {
+        sttStatus[speaker] = st;
+        if (st.startsWith('fatal:')) warnings.add('Nhận dạng giọng nói dừng: ${st.substring(6).trim()}');
+        onChanged();
+      },
+    );
+  }
+
+  void addHostAudio(Uint8List pcm) {
+    _recordLevel('host', pcm);
+    if (sleeping) return _sleepAudio('host', pcm);
+    _host?.addAudio(pcm);
+  }
+
+  /// Soniox của micro này đang chậm bao nhiêu so với âm thanh đã nhận (null = không đo được / chưa nối).
+  int? sttLagMs(String speaker) {
+    final stt = (speaker == 'host' ? _host : _guest)?.stt;
+    if (stt is! SonioxStream || !stt.connected) return null;
+    return stt.lagMs;
+  }
+
+  /// Nấc cấu hình Soniox chung cho hai micro (xem [SonioxTier]).
+  final SonioxTier _sonioxTier = SonioxTier();
+
+  void addGuestAudio(Uint8List pcm) {
+    _recordLevel('guest', pcm);
+    if (sleeping) return _sleepAudio('guest', pcm);
+    _guest?.addAudio(pcm);
+  }
+
+  void _recordLevel(String speaker, Uint8List pcm) {
+    final list = _levels[speaker]!;
+    final now = _nowMs();
+    list.add((now, pcmLevel(pcm)));
+    while (list.isNotEmpty && now - list.first.$1 > 15000) {
+      list.removeAt(0);
+    }
+  }
+
+  double? _meanLevel(String speaker, int fromMs, int toMs) {
+    var sum = 0.0;
+    var n = 0;
+    for (final (t, level) in _levels[speaker]!) {
+      if (t >= fromMs && t <= toMs) {
+        sum += level;
+        n++;
+      }
+    }
+    return n == 0 ? null : sum / n;
+  }
+
+  // ---------------------------------------------------------------- tiếng đọc lọt vào micro
+
+  /// Lúc mỗi máy đang đọc bản dịch vào tai nghe ('host' = máy chủ, 'guest' = máy khách) – tiếng đọc lọt ngược vào
+  /// micro của CHÍNH máy đó. Máy khách báo qua gói điều khiển {'tts': 'start' | 'done'}.
+  final Map<String, List<_Playback>> _playback = {'host': [], 'guest': []};
+
+  /// Sau khi đọc xong vẫn coi là "vừa đọc" thêm chừng này (Soniox chốt chữ chậm hơn tiếng ~1 giây).
+  static int playbackTailMs = 1000;
+
+  /// Câu "ngắn" (dễ là tiếng đọc bị nghe nhầm): tối đa chừng này từ và chữ cái.
+  static int phantomMaxWords = 3;
+  static int phantomMaxLetters = 15;
+
+  /// [speaker] = máy đang đọc ('host' / 'guest'); [captionId] = câu đang đọc (để so chữ).
+  void notePlayback(String speaker, {required bool playing, String? captionId}) {
+    final list = _playback[speaker];
+    if (list == null) return;
+    final now = _nowMs();
+    if (list.isNotEmpty && list.last.endMs == null) list.last.endMs = now;
+    if (playing) {
+      var text = '';
+      if (captionId != null) {
+        for (final c in captions.items.reversed) {
+          if (c.id == captionId) {
+            text = c.translatedText;
+            break;
+          }
+        }
+      }
+      list.add(_Playback(now, text));
+    }
+    while (list.length > 10) {
+      list.removeAt(0);
+    }
+  }
+
+  /// Chữ của lần đọc trùng khoảng [fromMs]..[toMs] trên máy [speaker] (null = không đọc gì lúc đó).
+  String? _playedDuring(String speaker, int fromMs, int toMs) {
+    final now = _nowMs();
+    for (final p in (_playback[speaker] ?? const <_Playback>[]).reversed) {
+      final end = (p.endMs ?? now) + playbackTailMs;
+      if (fromMs <= end && toMs >= p.startMs - 200) return p.text;
+    }
+    return null;
+  }
+
+  static bool _isShort(CompletedSentence s) {
+    final letters = s.text.replaceAll(RegExp(r'[^\p{L}\p{N}]', unicode: true), '').length;
+    final words = s.text.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length;
+    return words <= phantomMaxWords && letters <= phantomMaxLetters;
+  }
+
+  /// Lý do không dịch câu này (null = dịch).
+  String? _ignoreReason(CompletedSentence s, String speaker) {
+    // Câu không có chữ / số nào (chỉ còn ký tự lỗi, dấu câu, "<end>" sót lại…): không gửi đi dịch ra "[?]"
+    final core = s.text.replaceAll(RegExp(r'<(end|fin)>'), '');
+    if (!RegExp(r'[\p{L}\p{N}]', unicode: true).hasMatch(core)) return 'noise';
+    if (!_accepted(speaker).contains(s.language)) return 'other_language';
+    // Quy tắc 2: câu gần giống bản dịch vừa đọc vào tai chính người này
+    final now = _nowMs();
+    for (final c in captions.items.reversed) {
+      if (c.speaker == speaker || !c.isFinal || c.ignored || c.translatedMs == null) continue;
+      final windowMs = 6000 + 120 * c.translatedText.length;
+      if (now - c.translatedMs! > windowMs) continue;
+      if (textSimilarity(s.text, c.translatedText) >= echoSimilarity) return 'echo';
+    }
+    // Quy tắc 2b: câu RẤT NGẮN nói đúng lúc máy này đang đọc bản dịch vào tai nghe → gần như chắc là tiếng đọc lọt
+    // vào micro bị nghe nhầm (máy thật: sau mỗi câu "Đừng lo lắng" đọc vào Galaxy Buds lại hiện "Hi." → "안녕").
+    // Chỉ khi câu là tiếng Anh (không phải tiếng của người dùng micro này) hoặc giống một phần câu đang đọc;
+    // câu dài hơn / nói tiếng mình bình thường trong lúc đang đọc vẫn được dịch.
+    if (_isShort(s)) {
+      final from = ((s.timestamp - s.durationS) * 1000).round() - 800;
+      final to = (s.speechEndTime * 1000).round() - 300;
+      final played = _playedDuring(speaker, from, to < from ? from : to);
+      if (played != null &&
+          (s.language != ownLanguageOf[speaker] || (played.isNotEmpty && textSimilarity(s.text, played) >= 0.3))) {
+        return 'echo';
+      }
+    }
+    if (s.language == 'en') {
+      final other = speaker == 'host' ? 'guest' : 'host';
+      final end = (s.speechEndTime * 1000).round();
+      final start = ((s.timestamp - s.durationS) * 1000).round() - 800;
+      final mine = _meanLevel(speaker, start, end);
+      final theirs = _meanLevel(other, start, end);
+      if (mine != null && theirs != null && theirs - mine > crosstalkMargin) return 'crosstalk';
+    }
+    return null;
+  }
+
+  // ---------------------------------------------------------------- câu → dịch
+
+  void _onSentence(CompletedSentence s, String speaker, String own) {
+    if (_stopped) return;
+    _lastActivityMs = _nowMs();
+    final caption = Caption(
+      id: s.sentenceId,
+      order: ++_order,
+      speaker: speaker,
+      sourceLang: s.language,
+      sourceText: s.text,
+      speechEndMs: (s.speechEndTime * 1000).round(),
+      flags: [if (s.isFallbackSplit) 'incomplete'],
+    );
+    final reason = _ignoreReason(s, speaker);
+    if (reason != null) {
+      caption
+        ..ignored = true
+        ..ignoreReason = reason
+        ..isFinal = true;
+      _publish(caption, force: true);
+      return;
+    }
+    caption.targetLang = targetLanguageOf[speaker];
+    _publish(caption, force: true);
+    _queue.add(caption);
+    _pump();
+  }
+
+  void _pump() {
+    while (!_stopped && _active < maxConcurrentTranslations && _queue.isNotEmpty) {
+      final c = _queue.removeAt(0);
+      _active++;
+      unawaited(_translate(c).whenComplete(() {
+        _active--;
+        _pump();
+      }));
+    }
+  }
+
+  Future<void> _translate(Caption c) async {
+    final router = _router;
+    if (router == null) return;
+    final g = glossary;
+    final entries = (g == null || c.sourceLang == 'en') ? const <GlossaryEntry>[] : g.findInText(c.sourceText, c.sourceLang);
+    final message = buildTranslationMessage(
+      c.sourceText,
+      c.sourceLang,
+      c.targetLang!,
+      glossaryEntries: entries,
+      koreanRegister: settings.koreanRegister,
+      isIncomplete: c.flags.contains('incomplete'),
+    );
+    try {
+      final r = await router.translate(
+        message,
+        onPartial: (text, model) {
+          c.translatedText = text;
+          c.modelName = model;
+          _publish(c);
+        },
+        validate: (text) => suspiciousTranslation(c.sourceText, text, c.targetLang!),
+      );
+      c
+        ..translatedText = r.text
+        ..modelName = r.modelName
+        ..usedFallback = r.usedFallback
+        ..firstTokenMs = r.firstTokenMs;
+      if (r.truncated) c.flags.add('truncated');
+      final check = checkNumbers(c.sourceText, c.sourceLang, c.translatedText, c.targetLang!);
+      if (!check.ok) {
+        c.flags.add('number_mismatch');
+        c.sourceHighlights = [for (final m in check.missingInTarget) [m.start, m.end]];
+        c.targetHighlights = [for (final m in check.unmatchedTarget) [m.start, m.end]];
+      }
+    } on TranslationError catch (e) {
+      c.flags.add('translation_error');
+      c.error = e.message;
+      if (!e.fatal) _retryable.add(c.id);
+    } catch (e) {
+      c.flags.add('translation_error');
+      c.error = '$e';
+    }
+    c
+      ..isFinal = true
+      ..translatedMs = _nowMs();
+    _publish(c, force: true);
+    _log(c);
+  }
+
+  /// Gửi cập nhật phụ đề; bản dịch đang hiện dần thì tối đa ~8 lần/giây.
+  void _publish(Caption c, {bool force = false}) {
+    if (_stopped) return;
+    final now = _nowMs();
+    if (!force && now - (_lastPublish[c.id] ?? 0) < 120) return;
+    _lastPublish[c.id] = now;
+    captions.upsert(c);
+    onCaption(c);
+    onChanged();
+  }
+
+  // ---------------------------------------------------------------- mất / có lại internet
+
+  void setInternet(bool ok) {
+    if (ok == internetOk) return;
+    internetOk = ok;
+    // Android vừa báo đổi trạng thái: tính lại từ đầu việc "có mạng mà không vào được internet"
+    noInternetSeen = false;
+    _sttDownSinceMs = null;
+    if (!ok) {
+      status['internet'] = 'Máy chủ mất internet – chưa nhận dạng và dịch được. Có mạng lại sẽ tự chạy tiếp.';
+      _notifyGuest('internet', '인터넷 연결이 끊겨 번역이 잠시 멈췄어요. 연결되면 자동으로 다시 시작해요.');
+    } else {
+      status.remove('internet');
+      _notifyGuest('internet', null);
+      retryRecentFailures();
+    }
+    onChanged();
+  }
+
+  /// Dịch lại các câu vừa lỗi tạm thời (trong 30 giây gần nhất).
+  void retryRecentFailures() {
+    final now = _nowMs();
+    for (final c in captions.items) {
+      if (!_retryable.remove(c.id)) continue;
+      if (now - c.speechEndMs > retryWindowMs) continue;
+      c.flags.remove('translation_error');
+      c
+        ..error = null
+        ..isFinal = false
+        ..translatedMs = null
+        ..translatedText = '';
+      _publish(c, force: true);
+      _queue.add(c);
+    }
+    _pump();
+  }
+
+  // ---------------------------------------------------------------- có mạng mà không vào được internet
+
+  /// Soniox nối mãi không được trong chừng này thời gian (dù Android báo có internet) → coi như không có internet.
+  static Duration internetTroubleAfter = const Duration(seconds: 8);
+
+  /// Android báo có internet nhưng app không vào được (Wi-Fi quán đứt đường truyền, đi xa router sóng còn 1 vạch,
+  /// Wi-Fi bắt đăng nhập…). Android có thể mất cả phút mới tự nhận ra và chuyển sang 4G.
+  bool noInternetSeen = false;
+  int? _sttDownSinceMs;
+  int _lastBadNetworkReportMs = 0;
+
+  void _checkConnectivity() {
+    if (_stopped || paused || _host == null) {
+      _sttDownSinceMs = null;
+      return;
+    }
+    final st = sttStatus.values;
+    if (st.any((s) => s.startsWith('fatal'))) return; // sai key / hết tiền: không phải chuyện mạng
+    final now = _nowMs();
+    if (st.any((s) => s == 'connected')) {
+      _sttDownSinceMs = null;
+      if (noInternetSeen) {
+        noInternetSeen = false;
+        status.remove('internet');
+        _notifyGuest('internet', null);
+        retryRecentFailures();
+        onChanged();
+      }
+      return;
+    }
+    if (!internetOk) return; // Android đã báo mất internet → đã có thông báo
+    final since = _sttDownSinceMs ??= now;
+    if (now - since < internetTroubleAfter.inMilliseconds) return;
+    if (!noInternetSeen) {
+      noInternetSeen = true;
+      status['internet'] = 'Máy chủ có mạng nhưng không vào được internet (Wi-Fi không có internet / sóng Wi-Fi quá yếu?) '
+          '– đang thử lại. Nếu lâu không được: tắt Wi-Fi để dùng 4G.';
+      _notifyGuest('internet', '인터넷 연결이 끊겨 번역이 잠시 멈췄어요. 연결되면 자동으로 다시 시작해요.');
+      onChanged();
+    }
+    // Nhờ Android kiểm tra lại mạng ngay (mạng hỏng → Android chuyển sang 4G), lặp lại mỗi 20 giây khi vẫn chưa được
+    if (now - _lastBadNetworkReportMs >= 20000) {
+      _lastBadNetworkReportMs = now;
+      onBadNetwork?.call();
+    }
+  }
+
+  /// Sóng yếu: mạng gửi lên không theo kịp âm thanh. Soniox tự chuyển sang âm thanh nén (nhẹ hơn 4 lần).
+  /// - Câu dịch đang chậm (hoặc vừa chuyển âm thanh nén): báo cả hai máy; ổn lại 10 giây mới tắt (không nhấp nháy).
+  /// - Đang dùng âm thanh nén mà không chậm: chỉ ghi trên máy chủ (để biết vì sao nhận dạng có thể kém hơn).
+  bool weakSignal = false;
+  int _weakOkSinceMs = 0;
+  int _weakSinceMs = 0;
+  int _lowSwitchesSeen = 0;
+  int _lowSwitchAtMs = 0;
+  bool _wasLow = false;
+
+  /// Tốc độ gửi âm thanh lên Soniox (byte/giây, trung bình ~5 giây gần nhất) – ghi vào nhật ký khi báo sóng yếu
+  final List<(int, int)> _sentSamples = [];
+
+  int get uploadBytesPerSec {
+    if (_sentSamples.length < 2) return 0;
+    final (t0, b0) = _sentSamples.first;
+    final (t1, b1) = _sentSamples.last;
+    return t1 > t0 ? ((b1 - b0) * 1000 / (t1 - t0)).round() : 0;
+  }
+
+  static String _who(String speaker) => speaker == 'host' ? 'Tôi' : 'Đối tác';
+
+  void _checkWeakSignal() {
+    var low = false;
+    var lag = 0;
+    var switches = 0;
+    var slowStream = false;
+    final slowWho = <String>[];
+    final lowWho = <String>[];
+    if (!_stopped && !paused) {
+      for (final st in [_host, _guest]) {
+        final stt = st?.stt;
+        if (stt is SonioxStream) {
+          switches += stt.lowBandwidthSwitches;
+          if (!stt.connected) continue;
+          if (stt.lowBandwidth) {
+            low = true;
+            lowWho.add(_who(st!.speaker));
+          }
+          if (stt.lagMs > lag) lag = stt.lagMs;
+          if (stt.slowNow) {
+            slowStream = true;
+            slowWho.add('${_who(st!.speaker)} trễ ${(stt.lagMs / 1000).toStringAsFixed(1)} giây');
+          }
+        }
+      }
+    }
+    final now = _nowMs();
+    _sentSamples.add((now, sonioxBytes));
+    while (_sentSamples.length > 6) {
+      _sentSamples.removeAt(0);
+    }
+    if (switches > _lowSwitchesSeen) _lowSwitchAtMs = now;
+    _lowSwitchesSeen = switches;
+    // Chậm thật: trễ cao LIÊN TỤC vài giây (xem [SonioxStream.slowNow]), hoặc vừa phải chuyển âm thanh nhẹ.
+    // Một lần đo cao thoáng qua (Soniox trả chậm một nhịp, vừa nối lại gửi dồn âm thanh) không tính.
+    final slow = slowStream || (_lowSwitchAtMs > 0 && now - _lowSwitchAtMs < 5000);
+    final kbps = (uploadBytesPerSec / 1024).round();
+    var changed = false;
+    if (slow) {
+      _weakOkSinceMs = 0;
+      if (!weakSignal) {
+        weakSignal = true;
+        _weakSinceMs = now;
+        onEvent?.call('Mạng gửi lên chậm: ${slowWho.isEmpty ? 'vừa chuyển âm thanh nhẹ' : slowWho.join(', ')}'
+            ' · đang gửi $kbps KB/s (hai micro cần ~64 KB/s, âm thanh nhẹ ~16 KB/s)');
+        _notifyGuest('weak', '신호가 약해서 번역이 조금 늦을 수 있어요.');
+        changed = true;
+      }
+    } else if (weakSignal) {
+      if (_weakOkSinceMs == 0) _weakOkSinceMs = now;
+      if (now - _weakOkSinceMs >= 10000) {
+        weakSignal = false;
+        onEvent?.call('Mạng gửi lên ổn lại (chậm khoảng ${((_weakOkSinceMs - _weakSinceMs) / 1000).round()} giây)');
+        _notifyGuest('weak', null);
+        changed = true;
+      }
+    }
+    if (low != _wasLow && !paused && !_stopped) {
+      _wasLow = low;
+      onEvent?.call(low
+          ? 'Chuyển sang âm thanh nhẹ (tiết kiệm mạng): micro ${lowWho.join(', ')} · đang gửi $kbps KB/s'
+          : 'Trở lại âm thanh thường');
+    }
+    final String? text;
+    if (low) {
+      text = 'Sóng yếu: đã chuyển sang âm thanh nhẹ (tiết kiệm mạng) – nhận dạng có thể kém hơn một chút'
+          '${weakSignal ? ', câu dịch có thể chậm vài giây' : ''}. Sóng tốt lại sẽ tự trở về bình thường.';
+    } else if (weakSignal) {
+      text = 'Sóng yếu: mạng gửi lên chậm${lag > 1000 ? ' – câu dịch đang chậm khoảng ${(lag / 1000).round()} giây' : ''}.';
+    } else {
+      text = null;
+    }
+    if (status['weak'] != text) {
+      if (text == null) {
+        status.remove('weak');
+      } else {
+        status['weak'] = text;
+      }
+      changed = true;
+    }
+    if (changed) onChanged();
+  }
+
+  // ---------------------------------------------------------------- tạm dừng
+
+  /// Đang tạm dừng: không nhận dạng (đóng cả hai phiên Soniox), không dịch câu mới – đỡ tốn pin và dữ liệu.
+  bool paused = false;
+  bool _hostPtt = false;
+  bool _guestPtt = false;
+
+  /// Tạm dừng: câu đang nói dở được chốt và dịch nốt; sau đó không nghe gì nữa cho tới [resume].
+  Future<void> pause({bool auto = false}) async {
+    if (_stopped) return;
+    if (paused) {
+      // Đang tự nghỉ mà người dùng bấm Tạm dừng: thành tạm dừng thật (không tự chạy lại khi có tiếng nói)
+      if (!auto && sleeping) _clearSleep();
+      return;
+    }
+    if (_host == null) return;
+    paused = true;
+    if (auto) {
+      sleeping = true;
+      final minutes = ((autoSleepAfter?.inSeconds ?? 0) / 60).ceil();
+      status['sleep'] = 'Không ai nói $minutes phút – tạm nghỉ nhận dạng cho đỡ tốn pin và dữ liệu. '
+          'Cứ nói là tự chạy lại (câu đầu chậm hơn 1–2 giây).';
+      _notifyGuest('sleep', '한동안 대화가 없어서 통역이 쉬고 있어요. 말씀하시면 자동으로 다시 시작해요.');
+    }
+    final streams = [_host, _guest];
+    _hostPtt = _host?.pushToTalk ?? false;
+    _guestPtt = _guest?.pushToTalk ?? false;
+    for (final st in streams) {
+      final stt = st?.stt;
+      if (stt is SonioxStream) {
+        _closedBytes += stt.bytesSent;
+        _closedHandovers += stt.handovers;
+      }
+    }
+    _host = null;
+    _guest = null;
+    for (final st in streams) {
+      try {
+        st?.flush();
+      } catch (_) {}
+    }
+    live['host'] = '';
+    live['guest'] = '';
+    onLive('host', '');
+    onLive('guest', '');
+    onChanged();
+    for (final st in streams) {
+      try {
+        await st?.stop();
+      } catch (_) {}
+    }
+  }
+
+  /// Chạy lại sau [pause]: mở lại hai phiên nhận dạng (mất ~1–2 giây để nối Soniox).
+  void resume() {
+    if (!paused || _stopped) return;
+    final wasSleeping = sleeping;
+    final preroll = {for (final e in _preroll.entries) e.key: List<Uint8List>.of(e.value)};
+    if (sleeping) _clearSleep();
+    paused = false;
+    _lastActivityMs = _nowMs();
+    _host = _buildStream('host', 'vi')
+      ..setPushToTalk(_hostPtt)
+      ..start();
+    _guest = _buildStream('guest', 'ko')
+      ..setPushToTalk(_guestPtt)
+      ..start();
+    if (wasSleeping) {
+      // Tiếng nói vừa đánh thức (khoảng 1 giây trước) được gửi bù – không mất chữ đầu câu
+      for (final chunk in preroll['host']!) {
+        _host?.addAudio(chunk);
+      }
+      for (final chunk in preroll['guest']!) {
+        _guest?.addAudio(chunk);
+      }
+    }
+    onChanged();
+  }
+
+  // ---------------------------------------------------------------- tự nghỉ khi im lặng lâu
+
+  /// Đang tự nghỉ: không ai nói một lúc lâu → đóng Soniox (micro vẫn mở để nghe), có tiếng nói → tự chạy lại.
+  /// Khác "Tạm dừng" (người dùng bấm): tạm dừng tắt cả micro và chỉ chạy lại khi bấm Tiếp tục.
+  bool sleeping = false;
+  int _lastActivityMs = 0;
+  Timer? _sleepTimer;
+  static Duration sleepCheckEvery = const Duration(seconds: 1);
+
+  /// Test đặt thời gian ngắn hơn; null = theo cài đặt.
+  static Duration? debugAutoSleepAfter;
+
+  Duration? get autoSleepAfter =>
+      debugAutoSleepAfter ?? (settings.autoSleepMin > 0 ? Duration(minutes: settings.autoSleepMin) : null);
+
+  /// Giữ ~1 giây âm thanh gần nhất lúc nghỉ, để gửi bù khi tự chạy lại.
+  final Map<String, List<Uint8List>> _preroll = {'host': [], 'guest': []};
+  static const int prerollChunks = 10;
+
+  /// Tiếng nói để đánh thức: to hơn tiếng ồn nền [wakeMargin] (≈ 9 dB) và tối thiểu [wakeMinLevel] (≈ -39 dBFS),
+  /// liền [wakeChunks] gói (300 ms) – tiếng động ngắn (cửa đóng, ly chạm bàn) không đánh thức.
+  static const double wakeMinLevel = 0.35;
+  static const double wakeMargin = 0.15;
+  static const int wakeChunks = 3;
+
+  /// Số lần tự nghỉ / tự chạy lại (để xem trong mục chẩn đoán)
+  int sleeps = 0;
+  int wakes = 0;
+
+  void _checkSleep() {
+    if (_stopped || paused || sleeping || _host == null) return;
+    final after = autoSleepAfter;
+    if (after == null) return;
+    // "Giữ để nói": người dùng tự bấm khi nói, không cần nghỉ
+    if ((_host?.pushToTalk ?? false) || (_guest?.pushToTalk ?? false)) return;
+    if (_active > 0 || _queue.isNotEmpty) return;
+    if (_nowMs() - _lastActivityMs < after.inMilliseconds) return;
+    sleeps++;
+    unawaited(pause(auto: true));
+  }
+
+  void _clearSleep() {
+    sleeping = false;
+    status.remove('sleep');
+    _notifyGuest('sleep', null);
+    for (final b in _preroll.values) {
+      b.clear();
+    }
+  }
+
+  void _sleepAudio(String speaker, Uint8List pcm) {
+    final buf = _preroll[speaker]!..add(pcm);
+    while (buf.length > prerollChunks) {
+      buf.removeAt(0);
+    }
+    if (_isVoice(speaker)) wake();
+  }
+
+  bool _isVoice(String speaker) {
+    final list = _levels[speaker]!;
+    if (list.length < wakeChunks) return false;
+    final now = _nowMs();
+    final recent = [
+      for (final (t, l) in list)
+        if (now - t <= 10000) l
+    ]..sort();
+    // Tiếng ồn nền: mức thấp thứ 20% trong 10 giây gần nhất
+    final floor = recent.length >= 10 ? recent[(recent.length * 0.2).floor()] : 0.0;
+    final need = max(wakeMinLevel, floor + wakeMargin);
+    for (var i = list.length - wakeChunks; i < list.length; i++) {
+      if (list[i].$2 < need) return false;
+    }
+    return true;
+  }
+
+  /// Có tiếng nói / người dùng đổi chế độ nói trong lúc tự nghỉ → chạy lại.
+  void wake() {
+    if (!sleeping || _stopped) return;
+    wakes++;
+    resume();
+  }
+
+  // ---------------------------------------------------------------- đổi mạng (Wi-Fi ↔ 4G)
+
+  /// Điện thoại vừa đổi mạng internet: chuyển hai phiên Soniox và kết nối dịch sang mạng mới.
+  void networkChanged() {
+    translatorsNetworkChanged();
+    for (final st in [_host, _guest]) {
+      final stt = st?.stt;
+      if (stt is SonioxStream) stt.networkChanged();
+    }
+  }
+
+  /// Dung lượng / số lần chuyển mạng của các phiên Soniox đã đóng (tạm dừng, tự nghỉ)
+  int _closedBytes = 0;
+  int _closedHandovers = 0;
+
+  /// Số lần đã chuyển phiên Soniox sang mạng mới mà không ngắt
+  int get sonioxHandovers {
+    var n = _closedHandovers;
+    for (final st in [_host, _guest]) {
+      final stt = st?.stt;
+      if (stt is SonioxStream) n += stt.handovers;
+    }
+    return n;
+  }
+
+  // ---------------------------------------------------------------- chế độ nói
+
+  void setPushToTalk(String speaker, bool on) {
+    if (paused) {
+      // Ghi nhớ để áp dụng khi tiếp tục
+      if (speaker == 'host') {
+        _hostPtt = on;
+      } else {
+        _guestPtt = on;
+      }
+    }
+    streamOf(speaker)?.setPushToTalk(on);
+    if (on && sleeping) wake();
+    onChanged();
+  }
+
+  void press(String speaker) {
+    _lastActivityMs = _nowMs();
+    if (sleeping) wake();
+    streamOf(speaker)?.press();
+  }
+
+  void release(String speaker) => streamOf(speaker)?.release();
+
+  // ---------------------------------------------------------------- biên bản
+
+  void _openLogs() {
+    final dir = logDir;
+    if (dir == null) return;
+    try {
+      _transcript = TranscriptLogger(dir);
+      final stamp = DateTime.now().toIso8601String().replaceAll(':', '-').split('.').first;
+      _metrics = File('$dir${Platform.pathSeparator}metrics_$stamp.jsonl').openWrite(mode: FileMode.append);
+    } catch (_) {}
+  }
+
+  void _log(Caption c) {
+    try {
+      _metrics?.writeln(jsonEncode(c.toJson()));
+      _transcript?.write(SubtitleItem(
+        sentenceId: c.id,
+        order: c.order,
+        streamId: c.speaker,
+        speaker: c.speaker == 'host' ? 'Tôi' : 'Đối tác',
+        sourceLang: c.sourceLang,
+        targetLang: c.targetLang,
+        sourceText: c.sourceText,
+        translatedText: c.translatedText,
+        latencyMs: (c.totalLatencyMs ?? 0).toDouble(),
+        timestamp: c.speechEndMs / 1000,
+        flags: List<String>.of(c.flags),
+        errorMessage: c.error,
+        speechEndTime: c.speechEndMs / 1000,
+        totalLatencyMs: (c.totalLatencyMs ?? 0).toDouble(),
+      ));
+    } catch (_) {}
+  }
+
+  Future<void> stop() async {
+    if (_stopped) return;
+    _sleepTimer?.cancel();
+    _host?.flush();
+    _guest?.flush();
+    _stopped = true;
+    await _host?.stop();
+    await _guest?.stop();
+    _router?.close();
+    try {
+      await _metrics?.flush();
+      await _metrics?.close();
+      _transcript?.close();
+    } catch (_) {}
+  }
+}
+
+class _Playback {
+  final int startMs;
+  int? endMs;
+  final String text;
+  _Playback(this.startMs, this.text);
+}

@@ -1,0 +1,38 @@
+11-27 17:28:05.847  4273  4273 I flutter : CHAOS|START|quyền/thông tin: sdkInt, logDir, appDir, serviceMode, batteryExempt, wifiCheck
+11-27 17:28:06.414  4273  4273 I flutter : CHAOS|INFO|pin / nhiệt độ: {level: 100, charging: false, thermal: 0, temp_c: 25.0}
+11-27 17:28:06.416  4273  4273 I flutter : CHAOS|OK|quyền/thông tin: sdkInt, logDir, appDir, serviceMode, batteryExempt, wifiCheck|567
+11-27 17:28:06.718  4273  4273 I flutter : CHAOS|START|micro: bật/tắt 20 lần, 10 lệnh bật cùng lúc, 10 lệnh tắt cùng lúc, kiểu thu lạ
+11-27 17:28:10.241  4273  4273 I flutter : CHAOS|OK|micro: bật/tắt 20 lần, 10 lệnh bật cùng lúc, 10 lệnh tắt cùng lúc, kiểu thu lạ|3520
+11-27 17:28:10.546  4273  4273 I flutter : CHAOS|START|loa: phát dữ liệu rỗng / 1 byte / lẻ / 1 MB, khi đang chạy và khi đã tắt; chọn thiết bị bậy
+11-27 17:28:11.263  4273  4273 I flutter : CHAOS|OK|loa: phát dữ liệu rỗng / 1 byte / lẻ / 1 MB, khi đang chạy và khi đã tắt; chọn thiết bị bậy|713
+11-27 17:28:11.567  4273  4273 I flutter : CHAOS|START|giọng đọc: chuẩn bị ngôn ngữ lạ, đọc chữ rỗng / 5.000 ký tự / ký tự hỏng, tốc độ bậy, dừng dồn dập
+11-27 17:28:12.556  4273  4273 I flutter : CHAOS|OK|giọng đọc: chuẩn bị ngôn ngữ lạ, đọc chữ rỗng / 5.000 ký tự / ký tự hỏng, tốc độ bậy, dừng dồn dập|987
+11-27 17:28:12.860  4273  4273 I flutter : CHAOS|START|chạy nền: bật/tắt dịch vụ 15 lần liền không chờ, bật rồi tắt ngay
+11-27 17:28:27.944  4273  4273 I flutter : CHAOS|OK|chạy nền: bật/tắt dịch vụ 15 lần liền không chờ, bật rồi tắt ngay|15082
+11-27 17:28:28.258  4273  4273 I flutter : CHAOS|START|điểm phát riêng: bật 2 lệnh cùng lúc, bật rồi tắt ngay, tắt dồn dập
+11-27 17:28:30.372  4273  4273 I flutter : CHAOS|OK|điểm phát riêng: bật 2 lệnh cùng lúc, bật rồi tắt ngay, tắt dồn dập|2112
+11-27 17:28:30.684  4273  4273 I flutter : CHAOS|START|Wi-Fi: theo dõi / bỏ dồn dập, dò điểm phát, theo dõi internet
+11-27 17:28:31.056  4273  4273 I flutter : CHAOS|OK|Wi-Fi: theo dõi / bỏ dồn dập, dò điểm phát, theo dõi internet|370
+11-27 17:28:31.369  4273  4273 I flutter : CHAOS|START|Wi-Fi: xin vào mạng với tên rỗng / null / ký tự lạ / mật khẩu sai độ dài
+11-27 17:28:31.480  4273  4273 I flutter : CHAOS|OK|Wi-Fi: xin vào mạng với tên rỗng / null / ký tự lạ / mật khẩu sai độ dài|110
+11-27 17:28:31.783  4273  4273 I flutter : CHAOS|START|tham số sai kiểu cho mọi lệnh
+11-27 17:28:41.136  4273  4273 I flutter : CHAOS|OK|tham số sai kiểu cho mọi lệnh|9352
+11-27 17:28:41.445  4273  4273 I flutter : CHAOS|START|kênh sự kiện: nghe / bỏ nghe 50 lần mỗi kênh
+11-27 17:28:43.045  4273  4273 I flutter : CHAOS|OK|kênh sự kiện: nghe / bỏ nghe 50 lần mỗi kênh|1598
+11-27 17:28:43.359  4273  4273 I flutter : CHAOS|START|máy chủ (điểm phát di động) bị máy khách hư phá: rác, JSON hỏng, âm thanh lạ, dồn dập
+11-27 17:28:49.434  4273  4273 I flutter : CHAOS|OK|máy chủ (điểm phát di động) bị máy khách hư phá: rác, JSON hỏng, âm thanh lạ, dồn dập|6074
+11-27 17:28:49.738  4273  4273 I flutter : CHAOS|START|máy khách bị máy chủ hư phá: phụ đề hỏng, 3.000 phụ đề, ngắt 15 lần
+11-27 17:28:55.564  4273  4273 I flutter : CHAOS|OK|máy khách bị máy chủ hư phá: phụ đề hỏng, 3.000 phụ đề, ngắt 15 lần|5826
+11-27 17:28:55.868  4273  4273 I flutter : CHAOS|START|hai phiên thật nối nhau trên cùng máy, dịch phá phách 20 giây, bấm lung tung, tạm dừng / tiếp tục 20 lần
+11-27 17:29:26.076  4273  4273 I flutter : CHAOS|INFO|tạm dừng: micro tắt; tiếp tục: micro TẮT
+11-27 17:29:26.115  4273  4273 I flutter : CHAOS|OK|hai phiên thật nối nhau trên cùng máy, dịch phá phách 20 giây, bấm lung tung, tạm dừng / tiếp tục 20 lần|30246
+11-27 17:29:26.420  4273  4273 I flutter : CHAOS|START|bắt đầu / kết thúc phiên thật 15 lần liền (kết thúc giữa lúc đang bắt đầu)
+11-27 17:29:30.396  4273  4273 I flutter : CHAOS|FAIL|bắt đầu / kết thúc phiên thật 15 lần liền (kết thúc giữa lúc đang bắt đầu)|micro của phiên mới không chạy (lượt CHƯA cấp quyền micro thì trượt bước này là bình thường) @ #0      check (package:kovi_talk/crash_hunt/main.dart:53:12) / #1      _sessionChaos.<anonymous closure> (package:kovi_talk/crash_hunt/main.dart:492:5) / <asynchronous suspension> / #2      Future.timeout.<anonymous closure> (dart:async/future_impl.dart:1074:7)
+11-27 17:29:30.699  4273  4273 I flutter : CHAOS|START|máy chủ điểm phát riêng của app (LocalOnlyHotspot) bật / tắt 5 lần
+11-27 17:29:30.867  4273  4273 I flutter : CHAOS|INFO|điểm phát riêng lần 0: hotspot_failed Không bật được điểm phát Wi-Fi: package=com.kovi.kovi_talk UID=10240 does not have nearby devices permission.
+11-27 17:29:31.083  4273  4273 I flutter : CHAOS|INFO|điểm phát riêng lần 1: hotspot_failed Không bật được điểm phát Wi-Fi: package=com.kovi.kovi_talk UID=10240 does not have nearby devices permission.
+11-27 17:29:31.310  4273  4273 I flutter : CHAOS|INFO|điểm phát riêng lần 2: hotspot_failed Không bật được điểm phát Wi-Fi: package=com.kovi.kovi_talk UID=10240 does not have nearby devices permission.
+11-27 17:29:31.484  4273  4273 I flutter : CHAOS|INFO|điểm phát riêng lần 3: hotspot_failed Không bật được điểm phát Wi-Fi: package=com.kovi.kovi_talk UID=10240 does not have nearby devices permission.
+11-27 17:29:31.671  4273  4273 I flutter : CHAOS|INFO|điểm phát riêng lần 4: hotspot_failed Không bật được điểm phát Wi-Fi: package=com.kovi.kovi_talk UID=10240 does not have nearby devices permission.
+11-27 17:29:31.677  4273  4273 I flutter : CHAOS|OK|máy chủ điểm phát riêng của app (LocalOnlyHotspot) bật / tắt 5 lần|977
+11-27 17:29:31.980  4273  4273 I flutter : CHAOS|DONE|14|1

@@ -1,0 +1,22 @@
+21:46:51 (mã QR: cổng 36153)
+21:47:00 [ĐẠT]  hai máy nối nhau, nói qua lại, dịch chạy (màn hình đang bật) (hồi phục + chạy tiếp sau 9s)
+21:47:00 [ĐẠT]  emulator-5554: dịch vụ chạy nền kiểu micro
+21:47:00 [ĐẠT]  emulator-5556: dịch vụ chạy nền kiểu micro
+21:47:04 [ĐẠT]  emulator-5554: màn hình đã tắt
+21:47:05 [ĐẠT]  emulator-5556: màn hình đã tắt
+21:47:07 [ĐẠT]  emulator-5554: đã vào ngủ sâu (Doze)
+21:47:08 [ĐẠT]  emulator-5556: đã vào ngủ sâu (Doze)
+21:48:05 [ĐẠT]  phút 1 màn hình tắt + Doze: micro mở, không bị tắt tiếng, âm thanh + câu dịch vẫn chạy, hai máy vẫn nối
+21:49:03 [ĐẠT]  phút 2 màn hình tắt + Doze: micro mở, không bị tắt tiếng, âm thanh + câu dịch vẫn chạy, hai máy vẫn nối
+21:50:00 [ĐẠT]  phút 3 màn hình tắt + Doze: micro mở, không bị tắt tiếng, âm thanh + câu dịch vẫn chạy, hai máy vẫn nối
+21:50:58 [ĐẠT]  phút 4 màn hình tắt + Doze: micro mở, không bị tắt tiếng, âm thanh + câu dịch vẫn chạy, hai máy vẫn nối
+21:51:55 [ĐẠT]  phút 5 màn hình tắt + Doze: micro mở, không bị tắt tiếng, âm thanh + câu dịch vẫn chạy, hai máy vẫn nối
+21:52:53 [ĐẠT]  phút 6 màn hình tắt + Doze: micro mở, không bị tắt tiếng, âm thanh + câu dịch vẫn chạy, hai máy vẫn nối
+21:53:51 [ĐẠT]  phút 7 màn hình tắt + Doze: micro mở, không bị tắt tiếng, âm thanh + câu dịch vẫn chạy, hai máy vẫn nối
+21:54:48 [ĐẠT]  phút 8 màn hình tắt + Doze: micro mở, không bị tắt tiếng, âm thanh + câu dịch vẫn chạy, hai máy vẫn nối
+21:54:50 [ĐẠT]  màn hình tắt: máy chủ tạm dừng → máy khách tắt micro
+21:55:43 [ĐẠT]  màn hình tắt: tiếp tục → micro hai máy mở lại khi đang chạy nền, dịch chạy tiếp
+21:55:43 [ĐẠT]  không crash / ANR suốt lúc màn hình tắt
+21:55:50 [ĐẠT]  mở màn hình lại: vẫn chạy bình thường (hồi phục + chạy tiếp sau 6s)
+21:55:57 
+21:55:57 Tổng: 19 đạt, 0 trượt. Chi tiết: /c/KAIST/Real-time Translation/buoc5_5_kovi_talk/tool/emulator_crash_test/ket_qua_tat_man_hinh.txt

@@ -1,0 +1,588 @@
+# Bước 5 – Độ ổn định khi dùng ngoài đường
+
+- Chạy nền (SessionService.kt): thông báo thường trực, giữ CPU + Wi-Fi độ trễ thấp; khóa màn hình vẫn dịch.
+- Âm thanh (AudioEngine.kt): kiểm tra mỗi 2 giây – cuộc gọi (tạm dừng / tự chạy lại), mất chế độ đàm thoại
+  (đặt lại + chọn lại tai nghe), micro bị app khác chiếm, ghi âm bị dừng.
+- Internet máy chủ: báo trên cả hai máy (kể cả Wi-Fi có sóng mà không vào được internet); có mạng lại thì tự dịch
+  lại câu lỗi trong 60 giây gần nhất.
+- Không có tai nghe: mặc định không đọc ra loa (Cài đặt để bật).
+- Cài đặt: file từ khóa glossary.csv (nhận dạng + dịch), giữ màn hình sáng, đọc ra loa khi không có tai nghe.
+- Chẩn đoán: dung lượng âm thanh đã gửi Soniox, trạng thái internet.
+
+Không cần thêm thư viện, không cần sửa pubspec.yaml.
+
+## Bản sửa 5.1 – độ chính xác nhận dạng
+- Bỏ bộ lọc ồn thứ hai (lọc chồng làm méo tiếng). Chỉ giữ khử vọng.
+- Soniox chỉ được gợi ý ngôn ngữ của người nói (+ tiếng Anh nếu bật), không gợi ý ngôn ngữ của người kia.
+- Cài đặt: "Nhận diện thêm tiếng Anh" (tắt = mỗi micro một ngôn ngữ, chính xác nhất).
+- Chẩn đoán: đo micro băng rộng/hẹp, lưu 15 giây âm thanh (WAV), chọn kiểu thu âm "nhận dạng".
+
+## Bản sửa 5.2 – chạy nền khi thoát app
+- KoviApp.kt (mới): bộ máy Flutter + âm thanh + Wi-Fi + giọng đọc chạy ở cấp ứng dụng, không phụ thuộc màn hình.
+  Thoát app (Home, Back, vuốt khỏi đa nhiệm) phiên dịch vẫn chạy.
+- Thông báo có nút "Kết thúc"; bấm vào thông báo để mở lại đúng màn hình đang dịch.
+- Trong app: Back = chạy nền; nút ⏹ đỏ trên thanh tiêu đề = kết thúc (có hỏi lại).
+- AndroidManifest: application android:name=".KoviApp".
+
+## Bản sửa 5.3 – chặn bản dịch kèm "lời suy nghĩ" của model
+- lib/translation/translation_request.dart (mới): yêu cầu model trả bản dịch trong thẻ <dich>…</dich>,
+  app chỉ lấy phần trong thẻ; kiểm tra bản dịch (dài bất thường, lời giải thích tiếng Anh, tiếng Hàn lẫn
+  nhiều chữ Latin) → loại và tự dịch lại bằng model dự phòng / thử lại.
+- Không đọc bản dịch dài bất thường. Model nhóm "luna" có dấu ⚡; model "pro" không còn dấu ⚡.
+
+## Bản sửa 5.4 – tự khôi phục kết nối + nhật ký sự kiện
+- Máy chủ: Android tắt điểm phát Wi-Fi → tự bật lại, hiện mã QR mới (tên mạng mới), báo máy khách quét lại.
+- Máy khách: mất Wi-Fi → tự xin vào lại trong 1 phút; nút "Quét lại mã" ngay trên màn hình hội thoại.
+- Nhật ký sự kiện (Chẩn đoán + file logs/su_kien_*.txt): điểm phát bật/tắt, Wi-Fi, kết nối, app chạy nền...
+- Tùy chọn tiếng Anh đổi tên: "Dịch cả câu nói hoàn toàn bằng tiếng Anh".
+
+## Bản sửa 5.5 – máy khách bị Samsung kéo ra khỏi Wi-Fi của máy chủ
+- Lúc quét mã: nếu máy khách đang nối Wi-Fi khác có internet → cảnh báo + nút mở cài đặt Wi-Fi.
+- Mất Wi-Fi sau khi đã nối: tự xin vào lại ngay (mỗi 5 giây, trong 1 phút).
+
+## Bản sửa 5.6 – độ ổn định (kiểm tra toàn bộ, có test mô phỏng)
+Không thêm thư viện, không sửa pubspec.yaml. AndroidManifest thêm 2 quyền (FOREGROUND_SERVICE_CONNECTED_DEVICE,
+REQUEST_IGNORE_BATTERY_OPTIMIZATIONS) và kiểu dịch vụ `microphone|connectedDevice`.
+
+Lỗi đã sửa (bản cũ):
+- Kết thúc rồi bắt đầu phiên mới ngay → lệnh tắt muộn của phiên cũ tắt mất micro / điểm phát / dịch vụ nền của phiên mới.
+- Một lệnh tắt lỗi → các lệnh sau không chạy (micro, thông báo, wake lock còn bật mãi).
+- Bấm "Kết thúc" trên thông báo khi đang mở Chẩn đoán / Quét lại mã → chỉ bảng đó đóng, phiên hỏng mà vẫn hiện.
+- Micro "chết" không báo lỗi (tai nghe nối lại, sau cuộc gọi, dịch vụ âm thanh Android khởi động lại) → từ nay
+  tự mở lại micro + loa; mở không được (app khác giữ micro) thì thử lại mỗi 3 giây.
+- Giọng đọc Google bị Android tắt giữa phiên → không đọc nữa. Từ nay tự khởi tạo lại và đọc tiếp.
+- Máy khách mất Wi-Fi: xin vào lại mỗi 5 giây làm hủy lần đang nối dở, và có lúc thôi thử sớm. Từ nay 3 giây
+  rồi mỗi 9 giây, tối đa 8 lần (~1 phút 15 giây), mất Wi-Fi thì đóng ngay kết nối TCP cũ.
+- Sự kiện "điểm phát tắt" của lần bật CŨ làm app bật lại điểm phát đang chạy tốt (đổi tên mạng → máy khách rớt)
+  và làm điểm phát không tắt được khi kết thúc.
+- Theo dõi internet báo "có mạng" liên tục (mỗi lần đổi sóng 4G) và không báo khi mạng còn nối mà mất internet.
+- Soniox rớt mạng "lặng lẽ" → mất tới 30 giây mới biết; giờ ~10 giây. Câu đang nói dở lúc rớt được dịch ngay.
+  Dừng phiên trong lúc đang nối Soniox → phiên Soniox bị bỏ mở. Tin nhắn hỏng làm đứt phiên Soniox.
+- Ngưỡng "kẹt" 3 giây quá ngắn (Bluetooth + Wi-Fi dùng chung ăng-ten) → 5 giây.
+- Đọc cả bản dịch của câu nói từ 30–60 giây trước (sau khi dịch lại / mạng chậm) → giờ bỏ câu cũ hơn 25 giây.
+- Gói phụ đề hỏng làm lỗi xử lý; file từ khóa hỏng làm mất luôn việc theo dõi internet.
+- Android 14: không vào được chế độ chạy nền "micro" → app bị đóng. Giờ chạy chế độ "thiết bị kết nối" và cảnh báo.
+- Bấm "Máy chủ"/"Máy khách" hai lần → hai phiên chồng nhau.
+
+Mới: thẻ cảnh báo "tối ưu pin" ở màn hình đầu; nút "Thử lại" khi không bật được điểm phát; Chẩn đoán có số lần tự
+mở lại micro / bật lại điểm phát, "Wi-Fi + điểm phát cùng lúc"; nhật ký ghi đổi tai nghe, lỗi đọc, micro mở lại.
+
+Test: `test/soniox_resilience_test.dart` (flutter test) và `tool/stability_harness/run_tests.sh` (Dart thuần,
+mô phỏng hai máy nối TCP thật, phần Android giả lập). Danh sách kiểm thử trên máy thật: KIEM_THU_THIET_BI.md.
+
+## Bản sửa 5.7 – nối hai máy bằng Điểm phát di động
+- Cài đặt → "Kết nối hai máy": **Điểm phát di động của máy này** (mặc định) hoặc điểm phát riêng của app (cách cũ).
+  Nhập tên / mật khẩu / bảo mật giống hệt trong Cài đặt Samsung (app không đọc được, Android không cho).
+- Máy chủ (máy có SIM): không tự bật điểm phát nữa; dò Điểm phát di động mỗi 2 giây. Tắt → "Điểm phát di động
+  đang tắt" + nút "Bật điểm phát". Mã QR có tên mạng cố định nên không đổi khi điểm phát tắt/bật lại.
+- Máy khách: lần đầu Android hỏi "Lưu mạng Wi-Fi này?" (Android 11+) → mạng được lưu như Wi-Fi thường, Android
+  tự nối lại mãi về sau; app chỉ theo dõi Wi-Fi, không xin vào mạng, không bao giờ bắt quét lại mã vì mất Wi-Fi.
+  Nối nhầm mạng khác / chưa lưu được → nút "Lưu Wi-Fi", "Cài đặt Wi-Fi".
+- Mã QR thêm trường cách nối ('m'); mã cũ vẫn đọc được (= cách cũ).
+- Kotlin: WifiLink.tetherIp / watchWifi / saveNetworkIntent; KoviApp: tetherIp, wifiWatch, wifiSave, openTetherSettings.
+- Test: 7 test mô phỏng mới trong tool/stability_harness (điểm phát tắt/bật, mất Wi-Fi không cần quét mã, lưu Wi-Fi
+  một lần, nối nhầm mạng), 1 test mã QR.
+
+## Bản sửa 5.8 – săn crash (test tự động trên máy tính và máy Android ảo)
+Lỗi tìm được và đã sửa:
+- **CRASH thật (đã thấy trên máy ảo Android 17, lặp lại 100%)**: bật dịch vụ chạy nền rồi tắt ngay trước khi nó kịp
+  hiện thông báo → Android đóng app (`ForegroundServiceDidNotStartInTimeException`). Gặp khi bấm Bắt đầu rồi Kết thúc
+  nhanh, hoặc phiên lỗi ngay lúc khởi động. Giờ lệnh tắt được giữ lại, dịch vụ vào chế độ chạy nền xong mới tự tắt
+  (`SessionService.start/stop`). Thêm cách chạy nền "không kiểu" cho Android 10–13 khi hai kiểu kia bị từ chối.
+- Tai nghe Bluetooth ngắt đúng lúc app đang chọn nó → lỗi trong tác vụ hẹn giờ, không ai bắt → app tắt.
+  `AudioEngine.selectDevice/restoreRouting` không bao giờ ném lỗi nữa.
+- Callback Wi-Fi của Android lỗi bất ngờ → app tắt: bọc lại (`WifiLink.safely`). Bật điểm phát riêng mà Android
+  không bao giờ trả lời → kẹt mãi "Đang bật điểm phát": giờ báo lỗi sau 20 giây (Kotlin) / 25 giây (Dart).
+- Phần Kotlin trả lời Flutter hai lần hoặc từ luồng phụ → Flutter ném lỗi: mọi kết quả đi qua `SafeResult`.
+  Lỗi kiểu NoSuchMethodError (Android cũ thiếu hàm) không còn làm tắt app.
+- Lệnh Android không trả lời (bật chạy nền, mở micro, thư mục nhật ký…) → phiên kẹt mãi ở "Đang khởi động":
+  mọi lệnh có giới hạn 8 giây (kết thúc phiên: 3 giây mỗi lệnh).
+- Các nút Tìm lại tai nghe / chọn tai nghe / danh sách giọng / chọn giọng / nghe thử / tắt đọc / mở Cài đặt Wi-Fi /
+  mở Điểm phát / xin quyền ném lỗi ra giao diện khi phần Android trục trặc → giờ chỉ ghi nhật ký.
+- Ghi lỗi để tìm nguyên nhân trên máy thật: `logs/crash_<giờ>.txt` (Kotlin), `logs/ly_do_app_tat.txt` (lý do Android
+  đóng app: crash, ANR, thiếu RAM…), `logs/loi_app.txt` (Dart) – `CrashGuard.kt`, `main.dart`.
+
+Đã thử và KHÔNG làm app chết: rác / sai khóa / gói 4 GB / gói rỗng / sai phiên bản / loại gói lạ / JSON hỏng hoặc sai
+kiểu cho mọi loại gói / phụ đề 1 MB / 5.000 phụ đề / 20.000 ping / 3.000 lần bấm "giữ để nói" / nối-ngắt 60 lần / hai
+máy khách giành nhau / máy kia im lặng / mọi lệnh Android luôn lỗi / 3.000 sự kiện Android lạ / dịch "phá phách" (chữ lạ,
+lỗi, treo, lỗi nặng) chạy dài / bắt đầu-kết thúc dồn dập; trên máy ảo: gọi Kotlin dồn dập, song song, tham số sai kiểu,
+xoay, Home/Back, khóa màn hình, giao diện tối, cỡ chữ, đổi kích thước màn hình, thiếu RAM, Doze, App Standby, tắt Wi-Fi,
+máy bay, giành micro, monkey 5.000 thao tác, Android đóng app.
+
+Chưa thử được (máy ảo không có): tai nghe Bluetooth thật, cuộc gọi đến thật, Điểm phát di động thật / hai máy thật,
+Samsung One UI (tối ưu pin riêng của Samsung). Một lần thấy "RenderFlex overflowed" (giao diện tràn, không phải crash)
+lúc đổi kích thước/xoay màn hình, không lặp lại được.
+
+Công cụ: `tool/stability_harness/sim_test/chaos_test.dart` + `chaos_kit.dart`, `tool/emulator_crash_test/`
+(xem KIEM_THU_THIET_BI.md mục 6). LinkSession có thêm `debugSttFactory` / `debugRouterFactory` (chỉ dùng trong test).
+
+## Bản 5.9 – nút Tạm dừng trên máy chủ
+- Máy chủ: nút ⏸ trên thanh tiêu đề (cạnh nút loa). Bấm → dải "Đang tạm dừng" + nút "Tiếp tục" (hoặc bấm ▶).
+- Khi tạm dừng: câu đang nói dở vẫn được dịch nốt; sau đó tắt micro CẢ HAI máy, đóng hai phiên Soniox (không gửi
+  âm thanh lên mạng → không tốn dữ liệu di động), không dịch, dừng đọc, cho phép màn hình tự tắt (bỏ "giữ màn hình
+  sáng"). Thông báo của app đổi thành "Máy chủ – đang tạm dừng dịch". Máy khách hiện "통역이 잠시 멈췄어요…".
+- Vẫn chạy: kết nối hai máy (vài gói ping nhỏ mỗi giây) và dịch vụ chạy nền → bấm Tiếp tục là chạy lại sau
+  ~1–2 giây (nối lại Soniox), không phải quét mã. Máy khách rớt / nối lại trong lúc tạm dừng vẫn nhận đúng trạng thái.
+- Đổi "Giữ để nói" hoặc kiểu thu âm trong lúc tạm dừng: được ghi nhớ, áp dụng khi tiếp tục.
+- Máy khách bản cũ (chưa cập nhật) vẫn hiện được dòng thông báo, nhưng micro của nó không tắt (máy chủ chỉ bỏ qua
+  âm thanh đó) → nên cập nhật cả hai máy.
+- Code: HostPipeline.pause/resume, LinkSession.setPaused (gói điều khiển {paused} máy chủ → máy khách),
+  session_screen.dart. Test: tool/stability_harness/sim_test/pause_test.dart (6 test).
+
+## Bản 5.10 – tự nghỉ khi im lặng, cảnh báo pin / nóng máy, đổi Wi-Fi ↔ 4G không ngắt
+**1. Tự nghỉ khi không ai nói** (Cài đặt → "Tự nghỉ khi không ai nói": Không / 2 / 5 (mặc định) / 10 / 20 phút)
+- Không ai nói đủ số phút đó → đóng hai phiên Soniox (không gửi âm thanh lên mạng: đỡ pin, data, tiền). Micro hai máy
+  VẪN MỞ để nghe; ai đó nói (to hơn tiếng ồn nền ~9 dB, liền 0,3 giây) → tự chạy lại, ~1 giây âm thanh vừa nói được
+  gửi bù nên không mất chữ đầu câu; câu đầu chậm hơn 1–2 giây.
+- Hai máy đều hiện dòng thông báo (máy khách: "한동안 대화가 없어서 통역이 쉬고 있어요…").
+- Khác nút Tạm dừng: Tạm dừng tắt cả micro, chỉ chạy lại khi bấm Tiếp tục. Đang tự nghỉ mà bấm Tạm dừng → thành tạm dừng.
+- Không tự nghỉ khi đang dùng "Giữ để nói" (bật "Giữ để nói" lúc đang nghỉ → chạy lại ngay) hoặc còn câu đang dịch.
+- Tiếng ồn lớn đột ngột (nhạc, loa phát thanh) có thể đánh thức; không ai nói tiếp thì vài phút sau lại nghỉ.
+
+**2. Cảnh báo pin yếu / máy nóng** (mỗi 20 giây đọc pin + nhiệt độ, không cần quyền, gần như không tốn pin)
+- Pin ≤ 20% và không sạc → cảnh báo (hết khi cắm sạc hoặc ≥ 25%). Máy nóng: Android báo mức nóng "nặng" hoặc pin ≥ 42°C
+  (hết khi < 40°C).
+- Hiện trên chính máy đó VÀ báo sang máy kia: máy khách thấy "상대방 휴대폰 배터리가 …% 남았어요", máy chủ thấy
+  "Máy khách: pin còn …%". Chẩn đoán có dòng "Pin: …% · nhiệt độ pin …°C · mức nóng Android …".
+
+**3. Máy chủ đổi Wi-Fi ↔ 4G không ngắt dịch**
+- Trước: vào Wi-Fi thì ~30 giây sau (khi Android tắt hẳn 4G) kết nối Soniox bị cắt đúng lúc đang nói; ra khỏi Wi-Fi
+  thì mất 3–10 giây chờ phát hiện lỗi rồi mới nối lại.
+- Giờ: Android báo "mạng mặc định đổi" → app mở phiên Soniox mới trên mạng mới, chuyển âm thanh sang, phiên cũ trả nốt
+  chữ của câu đang nói rồi mới đóng (tối đa 3 giây). Nếu mạng cũ đã chết trước → nối lại ngay, không chờ. Kết nối
+  tới model dịch cũng mở lại trên mạng mới. Nhật ký: "Đổi mạng internet: dữ liệu di động → Wi-Fi…"; Chẩn đoán:
+  "Internet máy chủ: có qua Wi-Fi · đổi mạng N lần, chuyển Soniox không ngắt M lần".
+- Để máy chủ vừa nối Wi-Fi vừa phát Điểm phát cho máy khách: Samsung → Điểm truy cập di động → bật
+  **"Chia sẻ Wi-Fi"** (không phải máy nào cũng có). Không có thì nối Wi-Fi sẽ tắt điểm phát → máy khách rớt.
+  Khi máy chủ vào Wi-Fi mới, điểm phát có thể khởi động lại để đổi kênh → máy khách rớt vài giây rồi tự nối.
+- Máy khách không có SIM nên không làm đường internet dự phòng được (có SIM thì làm được – xem ghi chú đã bàn).
+
+**Ghi chú quyền riêng tư (sửa lại thông tin trước đây):** thư mục `logs/` trên máy chủ CÓ lưu biên bản hội thoại
+(câu gốc + bản dịch: file biên bản và `metrics_*.jsonl`), không chỉ nhật ký sự kiện. Xóa thư mục đó nếu không cần.
+
+- Code: soniox.dart (networkChanged/_handover), model_translators.dart (translatorsNetworkChanged),
+  WifiLink.kt (sự kiện {type: network}), KoviApp.kt (deviceHealth), link/device_health.dart, host_pipeline.dart
+  (tự nghỉ / thức), link_session.dart, settings, session_screen.dart.
+- Test: test/soniox_handover_test.dart (7), tool/stability_harness/sim_test/v510_test.dart (12);
+  trên máy ảo: `run.sh net` (đổi mạng thật – xem KIEM_THU_THIET_BI.md mục 6).
+- Kết quả kiểm thử (25/11/2026): máy tính 140/140 test; máy ảo – săn crash 15/15 (đủ quyền), phá app bằng adb 22/22,
+  đổi mạng thật 6 lần (Wi-Fi ↔ 4G, có lần chập chờn 3 giây): 5 lần chuyển phiên không ngắt + 1 lần nối lại tức thì,
+  khoảng ngắt âm thanh lâu nhất 310 ms; khi TẮT Wi-Fi mất khoảng 0,5–1 giây âm thanh (gửi vào mạng cũ đã chết trước khi
+  Android báo đổi mạng). Chưa thử trên Samsung thật: "Chia sẻ Wi-Fi", pin / nhiệt độ thật, tự nghỉ với tiếng ồn thật.
+
+## Bản 5.11 – "Gửi nhật ký lỗi": một file duy nhất để gửi
+- Nút 🐞 trên màn hình đầu và nút "Gửi nhật ký lỗi (một file)" trong Chẩn đoán → hộp thoại: ghi chú (lỗi gì, mấy giờ),
+  tùy chọn kèm câu nói + bản dịch (mặc định KHÔNG kèm), **Gửi…** (bảng chia sẻ Android: Zalo, Gmail, KakaoTalk,
+  Quick Share, Drive…) hoặc **Lưu vào Tải về** (Tải về/KoVi Talk, Android 10+).
+- File `kovi_nhat_ky_<đời máy>_<giờ>.txt` gồm: máy (hãng, đời, Android, RAM, tối ưu pin), cài đặt (key chỉ ghi
+  "đã nhập N ký tự"), trạng thái phiên lúc bấm, danh sách file logs, ly_do_app_tat.txt, crash_*.txt (5 mới nhất),
+  loi_app.txt, su_kien_*.txt (8 phiên gần nhất, mới nhất trước), logcat của app. Che mọi API key, mật khẩu Wi-Fi,
+  chuỗi "sk-…" / "Bearer …". Byte rỗng (file bị cắt khi app tắt đột ngột) được bỏ. Giới hạn ~4 MB, giữ phần mới nhất.
+- App bị tắt bất thường (crash, ANR, Android tắt khi đang chạy phiên vì thiếu RAM / tiết kiệm pin) → lần mở sau màn
+  hình đầu hiện thẻ đỏ "Lần trước app bị tắt bất thường" + nút Gửi nhật ký.
+- Crash Kotlin giờ kèm 400 dòng logcat lúc crash. Nhật ký sự kiện ghi thẳng xuống file từng dòng (trước đây có đệm →
+  app bị tắt đột ngột có thể mất các dòng cuối – đúng những dòng cần nhất).
+- Code: lib/diagnostics/log_bundle.dart, lib/screens/send_log.dart, LogShareProvider.kt (cho app được chọn đọc tạm
+  file, không cần file xml), KoviApp.kt (deviceInfo, ownLogcat, shareFile, saveToDownloads, abnormalExit),
+  CrashGuard.kt. Test: sim_test/log_bundle_test.dart (6). Máy ảo: lưu Tải về, bảng chia sẻ, crash → thẻ đỏ → gửi.
+
+## Bản 5.12 – rà soát toàn bộ code, sửa lỗi
+- Máy khách: máy chủ bấm Tạm dừng rồi Tiếp tục thật nhanh → hai lệnh chạy chồng nhau, lệnh "tắt micro" chạy sau
+  lệnh "mở micro" → micro máy khách tắt hẳn mà không báo gì (không tự mở lại). Giờ làm lần lượt, theo lệnh cuối.
+- Bấm Kết thúc đúng lúc máy chủ đang khởi động → vẫn mở 2 phiên Soniox chạy ngầm sau khi đã kết thúc (tốn tiền, tới
+  khi tắt hẳn app). Giờ kiểm tra "đã kết thúc" sau mỗi bước chờ.
+- File nhật ký sự kiện không được đóng nếu bấm Kết thúc trước khi file kịp mở. Đã sửa.
+- Nhật ký gửi từ máy khách có thể chứa mật khẩu Điểm phát di động của máy chủ (trong dòng hướng dẫn "nhập mật khẩu …").
+  Giờ che luôn mật khẩu nhận từ mã QR.
+- Hộp thoại "Gửi nhật ký": không cho đóng khi đang gộp file. Cài đặt: lưu lỗi thì báo (trước đây im lặng như đã lưu);
+  rời màn hình Cài đặt khi đang tải danh sách model / chọn file không còn ghi lỗi vào loi_app.txt.
+- Máy khách: lệnh kiểm tra "đang nối Wi-Fi khác" có giới hạn thời gian (Android không trả lời thì không kẹt).
+- Crash Kotlin không còn hiện hai dòng trùng trên thẻ đỏ "Lần trước app bị tắt bất thường".
+- Máy khách "Quét lại mã" sau khi máy chủ bắt đầu PHIÊN MỚI: câu của phiên mới đánh số lại từ 1 nên bị xếp lên đầu
+  màn hình, lẫn với câu của phiên trước, và khi đủ 200 câu thì chính câu mới bị xóa. Giờ quét mã của phiên mới thì máy
+  khách bắt đầu hội thoại mới (tìm ra nhờ bài thử hai máy ảo nối nhau).
+- Test: sim_test/scan_fixes_test.dart (5) – các test tái hiện đúng lỗi trên bản cũ (trượt), đạt sau khi sửa.
+- Thử trên máy ảo: săn crash 15/15, đổi mạng thật đạt, phá bằng adb 22/22, giao diện app thật 13 bước,
+  HAI MÁY ẢO NỐI NHAU 37/37 tình huống thực tế (pair_test.sh – xem KIEM_THU_THIET_BI.md mục 6).
+
+## Bản 5.13 – Wi-Fi có sóng mà không có internet
+Trước đây app chỉ biết "mất internet" khi Android báo. Nhưng hay gặp: máy chủ nối Wi-Fi quán / khách sạn bị đứt đường
+truyền, Wi-Fi chưa đăng nhập, hoặc đi xa router (còn 1 vạch) – Android vẫn tưởng có internet (có khi tới cả phút) và
+KHÔNG chuyển sang 4G. Lúc đó app im lặng: không báo gì, Soniox nối mãi không được, câu nói bị mất.
+- Máy chủ tự nhận ra: Soniox (cả hai phía) không nối được quá 8 giây trong khi Android vẫn báo có mạng → hiện
+  "Máy chủ có mạng nhưng không vào được internet (Wi-Fi không có internet / sóng Wi-Fi quá yếu?) – đang thử lại. Nếu
+  lâu không được: tắt Wi-Fi để dùng 4G." Máy khách hiện dòng tiếng Hàn "인터넷 연결이 끊겨…".
+- Báo Android kiểm tra lại mạng đó ngay (reportNetworkConnectivity, nhắc lại mỗi 20 giây): Android thấy hỏng thì tự
+  chuyển sang 4G, app chuyển Soniox theo (không phải chờ Android tự phát hiện).
+- Có internet lại: hai thông báo tự tắt, các câu lỗi được dịch lại. Thời gian dịch lại câu lỗi tăng 30 → 60 giây
+  (vì phải mất ~20 giây mới nhận ra kiểu mất mạng này).
+- Nhật ký sự kiện ghi "Có mạng nhưng không vào được internet…"; logcat KoviWifi ghi "Báo Android: mạng … không vào được
+  internet".
+- Test: sim_test/no_internet_test.dart (hai máy nối thật, Soniox đi qua proxy "nuốt gói"). Máy ảo hai máy: thêm tình
+  huống này vào pair_test.sh – nhận ra sau ~21 giây, máy khách được báo, Android được nhờ kiểm tra lại, có internet
+  lại thì tự chạy tiếp và thông báo tự tắt. Cần cập nhật CẢ HAI máy (máy khách mới hiện được thông báo).
+
+## Bản 5.14 – sóng di động yếu / mất sóng (xuống hầm, thang máy, tầng hầm gửi xe)
+Mỗi micro gửi Soniox 256 kbps (hai micro = 512 kbps lên mạng). Đo trên máy tính với mạng gửi lên chỉ còn ~1/3: bản cũ
+để âm thanh dồn lại → câu dịch trễ 3–8 giây, cứ ~11 giây kết nối Soniox bị coi là chết (gói kiểm tra kẹt sau đống âm
+thanh) và đóng → mất vài giây tiếng nói mỗi lần, không báo gì.
+- App đo độ trễ thật: âm thanh đã gửi trừ âm thanh Soniox đã xử lý (total_audio_proc_ms Soniox gửi về).
+- Trễ quá 3 giây (2 lần đo liền) → tự chuyển sang **âm thanh nhẹ**: 8 kHz nén mu-law, 64 kbps mỗi micro (nhẹ hơn 4 lần),
+  không ngắt (mở phiên mới, chuyển âm thanh sang, phiên cũ trả nốt chữ). Nhận dạng có thể kém hơn một chút (chất lượng
+  như gọi điện thoại). Kết nối bị đóng lúc đang tắc → lần nối lại dùng luôn âm thanh nhẹ.
+- **Giữ nhịp gửi**: chỉ để tối đa ~1,5 giây âm thanh "đang trên đường" (đã gửi mà Soniox chưa xử lý), phần sau giữ
+  trong app; giữ quá 3 giây (âm thanh nhẹ: 1 giây) thì bỏ phần cũ nhất – âm thanh trễ hơn thế vô ích cho hội thoại.
+  Lý do: dữ liệu đã giao cho Android thì Android gửi cho hết kể cả khi app bỏ kết nối; nhồi nhiều thì chuyển âm thanh
+  nhẹ cũng không đỡ (đo: trễ 10,9 giây), gói kiểm tra kết nối kẹt sau đống âm thanh → bị coi là chết → nối lại liên
+  tục. Có giữ nhịp: trễ tối đa ~2,5 giây, không nối lại lần nào (đường truyền chỉ dư 10%). Mạng tốt: không ảnh hưởng
+  (âm thanh trên đường chỉ ~0,2–0,5 giây). Soniox không báo số liệu thì gửi tự do như bản cũ. Lệnh "chốt câu" luôn đi
+  sau phần âm thanh trước nó.
+- Bỏ một phiên Soniox (đổi mạng, chuyển âm thanh nhẹ, kết thúc): sau thời gian chờ trả nốt chữ thì cắt hẳn kết nối
+  (trước đây chỉ "đóng", phần chưa gửi vẫn chiếm đường truyền). Ở chế độ âm thanh nhẹ, kiểm tra kết nối cho phép
+  chậm tới 15 giây (thay vì 5).
+- Hai máy được báo: máy chủ "Sóng yếu…", máy khách "신호가 약해서 번역이 조금 늦을 수 있어요". Hết chậm 10 giây thì
+  máy khách hết báo; máy chủ vẫn ghi "đang dùng âm thanh nhẹ" cho tới khi trở lại bình thường.
+- Sau 2 phút tự thử lại âm thanh thường (vẫn yếu thì chờ gấp đôi, tối đa 16 phút); đổi mạng (vào Wi-Fi…) → thử ngay.
+- Soniox không nhận âm thanh nén (báo lỗi, hoặc đóng ngay mà chưa trả lời 2 lần) → quay về âm thanh thường, nhận dạng
+  KHÔNG dừng.
+- Mất sóng hẳn: như trước (Android báo mất mạng → hai máy báo mất internet; có sóng lại tự chạy, câu lỗi trong 60 giây
+  được dịch lại). Có vạch mà không có data: như Wi-Fi không có internet (bản 5.13).
+- Test máy tính: test/weak_signal_test.dart (11: mã mu-law, lọc, chuyển / quay lại, bị từ chối, sát ngưỡng hai micro
+  chung đường, mạng tốt không chuyển nhầm / không giữ, Soniox không báo số liệu, thứ tự lệnh chốt câu), sim_test/weak_signal_session_test.dart (hai máy: báo sau ~5 giây, vẫn dịch, lên mặt đất hết báo).
+- Máy ảo hai máy (pair_test.sh): thêm phần "xuống hầm" với máy chủ chỉ có 4G – sóng yếu (giới hạn băng thông ở proxy
+  Soniox giả), mất sóng 60 giây, có sóng không có data, sóng chập chờn. Kết quả 59/59: báo sóng yếu sau 3 giây, chuyển
+  âm thanh nhẹ và giữ nguyên phiên suốt lúc sóng yếu (không nối lại lần nào), câu dịch trễ dưới 2,5 giây; mất sóng 60
+  giây: hai máy vẫn nối với nhau, có sóng lại chạy tiếp sau ~5 giây; có sóng không có data: nhận ra sau ~18 giây.
+- Chưa thử được: sóng yếu THẬT (máy ảo giả lập bằng proxy), và Soniox THẬT có nhận âm thanh mu-law 8 kHz không (tài
+  liệu Soniox ghi có hỗ trợ; nếu không nhận thì app tự quay về âm thanh thường). Xem mục 3.5b, 3.5c trong
+  KIEM_THU_THIET_BI.md.
+- Cần cập nhật CẢ HAI máy (máy khách mới hiện được thông báo sóng yếu).
+
+## Bản 5.15 – có lỗi thì bíp vào tai nghe và rung máy
+Người đang nói chuyện thường không nhìn màn hình → trước đây có lỗi (mất kết nối, mất internet…) chỉ hiện chữ, không ai
+biết cho tới khi thấy không có bản dịch.
+- Có lỗi → máy đó **rung hai nhịp** và phát **hai tiếng bíp (cao → thấp)** vào tai nghe – cùng đường với giọng đọc
+  bản dịch, nên ra đúng tai nghe Bluetooth đang dùng; bộ khử vọng trừ tiếng bíp khỏi micro (Soniox không nghe thấy).
+- Tính là lỗi: mọi cảnh báo đang hiện trên màn hình (mất internet, có mạng mà không vào được internet, sóng yếu,
+  micro không mở được / bị app khác chiếm, không chạy nền được, pin yếu / nóng máy, thiếu giọng đọc, chưa nhập API key,
+  lỗi model dịch, nhận dạng dừng, máy kia đang có cuộc gọi…), mất kết nối giữa hai máy, không bật được điểm phát, máy
+  khách không vào được Wi-Fi.
+- KHÔNG tính: máy chủ bấm Tạm dừng, tự nghỉ khi im lặng, máy chủ đang chờ máy khách quét mã, chính máy này đang gọi
+  điện (người dùng tự biết).
+- Không làm phiền: lỗi phải kéo dài 2 giây mới báo (mất kết nối 1 giây rồi tự nối lại thì không báo); mỗi lỗi chỉ báo
+  một lần dù kéo dài bao lâu; hai lần báo cách nhau ít nhất 20 giây (lỗi mới trong lúc đó gộp vào lần sau, nếu còn);
+  lỗi chập chờn (hết rồi quay lại trong 2 phút) không báo lại.
+- Đang có cuộc gọi điện thoại: chỉ rung, không bíp vào cuộc gọi. Micro chưa mở được: tiếng bíp phát kiểu âm báo (ra
+  tai nghe nếu có, không thì ra loa). Rung kiểu "báo thức" để Samsung không chặn khi máy để im lặng.
+- Bật/tắt riêng trên từng máy: bảng chi tiết (Chẩn đoán) → "Có lỗi thì bíp vào tai nghe và rung máy" (mặc định bật);
+  nút "Thử tiếng báo lỗi" để nghe thử. Nhật ký ghi "Báo lỗi (bíp tai nghe + rung): …" và Android đã làm gì.
+- Test máy tính: sim_test/error_alert_test.dart (11: quy tắc 2 giây / một lần / 20 giây / chập chờn; hai máy: mất kết
+  nối thật thì cả hai báo một lần, mất chớp nhoáng không báo, tạm dừng không báo, micro bị chiếm báo, đang gọi điện chỉ
+  rung, tắt trên một máy, thiếu API key báo, đang chờ quét mã không báo).
+- Cần cập nhật CẢ HAI máy.
+- Kết thúc trên một máy → máy kia kết thúc theo: máy bấm Kết thúc gửi gói "đã kết thúc" TRƯỚC khi tắt điểm phát /
+  Wi-Fi (chờ gói đi hết + 0,2 giây). Máy kia nhận được thì tự kết thúc, đóng màn hình hội thoại, hiện "Máy kia đã kết
+  thúc phiên dịch" – không tưởng là mất kết nối, không bíp, không thử nối lại mãi. Máy kia tắt đột ngột (không kịp gửi)
+  thì vẫn báo mất kết nối như cũ. Bản cũ (5.14 trở về trước) không biết gói này: cập nhật cả hai máy.
+- Test máy tính thêm 3 (máy chủ Kết thúc, máy khách Kết thúc, máy kia tắt đột ngột) – tổng 178.- Máy ảo hai máy (pair_test.sh, thêm bước báo lỗi và bấm Kết thúc): 67/67. Mất kết nối → máy khách bíp + rung (Android
+  ghi nhận rung thật, kiểu báo thức, đủ nhịp); máy chủ / máy khách bấm Kết thúc → máy kia kết thúc theo trong ~1 giây,
+  không bíp, không rung; các tình huống mạng / xuống hầm / cuộc gọi / pin của 5.13–5.14 vẫn đạt. Trên máy ảo máy chủ
+  không có Điểm phát di động thật nên báo "điểm phát đang tắt" ngay lúc bắt đầu (đúng). Chưa thử được: tiếng bíp có ra
+  đúng tai nghe Bluetooth thật không (máy ảo không có Bluetooth) – mục 2.16 trong KIEM_THU_THIET_BI.md.
+
+## Bản 5.16 – sóng yếu báo nhầm, câu "Hi." ma, nhật ký theo phiên
+Ba chỗ người dùng gặp khi thử trên hai máy Samsung thật (nhật ký 28/11).
+- **Báo "sóng yếu" khi sóng không yếu.** Cách đo cũ: mỗi giây đọc độ trễ "âm thanh đã gửi − âm thanh Soniox đã xử
+  lý", số này chỉ cập nhật khi Soniox gửi tin. Soniox im một lúc → hai lần kiểm tra đọc cùng MỘT số đo cũ → một lần
+  chậm thoáng qua bị coi là "chậm hai lần liền" → chuyển âm thanh nhẹ + báo sóng yếu + bíp. Vừa nối / nối lại / tiếp tục
+  sau tạm dừng cũng gửi dồn vài giây âm thanh nên số đo cao giả. Sửa:
+  - Chỉ tính là chậm khi các lần đo MỚI liên tục quá 3 giây trong ít nhất 2 giây; 4 giây đầu mỗi phiên Soniox không
+    tính (`SonioxStream.slowNow`, `slowConfirmMs`, `startGraceMs`).
+  - Bíp + rung vì sóng yếu chỉ khi kéo dài ~20 giây (`ErrorAlerter.slowConfirmMs`); chậm thoáng qua chỉ hiện chữ. Chỉ
+    đang dùng âm thanh nhẹ mà câu không chậm: ghi trên màn hình, không bíp.
+  - Nhật ký phiên ghi: "Mạng gửi lên chậm: <micro> trễ N giây · đang gửi X KB/s", "Chuyển sang âm thanh nhẹ…",
+    "Mạng gửi lên ổn lại (chậm khoảng N giây)" – lần sau xem được là mạng thật hay không.
+  - Nhật ký 28/11: lần báo 09:47:52 xảy ra 26 giây trước khi máy chủ rời Wi-Fi sang 4G (09:48:18) → nhiều khả năng là
+    Wi-Fi yếu dần thật (vạch sóng 4G vẫn đầy). Lần 09:51:03 (đang 4G) không đủ dữ liệu để kết luận.
+- **Câu "Hi." tự hiện → máy khách bị đọc "안녕".** Sau mỗi câu "걱정하지 마 → Đừng lo lắng" đọc vào Galaxy Buds, micro
+  máy chủ nghe tiếng đọc lọt lại, Soniox (gợi ý vi + en) nghe nhầm thành "Hi.". Luật chống vọng cũ chỉ so chữ với bản
+  dịch ("Hi." ≠ "Đừng lo lắng") nên không chặn. Sửa: app ghi lại lúc mỗi máy đang đọc (máy khách báo máy chủ bằng gói
+  điều khiển `{'tts': 'start'|'done'}`); câu RẤT NGẮN (≤ 3 từ, ≤ 15 chữ cái) nghe được trong lúc máy đó đang đọc hoặc
+  vừa đọc xong ~1 giây, mà là tiếng Anh hoặc giống câu đang đọc → bỏ, lý do "tiếng bản dịch vọng lại". Câu dài, hoặc
+  câu ngắn bằng tiếng của chính người dùng (không giống câu đang đọc) vẫn dịch. Đổi lại: nói "OK" ngay lúc vừa đọc xong
+  có thể bị bỏ.
+- **Nhật ký theo phiên, giữ 10 phiên.** Mỗi phiên đã có file sự kiện riêng nhưng không giới hạn số phiên, và "Gửi nhật
+  ký" gộp 8 phiên + logcat từ lúc mở app (đầy dòng vẽ giao diện) → rất dài. Giờ:
+  - Mở phiên mới → chỉ giữ 10 phiên gần nhất; phiên cũ hơn bị xóa cùng biên bản / độ trễ / âm thanh mẫu của nó.
+    crash_*.txt giữ 10 file; loi_app.txt, ly_do_app_tat.txt cắt bớt khi quá 128 KB (`lib/diagnostics/session_logs.dart`).
+  - "Gửi nhật ký lỗi" có ô chọn phiên (mặc định gần nhất); file gửi chỉ có phiên đó: sự kiện, lý do Android tắt app /
+    crash / lỗi Dart trong khoảng giờ của phiên, logcat trong phiên đã bỏ dòng hệ thống, danh sách 10 phiên còn lưu.
+- Cần cập nhật CẢ HAI máy (máy khách mới báo máy chủ lúc đang đọc).
+- Test máy tính: sim_test/v516_test.dart (10: "Hi." ma khi máy chủ / máy khách đang đọc bị bỏ, câu thật trong lúc đọc
+  và "OK" sau khi đọc vẫn dịch; một số đo cũ không thành sóng yếu; số đo cao giả lúc mới nối không tính, chậm thật vẫn
+  chuyển âm thanh nhẹ; sóng yếu bíp sau 20 giây; giữ 10 phiên; gửi nhật ký chỉ một phiên, logcat lọc) – tổng 188/188.
+- Máy ảo hai máy: 69/69 (thêm: sau cả bài, thư mục nhật ký thật trên từng máy còn đúng 10 phiên, phiên cũ nhất đã
+  xóa). Bản cài release chạy trên máy ảo: hộp "Gửi nhật ký lỗi" có ô chọn phiên, file tạo ra chỉ có phiên đã chọn,
+  logcat giữ 5 dòng / bỏ 47 dòng hệ thống. Chưa thử được trên máy thật: câu "Hi." ma với Galaxy Buds (mục 2.20–2.21).
+
+## Bản 5.17 – tai nghe không còn đọc trễ dần khi người kia nói liền nhiều câu
+(Cách bỏ câu của bản này không hợp với hội thoại thật – đã thay ở bản 5.18.)
+Rà soát rủi ro 28/11: bản cũ đưa mọi bản dịch xuống bộ đọc của Android (xếp hàng nối đuôi, không giới hạn). Người kia
+nói liền nhiều câu dài (thuyết trình, giải thích; bản tiếng Việt thường dài hơn câu tiếng Hàn) thì tai nghe đọc không
+kịp, trễ dần – có thể chậm 30 giây trở lên, càng nói càng trễ. Câu chỉ được kiểm tra "đã cũ chưa" lúc đưa vào hàng,
+không phải lúc đọc.
+- Hàng đợi đọc mới (`lib/link/speech_queue.dart`): mỗi lần chỉ đưa MỘT câu xuống Android, đọc xong (hoặc lỗi / bị
+  dừng) mới đưa câu sau.
+- Tối đa 2 câu chờ (ngoài câu đang đọc); thêm nữa thì bỏ câu chờ cũ nhất. Tới lượt mà câu đã chờ quá 10 giây (hoặc
+  quá hạn cũ: nói xong quá 25 giây / dịch xong quá 15 giây) thì bỏ. Câu bị bỏ vẫn hiện chữ trên màn hình; nhật ký ghi
+  "Bỏ đọc một câu: …".
+- Android không báo bắt đầu đọc sau 8 giây, hoặc đọc mãi không báo xong (8–60 giây tùy độ dài câu) → chuyển câu sau,
+  hàng không bị kẹt khi dịch vụ đọc chết giữa chừng.
+- Tạm dừng, tắt "Đọc bản dịch", Kết thúc → bỏ luôn các câu đang chờ (trước đây chỉ dừng câu đang đọc).
+- Hội thoại bình thường (nói từng câu, có nghỉ) không thay đổi gì.
+- Chỉ cần cập nhật máy có tai nghe bị trễ – thường là cả hai (mỗi máy có hàng đợi riêng). Không đổi giao thức.
+- Hướng dẫn sử dụng: thêm mục 3.4b "Giữ cho Điểm phát di động không bị tắt giữa chừng" (hết giờ chờ, máy chủ tự vào
+  Wi-Fi, nóng máy, tiết kiệm pin, chế độ máy bay, giới hạn dữ liệu / dung lượng chia sẻ của gói cước, Chế độ và Quy
+  trình; mẹo thêm nút lên thanh thông báo; dùng xong tự tắt Điểm phát vì app không tắt được).
+- Test máy tính: test/speech_queue_test.dart (9), sim_test/v517_test.dart (4: máy chủ nói liền 6 câu → máy khách đọc
+  câu 1, 5, 6; câu chờ quá hạn bị bỏ; tạm dừng bỏ câu chờ; bộ đọc không báo gì vẫn không kẹt) – tổng 201/201 (dart analyze không lỗi).
+- Chưa thử trên máy thật: mục 2.24 trong KIEM_THU_THIET_BI.md.
+
+## Bản 5.26 – đợt 3 trong DE_XUAT_SUA_LOI_V523.md: dọn các lỗi nhỏ còn lại
+- **Hủy bản dịch đang trả dở (mục 2.5).** Bài thử viết trước xác nhận lỗi: sau `abort()` kết nối HTTP tới model vẫn mở
+  hơn 5 giây (tới khi máy chủ tự đóng). Giờ đọc phản hồi bằng `StreamSubscription` và hủy nó ngay khi `abort()`:
+  kết nối đóng trong vòng 1 giây. Áp dụng cho cả lúc hết giờ, lúc model trả lời lan man và lúc kết thúc phiên.
+- **Nhập file từ điển (mục 1.5).** Đọc ở luồng nền, dừng ngay khi quá 5 MB: chọn nhầm video / file nặng trên Drive không
+  còn làm treo app hay hết bộ nhớ.
+- **Trả kết quả về luồng chính.** "Gửi nhật ký" (logcat của app) và "Lưu vào Tải về" trước đây trả kết quả cho Flutter
+  từ luồng nền; giờ chuyển về luồng chính như Flutter yêu cầu.
+- **`CrashGuard.ownLogcat` (mục 2.6):** dùng `StringBuffer` có khóa; logcat treo quá 4 giây thì `destroyForcibly()`.
+- **Điểm phát riêng của app (mục 2.7):** tắt / bật lại trong lúc chờ địa chỉ IP thì không còn báo "đã bật" cho điểm phát
+  đã đóng.
+- **"Thử nhanh" trong Cài đặt:** rời màn hình Cài đặt giữa chừng thì dừng, không gọi API cho các câu còn lại.
+- **Wi-Fi đã lưu ở máy khách:** chỉ lưu bản băm SHA-256 (tên mạng + mật khẩu), không còn mật khẩu dạng chữ thường. Bản
+  cũ lưu chữ thường: khớp thì đổi sang bản băm (không hỏi lưu Wi-Fi lại); không khớp thì xóa.
+- **Giới hạn kết nối chưa xác thực ở máy chủ:** tối đa 5. Đầy thì đóng kết nối chờ CŨ NHẤT để nhận kết nối mới.
+  (Cách "từ chối kết nối mới" bị bài `chaos_test` bắt: vài kết nối "nối rồi im lặng" chặn máy khách thật 3 giây.)
+- **Ping:** màn hình Chẩn đoán và nhật ký cùng ghi "ping nhận X / gửi Y".
+- Test: sim_test/v526_test.dart (6: hủy giữa chừng đóng kết nối < 1 giây; giới hạn kết nối chờ + máy khách thật vẫn vào;
+  SHA-256 đúng chuẩn; chuỗi lưu không chứa mật khẩu; chuyển bản cũ sang bản băm). Bộ đầy đủ 239/240: chỉ trượt bài
+  chập chờn `weak_signal_test` "12 KB/s" (độ trễ đúng 2500, cần < 2500). Tắt phần dọn hàng chờ của 5.25 thì bài này
+  vẫn trượt 2/3 lần → không phải lỗi mới.
+- Máy ảo (bản release): bắt đầu phiên máy chủ, Chẩn đoán, Gửi nhật ký → Lưu vào Tải về (file có logcat và dòng
+  "ping nhận 0 / gửi 0"), Kết thúc: dịch vụ nền tắt, khóa giữ máy thức nhả, không crash.
+
+## Bản 5.25 – đợt 2 trong DE_XUAT_SUA_LOI_V523.md: ổn định và trải nghiệm
+- **Máy khách dùng Cài đặt của chính nó (mục 1.4).** Trước đây phiên khách không nhận Cài đặt, nên tốc độ đọc luôn 1.1,
+  không đọc ra loa khi thiếu tai nghe, và luôn giữ màn hình sáng. Giờ `LinkSession.guest(info, settings)` dùng tốc độ đọc,
+  "Đọc ra loa khi không có tai nghe" và "Giữ màn hình sáng" của máy khách.
+- **Model quên thẻ `<dich>` (mục 1.6).**
+  - Trước: mảnh trả về không có thẻ không được tính là "đã có chữ đầu tiên", nên sau 4 giây (`firstTokenTimeout`) bản dịch
+    đúng bị hủy oan và chuyển sang model dự phòng.
+  - Giờ: có chữ là tính. Chốt chặn mới: đã hơn 300 ký tự mà chưa có thẻ `<dich>` và có lời "suy nghĩ" → coi là trả lời
+    lan man, chuyển ngay sang model dự phòng (nhật ký: "… trả lời lan man, không có bản dịch trong thẻ").
+    Câu dài dịch thẳng không có lời "suy nghĩ" vẫn được giữ.
+- **Khóa giữ máy thức không còn giới hạn 6 giờ (mục 1.2).** Khóa nhả khi dịch vụ dừng; nếu hệ thống thu hồi thì lấy lại.
+- **Bộ đọc khởi tạo lại (mục 1.1).** Khôi phục ngôn ngữ và giọng trước, rồi mới đọc lại câu đang chờ (trước đây câu đó có
+  thể bị đọc bằng giọng mặc định). Kết quả khởi tạo được xử lý trên luồng chính.
+- **Lần đọc lỗi không còn làm sai tốc độ đọc ước tính (mục 2.4).** Chỉ lần đọc xong trọn vẹn mới được tính.
+- **Dừng âm thanh (mục 2.3).** Tắt micro và loa trước, rồi mới chờ luồng thu/phát thoát (trước đây có thể chờ đủ 2 × 0,5 giây).
+- **Soniox rớt rồi nối lại (mục 2.1).**
+  - Rớt ngắn (dưới 5 giây): giữ âm thanh còn đọng, bỏ các lệnh cũ, chỉ giữ MỘT lệnh chốt câu và đặt nó sau cùng.
+  - Rớt lâu: bỏ cả âm thanh cũ (cộng vào phần âm thanh bị bỏ) và lệnh chốt câu cũ, vì câu đó đã quá cũ.
+- **Máy khách:** Wi-Fi vừa rớt thì thôi thử nối lại các địa chỉ cũ, chờ mạng lên lại (`TcpGuestLink._loop`).
+- Test: sim_test/v525_test.dart (6: máy khách tắt giữ màn hình sáng; model quên thẻ vẫn dùng model chính; lan man → dự phòng
+  ngay; câu dài không thẻ không bị coi là lan man; Soniox rớt ngắn / rớt lâu). Bộ đầy đủ 235/235, `dart analyze` không lỗi.
+- Chưa thử trên máy thật.
+
+## Bản 5.24 – đợt 1 trong DE_XUAT_SUA_LOI_V523.md: dự phòng Soniox 3 nấc, hội thoại từ .jsonl, logcat qua giao thừa
+- **Dự phòng Soniox 3 nấc + ghi nhật ký (mục 1.3).**
+  - Lỗi của bản 5.22: khi Soniox từ chối cấu hình mới (lỗi 400), dòng "Soniox không nhận cấu hình mới" bị nuốt mất.
+    Nguyên nhân: `_connectOnce()` trả `true`, nên `_failures = 0` và app phát trạng thái "connecting" thay cho dòng đó.
+    `HostPipeline` cũng không ghi trạng thái Soniox vào nhật ký. Vì vậy không biết máy thật đang chạy v6 hay v5.
+  - Giờ có 3 nấc: `stt-rt-v6` + bối cảnh + từ riêng → `stt-rt-v6` chỉ từ riêng → `stt-rt-v5` chỉ từ riêng.
+    Mỗi nấc chỉ lùi khi gặp lỗi 400. Lỗi 401/402/403 vẫn dừng hẳn. Hết nấc thì dừng như cũ.
+  - Hai micro chung nấc (`SonioxTier`): micro này lùi nấc thì micro kia nối thẳng ở nấc đó.
+  - Nhật ký sự kiện ghi:
+    - mỗi lần lùi nấc: "Soniox (micro Đối tác) không nhận cấu hình "v6 + bối cảnh" → dùng "v6 không bối cảnh" (…)";
+    - khi cấu hình đã CHẠY ĐƯỢC (tin nhắn đầu tiên không lỗi của phiên): "Soniox (micro Tôi): đang dùng stt-rt-v6 – v6 + bối cảnh".
+      Ghi ở thời điểm này để không ghi nhầm cấu hình vừa gửi đi rồi bị từ chối;
+    - khi Soniox không nhận âm thanh nhẹ: "Soniox (…) không nhận âm thanh nhẹ → dùng âm thanh thường".
+  - **Cần thử với key Soniox thật trước 15/12/2026:** chạy 5 phút, đọc dòng "Soniox (…): đang dùng …" trong nhật ký máy chủ.
+- **Hội thoại khi gửi nhật ký (mục 2.2).**
+  - Bản `.md` chỉ được xuất lúc kết thúc phiên bình thường. Phiên bị Android tắt, app crash, hoặc gửi nhật ký giữa phiên
+    thì phần hội thoại ghi "(không có)" (đã gặp ở phiên 18:21 ngày 29/11).
+  - Giờ đọc từ `session_*.jsonl`: mỗi câu giữ bản ghi cuối, xếp theo thứ tự, lấy 300 câu cuối.
+- **Logcat qua giao thừa.** Logcat không ghi năm. Phiên bắt đầu tháng 12 mà dòng log tháng 1 thì tính là năm sau (và ngược
+  lại), nên các dòng sau 00:00 ngày 01/01 không còn bị lọc mất.
+- **Bộ thử Dart thuần:** `run_tests.sh` bỏ thêm `lib/ui/` (giao diện mới của bản 5.23 cần Flutter), nếu không `dart analyze` báo lỗi.
+- Test: sim_test/v524_test.dart (9). Bộ đầy đủ 228/229: bài `weak_signal_test` "mạng gửi lên 12 KB/s" trượt ở ngưỡng
+  thời gian (2500 ms, cần < 2500). Chạy lại bằng `soniox.dart` của bản 5.23 cũng trượt 2/3 lần → bài thử chập chờn theo
+  tải máy, không phải lỗi mới.
+- Máy ảo (bản release): bắt đầu phiên máy chủ → vuốt khỏi đa nhiệm → mở lại: đúng phiên, dịch vụ chạy nền vẫn bật,
+  không crash. Phần Soniox thật chưa thử (máy tính không có key).
+
+## Bản 5.22 – bỏ cảnh báo nóng máy; Soniox model v6 + bối cảnh hội thoại; đo độ trễ từng chặng
+Người dùng báo (30/11): (1) bỏ cảnh báo máy nóng; (2) bản dịch máy khách → máy chủ chậm hơn nhiều so với chiều ngược
+lại; (3) Soniox nhận tiếng Hàn / tiếng Việt chưa tốt với câu nói thường ngày.
+- **Nóng máy chỉ ghi nhật ký.** Không hiện chữ, không bíp / rung, không báo máy kia nữa (máy thật hay báo "nóng mức 3"
+  ở 36–37°C mà vẫn chạy bình thường). Nhật ký vẫn ghi "Nhiệt độ …°C, mức nóng Android N – NÓNG / đã nguội".
+- **Chiều máy khách → máy chủ chậm: đo trước, chưa đoán.** Nhật ký 29/11 chỉ có thời gian DỊCH (từ lúc Soniox chốt
+  câu tới lúc dịch xong): câu máy khách lại NHANH hơn (trung vị 1,2 giây, 90% dưới 2,4 giây; câu máy chủ 1,8 / 3,1 giây,
+  1.063 câu). Vậy phần chậm nằm ở chặng chưa đo: âm thanh máy khách đi qua Wi-Fi tới máy chủ (máy tính bảng chạy nền,
+  tắt màn hình – cùng nguyên nhân với chuyện rớt của bản 5.21), Soniox xử lý chậm (mạng di động gửi lên phải chở
+  âm thanh của cả hai micro), hoặc chờ tới lượt đọc. Code phía máy chủ không có chỗ nào giữ câu của máy khách lại.
+  Giờ đo cả bốn chặng (lib/link/latency_stats.dart):
+  - Âm thanh máy khách tới chậm: mỗi gói mang giờ thu theo đồng hồ máy khách; lấy độ lệch nhỏ nhất trong 5 phút làm
+    mốc (lệch đồng hồ + đường đi nhanh nhất) → trễ = độ lệch − mốc. Không cần đồng bộ đồng hồ hai máy.
+  - Soniox chậm (từng micro), thời gian dịch, và từ lúc Soniox chốt câu tới lúc bắt đầu đọc vào tai (máy chủ tự đọc;
+    máy khách đã báo "tts start" kèm mã câu).
+  - Mỗi 5 phút một dòng "Độ trễ 5 phút qua – Đối tác→Tôi (n câu): … | Tôi→Đối tác (n câu): …". Âm thanh máy khách
+    tới chậm từ 2 giây: ghi giờ cụ thể (tối đa mỗi phút một dòng) "Âm thanh máy khách tới máy chủ chậm X giây".
+- **Soniox: model stt-rt-v6 + bối cảnh.** Trang model của Soniox: stt-rt-v5 (app đang dùng) đã "ngừng hỗ trợ", gỡ hẳn
+  15/12/2026; stt-rt-v6 là bản hiện hành ("dùng bối cảnh hiệu quả hơn"). Thêm `context.general` (5 cặp: lĩnh vực hội
+  thoại đời thường, bối cảnh đi chơi / ăn uống / mua sắm, hai người Việt – Hàn thân nhau, văn nói thân mật, các ngôn
+  ngữ) và `context.text` (mô tả ngắn, có ví dụ banmal / anh–em); giữ `terms` như cũ. Soniox từ chối cấu hình mới (lỗi
+  400) thì tự nối lại bằng đúng cấu hình 5.21 (v5, chỉ `terms`) – không dừng nhận dạng. Lỗi 401/402/403 vẫn dừng như cũ.
+  Chưa thử với Soniox thật (máy tính không có key) – (bản 5.22 không ghi được dòng này – đã sửa ở 5.24: dòng "Soniox (…): đang dùng …").
+- Đọc 66 câu tiếng Hàn / 382 câu tiếng Việt dài trong nhật ký: tiếng Việt phần lớn đúng; tiếng Hàn sai nhiều hơn
+  ("성적력으로", "어제 내일을 외울게"). Âm thanh của máy khách đi đường dài hơn (micro tai nghe soundcore qua Bluetooth
+  hoặc micro máy tính bảng → Wi-Fi → máy chủ → Soniox) và hay bị chuyển "âm thanh nhẹ" 8 kHz khi mạng gửi lên chậm
+  (26 lần trong ngày, cả hai micro) – 8 kHz làm nhận dạng kém đi rõ. Hướng tiếp: nén âm thanh bằng Opus thay cho
+  8 kHz (nhẹ hơn mà giữ 16 kHz) – chưa làm.
+- Test máy tính: sim_test/v522_test.dart (6) – tổng 221/221.
+
+## Bản 5.21 – sửa 5 lỗi từ nhật ký dùng thật cả ngày 29/11
+Nhật ký 29/11 (5 phiên, 08:56–19:34, máy chủ Galaxy S20 FE SM-G780G Android 13 + Galaxy Buds, máy khách Galaxy Tab
+S10+ SM-X820 Android 16 + soundcore P31i, bản 5.20). Phiên 10:54 chạy 7,5 tiếng gần như không rớt; phiên 19:10 không
+rớt lần nào.
+- **Hai phiên máy chủ chạy cùng lúc (18:21).** Màn hình app bị đóng (18:21:09) rồi mở lại (18:21:19). Phiên cũ vẫn chạy
+  nền, vẫn nối máy khách, nhưng 18:21:50 một phiên máy chủ MỚI được bắt đầu. 18:21:59 phiên cũ kết thúc (máy khách
+  bấm Kết thúc) và tắt luôn micro + dịch vụ chạy nền mà hai phiên dùng chung. Từ đó, cứ app xuống nền 5–6 giây là
+  Android tắt micro: "mic_silenced", 8 lần. Đây đúng là luật "chỉ dùng micro khi đang mở app" của Android khi không có
+  dịch vụ chạy nền. Máy khách nói "근데 네 소리 안 들려" (không nghe thấy anh). 18:36:13 app bị dọn vì thiếu RAM ở mức
+  ưu tiên 400, tức app nền thường, không có dịch vụ chạy nền. Chưa tái hiện được cách phiên mới được mở: máy ảo vuốt
+  tắt rồi mở lại thì vẫn về đúng màn hình phiên cũ. Sửa phòng hờ:
+  - Mỗi lúc chỉ cho chạy một phiên: bắt đầu phiên mới thì kết thúc phiên cũ trước.
+  - Mỗi 10 giây kiểm tra dịch vụ chạy nền. Bị tắt giữa phiên thì bật lại (tối đa 3 lần), có ghi nhật ký.
+- **Tai nghe kẹt ở loa thoại sau cuộc gọi (18:54–19:10, 16 phút).**
+  - Sau cuộc gọi điện thoại, app mở lại âm thanh, nhưng tiếng ra loa thoại điện thoại.
+  - App chuyển sang Buds hơn 40 lần (mỗi 2 giây, rồi mỗi 30 giây). Android lần nào cũng báo thành công nhưng tiếng không
+    sang.
+  - Phiên mới lúc 19:10, mở âm thanh từ đầu, thì chạy ngay.
+  - Sửa: 3 lần chuyển liền nhau mà tiếng không hề sang tai nghe thì mở lại micro + loa từ đầu (tối đa 2 lần, cách nhau
+    ≥ 15 giây). App phân biệt trường hợp này với tai nghe "nhả" (bounce): kiểm tra lại 0,7 giây sau mỗi lần chuyển.
+  - Vẫn không được thì hiện cảnh báo: cất tai nghe vào hộp rồi lấy ra, hoặc tắt/bật Bluetooth.
+  - Nhật ký: "headset_stuck_restart:N", "headset_stuck".
+- **Câu rác "�<end>" dịch ra "[?]" (12 lần, phần lớn câu tiếng Hàn).**
+  - Soniox đôi khi trả token hỏng: mảnh ký tự lỗi U+FFFD dính vào dấu hết câu.
+  - App so khớp chính xác `<end>` nên trượt. Câu đó bị chốt kiểu dự phòng ("Chưa trọn câu"), gửi đi dịch và hiện "[?]".
+  - Sửa: bỏ U+FFFD khỏi mọi token và tách `<end>` / `<fin>` ở cuối token.
+  - Câu không còn chữ / số nào thì bỏ qua, không dịch (lý do "noise").
+- **Đang tạm dừng: ngắt / nối lại liên tục, bíp vô ích.**
+  - Phiên 08:56 tạm dừng 40 phút (08:58–09:39) thì ngắt / nối 30 lần. Lần nào cũng nối lại trong 0–11 giây, kèm 6 lần
+    bíp + rung "Mất kết nối".
+  - Chỉ máy khách ghi "Không nhận được dữ liệu 5 giây"; máy chủ chỉ thấy kết nối đóng. Vậy chiều máy chủ → máy tính bảng
+    nghẽn còn chiều ngược lại vẫn thông: đúng kiểu Wi-Fi tiết kiệm pin của máy tắt màn hình khi gần như không có dữ liệu.
+  - Wi-Fi riêng của máy chủ lúc đó TẮT, sóng máy khách -31…-56 dBm (tốt) → bỏ được nghi vấn "Wi-Fi máy chủ".
+  - Lúc đang dịch thì hiếm rớt (phiên 10:54: 7 tiếng, vài lần).
+  - Sửa: khi tạm dừng, 15 giây im lặng (thay vì 5) mới ngắt. Mất kết nối lúc tạm dừng phải kéo dài 30 giây mới bíp.
+- **Máy khách rớt hẳn khỏi điểm phát 3–7 phút.**
+  - Các lần: 10:14–10:17, 10:33–10:36, 11:05–11:12, 11:18–11:24, 13:24–13:27, 18:23–18:25, 18:46–18:50.
+  - Lúc đó màn hình tablet tắt. Nối lại ngay khi có người mở màn hình (18:50:38 mở app là vào được).
+  - Lý do: lúc tắt màn hình Android dò Wi-Fi rất thưa.
+  - Sửa: rớt Wi-Fi thì app nhờ Android dò lại sau 4 giây rồi mỗi 35 giây, đúng giới hạn 4 lần / 2 phút của Android.
+    Kết quả dò mới giúp Android tự nối lại điểm phát sớm hơn.
+  - Chưa thử trên máy thật: máy ảo không có điểm phát.
+- Không phải lỗi app:
+  - Phiên 18:21 / 18:36 máy chủ lại bật Wi-Fi riêng ("-127 dBm" = đang dò). 18:35:52 điểm phát đổi kênh 5745 → 5500 MHz
+    theo Wi-Fi của máy, làm máy khách rớt.
+  - "Mạng gửi lên chậm" nhiều lần khi dùng dữ liệu di động.
+  - Máy nóng 37°C (12:12, 12:20, 18:10).
+- Test máy tính: sim_test/v521_test.dart (6: token "�<end>", tách chữ dính dấu hết câu, tạm dừng chờ 10–15 giây mới ngắt và không bíp, không tạm dừng vẫn 5 giây, phiên mới kết thúc phiên cũ cùng vai) – tổng 215/215. Quy tắc một phiên tính theo vai (máy chủ / máy khách), vì bài thử chạy cả hai vai trong một tiến trình.
+- Máy ảo (bản 5.21 release): bắt đầu phiên máy chủ → vuốt app khỏi đa nhiệm → mở lại: về đúng phiên cũ, dịch vụ chạy nền vẫn bật, không có phiên thứ hai. Chưa thử được trên máy ảo: tai nghe kẹt sau cuộc gọi (máy ảo không có Bluetooth), dò lại Wi-Fi (máy ảo không có điểm phát), bật lại dịch vụ chạy nền khi bị tắt.
+
+## Bản 5.20 – âm thanh không còn nhảy qua lại giữa tai nghe và điện thoại; giữ Wi-Fi khi tắt màn hình
+Từ nhật ký thử thật 28/11 (máy chủ Galaxy S20 FE SM-G780G, Android 13, Galaxy Buds, bản 5.19):
+- **Âm thanh nhảy qua lại (lỗi do bản 5.19).** 18:31:57–18:33:22: cứ ~2 giây app chuyển sang tai nghe, ~1 giây sau
+  Android / tai nghe lại trả âm thanh về loa thoại điện thoại, rồi app chuyển lại… suốt 1,5 phút (micro cũng nhảy
+  theo). Watchdog của 5.19 thử lại mỗi 2 giây và đếm lại từ đầu mỗi lần chuyển được. Giờ: tai nghe "nhả" trong vòng
+  15 giây sau khi được chọn thì giãn thời gian thử lại 4 → 8 → 16 → 30 giây; giữ được 20 giây thì về bình thường;
+  tai nghe ngắt hẳn rồi nối lại, hoặc bấm "Tìm lại tai nghe", thì thử ngay. Nhật ký: "Âm thanh: headset_bounce:N"
+  (N = số giây chờ). Phần tự chuyển về tai nghe khi nối lại của 5.19 chạy đúng trong nhật ký (18:46:31, 19:15:33).
+- **Wi-Fi lúc tắt màn hình.** App chỉ giữ khóa Wi-Fi "độ trễ thấp" – Android chỉ bật khóa này khi app ĐANG HIỆN và màn
+  hình SÁNG; tắt màn hình là Wi-Fi vào chế độ tiết kiệm pin. Giờ giữ thêm khóa "hiệu năng cao" cho lúc tắt màn hình
+  (Android hướng dẫn giữ cả hai). Chỉ có tác dụng trên Android 13 trở xuống: từ Android 14 khóa này bị bỏ, Android tự
+  đổi nó thành khóa "độ trễ thấp" (máy ảo Android 17: `dumpsys wifi` ghi "0 full high perf, 2 full low latency",
+  tắt màn hình thì "Current operation mode: 0").
+- **Máy khách rớt rồi nối lại – đã đối chiếu nhật ký hai máy, nguyên nhân gốc CHƯA chắc.** Máy khách: Galaxy Tab S10+
+  bản Wi-Fi (SM-X820, Android 16) → khóa Wi-Fi ở trên không giúp được máy này.
+  - Mỗi lần rớt, CẢ HAI máy cùng ghi "Không nhận được dữ liệu 5 giây" trong cùng 1–2 giây (18:33:39/40, 18:34:02/03,
+    18:35:12/13, 18:39:05/07…) → đường truyền giữa hai máy nghẽn cả hai chiều, không phải app một bên bị treo. Wi-Fi
+    máy khách KHÔNG rớt (không có "Wi-Fi máy khách: lost" sau 18:31:26).
+  - Có lần nghẽn lâu: nối lại mất 20 giây (18:35:20→18:35:40, 18:39:07→18:39:26), một lần gần 1 phút
+    (19:03:46→19:04:45) – lúc đó máy khách thử nối mỗi ~3 giây mà không tới được máy chủ.
+  - 18:31:27–18:33:36 (máy khách đang mở app, màn hình sáng) không rớt lần nào; rớt bắt đầu 4 giây sau khi máy khách
+    chuyển xuống chạy nền. Nhưng 18:40–18:53 không rớt (không biết màn hình lúc đó). Đang tạm dừng (tai nghe cả hai máy
+    đã nhả micro) vẫn rớt → không phải chỉ do Bluetooth.
+  - Nghi: Wi-Fi tiết kiệm pin của máy khách lúc tắt màn hình; máy chủ còn bật Wi-Fi riêng (đầu phiên máy chủ đang dùng
+    Wi-Fi, 18:31:44 "Wi-Fi → dữ liệu di động") nên chip Wi-Fi bỏ kênh điểm phát đi dò / nối Wi-Fi nhà; máy tính bảng
+    nhớ Wi-Fi nhà (đầu phiên vào nhầm 192.168.0.1) nên dò để chuyển mạng.
+- **Sửa báo nhầm "nối nhầm mạng".** 12 giây "có Wi-Fi mà không thấy máy chủ" được tính từ lúc VÀO Wi-Fi (đầu phiên) →
+  mỗi lần rớt, 1 giây sau máy khách đã báo "Đã nối Wi-Fi nhưng không thấy máy chủ – có thể đang nối nhầm mạng" + bíp +
+  rung (nhật ký máy khách: 9 lần). Giờ tính từ lúc mất kết nối. Test: sim_test/v520_test.dart (code cũ trượt đúng ở
+  giây thứ 1).
+- **Nhật ký ghi thêm lúc mất kết nối** (cả hai máy): màn hình tắt / sáng, máy đang ngủ sâu (Doze), Wi-Fi máy khách
+  (dBm · MHz · Mbps), máy chủ có đang bật Wi-Fi riêng không. Dòng "Lúc mất kết nối: …" – lần sau đọc là biết rớt vì đâu.
+- Test máy tính 209/209. Máy ảo: tắt màn hình 19/19.
+
+## Bản 5.19 – tai nghe Bluetooth nối lại thì tự chuyển về tai nghe (không phải bấm)
+Báo lỗi: tắt tai nghe rồi bật lại, máy đã thấy tai nghe nhưng âm thanh vẫn ở loa điện thoại; phải bấm dải cam
+"Chưa dùng được tai nghe" mới chuyển. Nguyên nhân: app chỉ chọn lại thiết bị MỘT lần, 0,4 giây sau khi Android báo có
+thiết bị mới. Tai nghe bật lại nối phần "nghe nhạc" trước, phần "cuộc gọi" (có micro) 1–3 giây sau – lúc app chọn thì
+phần cuộc gọi chưa sẵn sàng → ở lại loa, rồi không thử lại nữa. Bấm dải cam gọi đúng hàm chọn đó nên chuyển được.
+- **Thử lại nhiều lần** sau khi có thiết bị nối / ngắt: 0,4 / 1,5 / 3,5 / 7 giây.
+- **Watchdog mỗi 2 giây:** đang dùng loa / micro điện thoại mà đã có tai nghe sẵn sàng → tự chuyển (20 giây đầu thử mỗi
+  2 giây, sau đó mỗi 10 giây). Đang dùng một tai nghe thì không đổi; người dùng tự chọn "Loa điện thoại" trong Chẩn
+  đoán thì giữ loa.
+- **Micro theo tai nghe:** một số máy chuyển loa sang tai nghe mà micro vẫn thu bằng micro điện thoại (không báo lỗi).
+  Vừa chuyển sang tai nghe mà ~4 giây sau micro vẫn ở điện thoại → mở lại micro + loa một lần
+  ("audio_restarted:micro chưa chuyển sang tai nghe").
+- **Android 11 trở xuống:** cờ "đã bật Bluetooth" còn từ lần nối trước làm tai nghe nối lại không được bật lại, còn
+  loa ngoài bật lúc tai nghe ngắt thì vẫn bật – kể cả bấm "Tìm lại tai nghe" cũng không ăn. Đã sửa.
+- Nhật ký ghi mỗi lần đổi thiết bị: "Âm thanh: device:Tai nghe Bluetooth – <tên>".
+- Chỉ sửa phần Android (AudioEngine.kt). Máy ảo không có Bluetooth và không giả lập được cắm / rút tai nghe → chưa thử
+  được đúng tình huống; chạy lại bài thử hai máy ảo (pair_test.sh): 69/69 đạt, phần mới không tự đổi thiết bị lần nào.
+  Cần thử trên máy thật: mục 4.1–4.2 trong KIEM_THU_THIET_BI.md.
+
+## Bản 5.18 – hàng đợi đọc làm cho hội thoại thật giữa hai người, báo "đối tác đang nghe"
+Bản 5.17 chống trễ bằng cách BỎ câu (quá 2 câu chờ, hoặc chờ quá 10 giây). Hợp với một người nói một mạch, nhưng hội
+thoại thật thì mỗi lượt nói thường 2–4 câu (app tách câu theo dấu câu / chỗ ngừng), bản dịch đến sát nhau: lượt 4 câu
+mất câu 2, câu thứ 3–4 (hay là câu hỏi cần trả lời) dễ bị bỏ vì chờ quá 10 giây. Trong lúc người kia nghe thì người
+nói im chờ, nên trễ không dồn qua các lượt – nghe chậm một chút được, mất câu thì không.
+- **Không bỏ câu trong một lượt nói.** Bỏ giới hạn 2 câu chờ (chỉ còn chặn an toàn 12 câu) và hạn chờ 10 giây. Chỉ bỏ
+  câu người kia đã nói xong quá 30 giây (mạng chậm làm dồn – cuộc nói chuyện đã sang chuyện khác).
+- **Đọc nhanh dần để đuổi kịp.** Trước mỗi câu, app ước thời gian còn phải đọc (độ dài chữ × tốc độ đọc thật của máy,
+  tự học từ các câu đã đọc) và độ trễ của câu đó: quá 8 giây → đọc nhanh ×1,15; quá 15 giây → ×1,3 (tối đa tốc độ 1,6).
+  Hết dồn thì về tốc độ người dùng chọn. Nhật ký: "Đọc nhanh hơn để đuổi kịp (tốc độ …)".
+- **Người nghe trả lời thì bỏ câu cũ còn chờ.** Người đeo tai nghe đó nói một câu thật (không tính câu đáp ngắn
+  "네", "Vâng", "Dạ", "OK"…) → các câu của người kia nói TRƯỚC lúc đó mà còn chờ thì bỏ, câu đang đọc đọc nốt; câu
+  người kia nói sau đó (đáp lại) vẫn đọc. Máy khách biết người dùng của nó vừa nói ngay khi máy chủ chốt câu (chưa cần
+  dịch xong). Nhật ký: "Bỏ đọc một câu cũ: người dùng máy này đã trả lời".
+- **"Đối tác đang nghe bản dịch".** Mỗi máy báo máy kia lúc hàng đọc của nó có / hết câu (gói điều khiển
+  `{'tts': 'listening', 'listening': bool}`). Máy kia hiện dòng xanh phía trên thanh nói: máy chủ "Đối tác đang nghe
+  bản dịch – chờ nghe xong rồi nói tiếp", máy khách "상대방이 번역을 듣고 있어요 – 다 들은 뒤에 말씀하세요". Không
+  tính là lỗi (không bíp, không rung). Tạm dừng / mất kết nối thì tắt.
+- Chẩn đoán thêm dòng "Đọc bản dịch: bỏ N câu · đọc nhanh N câu · ước … ms/ký tự · máy kia đang nghe".
+- Cần cập nhật CẢ HAI máy (máy kia bản cũ không hiện được dòng "đang nghe"; các phần khác vẫn chạy).
+- Test máy tính: test/speech_queue_test.dart (12), sim_test/v518_test.dart (8: lượt 5 câu dài đọc đủ và nhanh dần;
+  máy khách / máy chủ trả lời thì bỏ câu cũ; "네." không bỏ; dòng "đang nghe" hai chiều; tạm dừng; câu quá 30 giây;
+  bộ đọc không báo gì) – tổng 208/208. Sửa máy chủ Soniox giả trong test (lỗi ngẫu nhiên khi app đóng kết nối đúng
+  lúc bắt tay – không phải lỗi app).
+- Chưa thử trên máy thật: mục 2.24–2.26 trong KIEM_THU_THIET_BI.md (nhất là tốc độ đọc nhanh ×1,3 nghe có rõ không).
+- Kiểm tra thêm "tắt màn hình cho đỡ pin" (không sửa code): bài thử mới `tool/emulator_crash_test/screen_off_test.sh` –
+  hai máy ảo nối nhau, tắt màn hình cả hai + ép ngủ sâu (Doze) 8 phút, máy ảo KHÔNG được miễn tối ưu pin. Mỗi phút
+  đều đạt: dịch vụ nền kiểu micro (`types=0x90`), giữ CPU (`kovi:session`), Android ghi micro `silenced:false`, âm
+  thanh máy khách vẫn tới máy chủ, câu dịch vẫn tới máy khách, hai máy vẫn nối. Tạm dừng / tiếp tục lúc màn hình tắt:
+  máy khách tự mở lại micro. Không crash / ANR; mở màn hình lại chạy tiếp sau 6 giây. Hướng dẫn sử dụng: thêm mục
+  "Tiết kiệm pin: tắt màn hình trong lúc dịch" (mục 7).

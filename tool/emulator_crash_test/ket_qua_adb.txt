@@ -1,0 +1,27 @@
+(phiên máy chủ đang chạy – dịch vụ chạy nền đã bật)
+[ĐẠT]  mở app, bắt đầu phiên máy chủ
+[ĐẠT]  bấm Tạm dừng rồi Tiếp tục 3 lần (nút thật trên màn hình)
+[ĐẠT]  tạm dừng rồi khóa / mở màn hình, tiếp tục
+[ĐẠT]  ra màn hình chính rồi mở lại 3 lần
+[ĐẠT]  bấm Back (đưa xuống chạy nền) rồi mở lại 5 lần
+[ĐẠT]  xoay màn hình 6 lần
+[ĐẠT]  khóa / mở màn hình 3 lần
+[ĐẠT]  đổi giao diện tối / sáng
+[ĐẠT]  đổi cỡ chữ
+[ĐẠT]  đổi kích thước màn hình (giống mở / gập máy)
+[ĐẠT]  báo thiếu RAM các mức (kể cả lúc chạy nền)
+[ĐẠT]  chế độ ngủ sâu (Doze)
+[ĐẠT]  app bị đánh dấu không hoạt động (App Standby)
+[ĐẠT]  tắt / bật Wi-Fi
+[ĐẠT]  bật / tắt chế độ máy bay
+[ĐẠT]  Wi-Fi chập chờn 5 lần liền
+[ĐẠT]  micro bị chặn rồi cho lại (giống app khác giành micro)
+[ĐẠT]  mở máy quay video (giành micro) rồi quay lại
+Events injected: 5000
+[ĐẠT]  monkey: 5.000 thao tác ngẫu nhiên
+(rút quyền micro: Android tự đóng app – bình thường, không phải crash)
+(phiên máy chủ đang chạy – dịch vụ chạy nền đã bật)
+[ĐẠT]  mở lại sau khi bị Android đóng
+[ĐẠT]  am kill (Android dọn app nền) rồi mở lại
+
+Tổng: 0 bước trượt. Chi tiết: /c/KAIST/Real-time Translation/buoc5_5_kovi_talk/tool/emulator_crash_test/ket_qua_adb.txt
