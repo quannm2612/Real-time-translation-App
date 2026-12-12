@@ -11,3 +11,7 @@ android/key.properties
 *.jks
 *.keystore
 apk/
+
+# Thư mục tạm do script test tự dựng lại mỗi lần chạy
+tool/emulator_crash_test/_app/
+tool/stability_harness/_work/

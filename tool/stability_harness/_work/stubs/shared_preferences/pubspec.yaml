@@ -1,3 +1,0 @@
-name: shared_preferences
-environment:
-  sdk: ^3.4.0

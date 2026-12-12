@@ -36,7 +36,7 @@ Hai máy nối với nhau qua Wi-Fi (Điểm phát di động của máy chủ),
 | 2 tai nghe Bluetooth có micro | Mỗi máy một tai nghe. Tai nghe phải hỗ trợ **gọi điện** (có micro). |
 | API key **Soniox** | Nhận dạng giọng nói. Tạo tại console.soniox.com. |
 | API key **Anthropic** (Claude) và/hoặc **OpenAI** (GPT) | Dịch. Nên có cả hai: một làm model chính, một làm dự phòng. Tạo tại console.anthropic.com / platform.openai.com. |
-| File `KoVi_Talk_5.16.apk` | Ở thư mục `apk/` của project. |
+| File `KoVi_Talk_5.26.apk` | Tự dựng từ mã nguồn (xem mục 2.0). File APK không nằm trong repo. |
 
 ---
 
@@ -44,9 +44,21 @@ Hai máy nối với nhau qua Wi-Fi (Điểm phát di động của máy chủ),
 
 Cài trên **cả hai máy**, cùng một bản.
 
+### 2.0. Dựng file APK (trên máy tính, làm một lần mỗi bản)
+
+Cần: Flutter 3.50 trở lên và Android SDK (cài Android Studio là có). Mở terminal ở thư mục project rồi chạy:
+
+```
+flutter build apk --release
+```
+
+File cài nằm ở `build/app/outputs/flutter-apk/app-release.apk`. Hoặc chạy
+`sh tool/emulator_crash_test/run.sh apk` (macOS / Linux / Git Bash): lệnh này dựng và chép sẵn ra
+`apk/KoVi_Talk_<phiên bản>.apk`.
+
 ### Cách A – không cần cáp (dễ nhất)
 
-1. Gửi file `KoVi_Talk_5.16.apk` sang điện thoại: qua Zalo ("Cloud của tôi"), Google Drive, Quick Share, hoặc cắm
+1. Gửi file `KoVi_Talk_5.26.apk` sang điện thoại: qua Zalo ("Cloud của tôi"), Google Drive, Quick Share, hoặc cắm
    cáp USB rồi chép vào thư mục **Download**.
 2. Trên điện thoại mở **My Files / File của bạn** → **Tải về (Download)** → bấm vào file APK.
 3. Android hỏi "Cài đặt ứng dụng không rõ nguồn gốc" → **Cài đặt** → bật **Cho phép từ nguồn này** → quay lại →
@@ -61,7 +73,8 @@ quay lại Cài đặt → **Tùy chọn nhà phát triển** → bật **Gỡ l
 chạy trên máy tính:
 
 ```powershell
-& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r "C:\KAIST\Real-time Translation\buoc5_5_kovi_talk\apk\KoVi_Talk_5.16.apk"
+# Chạy trong thư mục project
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r "apk\KoVi_Talk_5.26.apk"
 ```
 
 ### Nếu báo "Ứng dụng chưa được cài đặt" / "xung đột với gói hiện có"
@@ -86,7 +99,7 @@ App xin các quyền sau – bấm **Cho phép** hết (trên cả hai máy):
 | Thông báo | Thông báo "đang dịch" khi khóa màn hình (không có thì Android có thể tắt app chạy nền) |
 | Camera (máy khách) | Quét mã QR |
 
-Kiểm tra đúng bản: màn hình đầu → nút 🐞 **Gửi nhật ký lỗi** → trong file có ghi `5.16`.
+Kiểm tra đúng bản: màn hình đầu → nút 🐞 **Gửi nhật ký lỗi** → trong file có ghi `5.26`.
 
 ---
 
