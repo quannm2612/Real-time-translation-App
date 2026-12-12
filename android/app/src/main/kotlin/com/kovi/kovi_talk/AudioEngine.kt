@@ -308,6 +308,10 @@ class AudioEngine(
     }
 
     /** Thiết bị đang dùng để thu và phát, kèm số liệu hàng đợi phát và danh sách thiết bị có thể chọn. */
+    // Check again after asynchronous TTS recovery, immediately before playback.
+    fun canPlayTranslation(allowSpeaker: Boolean): Boolean =
+        !pausedForCall && (allowSpeaker || (running && isHeadset(currentOutput())))
+
     fun route(): Map<String, Any?> {
         val input = record?.routedDevice
         val comm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) am.communicationDevice else null

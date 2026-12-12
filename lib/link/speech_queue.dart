@@ -46,6 +46,8 @@ class SpeechQueue {
   /// Hàng chuyển giữa có / không có câu cần đọc (để báo máy kia "đối tác đang nghe bản dịch").
   final void Function(bool busy)? onBusyChanged;
 
+  final Future<bool> Function()? routeReady;
+  final Duration routeTimeout;
   final int maxPending;
   final Duration startTimeout;
   final int catchUpMs;
@@ -62,6 +64,8 @@ class SpeechQueue {
     required this.speak,
     required this.onDrop,
     this.onBusyChanged,
+    this.routeReady,
+    this.routeTimeout = const Duration(seconds: 2),
     this.maxPending = 12,
     this.startTimeout = const Duration(seconds: 8),
     this.catchUpMs = 8000,
@@ -77,6 +81,7 @@ class SpeechQueue {
   SpeechItem? _current;
   double _currentRate = 1;
   bool _started = false;
+  bool _waitingRoute = false;
   int _startedAtMs = 0;
   Timer? _watchdog;
   bool _busy = false;
@@ -118,10 +123,15 @@ class SpeechQueue {
   /// nói TRƯỚC lúc đó mà còn đang chờ. Câu người kia nói sau đó (đáp lại người nghe) vẫn giữ.
   void listenerReplied(int replyEndMs) {
     final stale = _pending.where((i) => i.speechEndMs <= replyEndMs).toList();
-    if (stale.isEmpty) return;
     _pending.removeWhere((i) => i.speechEndMs <= replyEndMs);
     for (final i in stale) {
       onDrop(i, 'replied');
+    }
+    final waiting = _current;
+    if (_waitingRoute && waiting != null && waiting.speechEndMs <= replyEndMs) {
+      onDrop(waiting, 'replied');
+      _next();
+      return;
     }
     _updateBusy();
   }
@@ -134,7 +144,10 @@ class SpeechQueue {
     _startedAtMs = _now();
     _watchdog?.cancel();
     _watchdog = Timer(maxDuration(c, _currentRate), () {
-      if (identical(_current, c)) _next();
+      if (identical(_current, c)) {
+        onDrop(c, 'no_finish');
+        _next();
+      }
     });
   }
 
@@ -152,6 +165,7 @@ class SpeechQueue {
     _watchdog = null;
     _pending.clear();
     _current = null;
+    _waitingRoute = false;
     _started = false;
     _updateBusy();
   }
@@ -185,6 +199,44 @@ class SpeechQueue {
     }
     _current = item;
     _started = false;
+    if (routeReady != null) {
+      _waitingRoute = true;
+      _watchdog = Timer(routeTimeout, () {
+        if (identical(_current, item) && _waitingRoute) {
+          onDrop(item, 'route_timeout');
+          _next();
+        }
+      });
+      unawaited(_checkRoute(item));
+      return;
+    }
+    _submit(item);
+  }
+
+  Future<void> _checkRoute(SpeechItem item) async {
+    while (identical(_current, item) && _waitingRoute) {
+      bool ready;
+      try {
+        ready = await routeReady!();
+      } catch (_) {
+        ready = false; // Unknown route must never enable speaker output.
+      }
+      if (!identical(_current, item) || !_waitingRoute) return;
+      if (_now() > item.deadlineMs) {
+        onDrop(item, 'stale');
+        _next();
+        return;
+      }
+      if (ready) {
+        _waitingRoute = false;
+        _submit(item);
+        return;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    }
+  }
+
+  void _submit(SpeechItem item) {
     _currentRate = _rateFor(item);
     _watchdog?.cancel();
     _watchdog = Timer(startTimeout, () {
@@ -200,6 +252,7 @@ class SpeechQueue {
     _watchdog?.cancel();
     _watchdog = null;
     _current = null;
+    _waitingRoute = false;
     _started = false;
     while (_pending.isNotEmpty) {
       final item = _pending.removeAt(0);
