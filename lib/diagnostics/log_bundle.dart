@@ -172,6 +172,7 @@ String settingsSummary(AppSettings s) {
     'API key: Soniox ${key(s.sonioxKey)}, Anthropic ${key(s.anthropicKey)}, OpenAI ${key(s.openaiKey)}',
     'Cách nối: ${s.linkMode}${s.tetherMode ? ' · Điểm phát "${s.tetherSsid}" · bảo mật ${s.tetherSecurity} · mật khẩu ${key(s.tetherPassword)}' : ''}',
     'Chốt câu: ${s.endpointPreset} · văn phong Hàn: ${s.koreanRegister} · chờ chữ đầu: ${s.firstTokenTimeoutS} giây',
+    'Dịch: suy nghĩ ${s.thinkingMode} · ngữ cảnh: ${s.useContext ? 'bật' : 'tắt'} · xưng hô: ${s.vietnameseAddress}',
     'Đọc: tốc độ ${s.ttsRate} · đọc ra loa khi không tai nghe: ${s.speakWithoutHeadset} · nhận tiếng Anh: ${s.recognizeEnglish}',
     'Giữ màn hình sáng: ${s.keepScreenOn} · tự nghỉ sau: ${s.autoSleepMin == 0 ? 'không' : '${s.autoSleepMin} phút'}',
   ].join('\n');

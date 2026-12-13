@@ -186,7 +186,25 @@ const String sonioxLegacyModel = 'stt-rt-v5';
 /// Bối cảnh cho Soniox: app dùng cho hội thoại đời thường giữa một người Việt và một người Hàn (đi chơi, ăn uống,
 /// mua sắm, hẹn hò), không phải văn bản trang trọng. Soniox khuyên 2–8 cặp ngắn ở "general" và một đoạn mô tả ở
 /// "text" (tối đa ~10.000 ký tự cho cả bối cảnh).
-Map<String, Object?> conversationContext(List<String> languageHints) {
+///
+/// [koreanRegister], [vietnameseAddress]: theo Cài đặt, để nhận dạng và dịch cùng một giả định về văn phong.
+Map<String, Object?> conversationContext(
+  List<String> languageHints, {
+  String koreanRegister = 'banmal',
+  String vietnameseAddress = 'anh_em',
+}) {
+  final korean = switch (koreanRegister) {
+    'banmal' => 'Korean is mostly banmal (informal speech, e.g. 오빠, 응, 진짜?, 뭐 먹을래?). ',
+    'hamnida' => 'Korean is mostly polite formal speech (e.g. 안녕하십니까, 감사합니다, 괜찮습니다). ',
+    _ => 'Korean is mostly polite everyday speech (e.g. 네, 진짜요?, 뭐 먹을래요?), sometimes banmal. ',
+  };
+  final vietnamese = switch (vietnameseAddress) {
+    'anh_em' || 'em_anh' => 'with anh/em (e.g. ừ, thế à, đi đâu đấy, em ăn gì chưa).',
+    'minh_ban' => 'with mình/bạn (e.g. ừ, thế à, bạn ăn gì chưa).',
+    'to_cau' => 'with tớ/cậu (e.g. ừ, thế à, cậu ăn gì chưa).',
+    'tao_may' => 'with tao/mày (e.g. ừ, thế à, mày ăn gì chưa).',
+    _ => '(e.g. ừ, thế à, đi đâu đấy, ăn gì chưa).',
+  };
   final langs = <String>[
     if (languageHints.contains('vi')) 'Vietnamese',
     if (languageHints.contains('ko')) 'Korean',
@@ -202,8 +220,7 @@ Map<String, Object?> conversationContext(List<String> languageHints) {
     ],
     'text': 'Two people talk through a live interpreter app with earbuds. Speech is casual and spontaneous: '
         'short questions and answers, greetings, jokes, plans for the day, food and drink orders, directions, '
-        'prices, times and dates. Korean is mostly banmal (informal speech, e.g. 오빠, 응, 진짜?, 뭐 먹을래?). '
-        'Vietnamese is everyday Northern speech with anh/em (e.g. ừ, thế à, đi đâu đấy, em ăn gì chưa).',
+        'prices, times and dates. ${korean}Vietnamese is everyday Northern speech $vietnamese',
   };
 }
 
@@ -223,10 +240,16 @@ List<Map<String, Object?>> buildSonioxRequestLadder({
   required List<String> languageHints,
   String endpointPreset = 'balanced',
   List<String> contextTerms = const [],
+  String koreanRegister = 'banmal',
+  String vietnameseAddress = 'anh_em',
 }) =>
     [
       buildSonioxStartRequest(
-          languageHints: languageHints, endpointPreset: endpointPreset, contextTerms: contextTerms),
+          languageHints: languageHints,
+          endpointPreset: endpointPreset,
+          contextTerms: contextTerms,
+          koreanRegister: koreanRegister,
+          vietnameseAddress: vietnameseAddress),
       buildSonioxStartRequest(
           languageHints: languageHints, endpointPreset: endpointPreset, contextTerms: contextTerms, withContext: false),
       buildSonioxStartRequest(
@@ -249,10 +272,13 @@ Map<String, Object?> buildSonioxStartRequest({
   List<String> contextTerms = const [],
   String endpointPreset = 'balanced',
   bool withContext = true,
+  String koreanRegister = 'banmal',
+  String vietnameseAddress = 'anh_em',
 }) {
   final preset = endpointPresets[endpointPreset] ?? endpointPresets['balanced']!;
   final context = <String, Object?>{
-    if (withContext) ...conversationContext(languageHints),
+    if (withContext)
+      ...conversationContext(languageHints, koreanRegister: koreanRegister, vietnameseAddress: vietnameseAddress),
     if (contextTerms.isNotEmpty) 'terms': contextTerms,
   };
   return {
@@ -552,12 +578,17 @@ class SonioxStream implements SttSource {
   /// Đánh thức vòng nối lại đang chờ (khi điện thoại vừa có mạng mới thì nối ngay, không chờ hết giờ).
   Completer<void>? _wake;
 
+  /// Mạng đổi đúng lúc đang thử nối dở (chưa tới đoạn chờ): lần thử này hỏng thì thử lại ngay, không chờ 4–8 giây.
+  bool _retryNow = false;
+
   Future<void> _loop() async {
     while (_running) {
       _emitStatus(_failures == 0 ? 'connecting' : 'reconnecting: ${lastError ?? ''}');
       final ok = await _connectOnce();
       if (!_running) break;
-      if (ok) _failures = 0;
+      // Chỉ coi là "đã ổn" khi Soniox thật sự trả lời hoặc phiên sống đủ lâu. Bản cũ tính ngay lúc mở được WebSocket:
+      // Soniox nhận rồi đóng liền (429 / 503) thì app nối lại mỗi giây mãi.
+      if (ok && _sessionHealthy) _failures = 0;
       final err = lastError;
       if (err != null && err.startsWith('fatal:') && err.contains('[400')) {
         // Soniox không nhận cấu hình (model / bối cảnh) → lùi một nấc, KHÔNG dừng nhận dạng. Micro kia đã lùi sẵn
@@ -580,9 +611,16 @@ class SonioxStream implements SttSource {
         break;
       }
       _failures++;
+      if (_retryNow) {
+        _retryNow = false;
+        continue;
+      }
+      if ((lastError ?? '').contains('[429') && _failures < 3) _failures = 3; // quá nhiều yêu cầu: chờ lâu ngay từ đầu
       final delayS = _failures <= 1 ? 1 : (_failures == 2 ? 2 : (_failures == 3 ? 4 : 8));
+      // Thêm ngẫu nhiên tới 20% để hai micro không cùng nối lại một lúc
+      final delay = Duration(milliseconds: delayS * 1000 + (_failures > 1 ? _rnd.nextInt(delayS * 200) : 0));
       final wake = _wake = Completer<void>();
-      await Future.any([Future<void>.delayed(Duration(seconds: delayS)), wake.future]);
+      await Future.any([Future<void>.delayed(delay), wake.future]);
       _wake = null;
     }
   }
@@ -595,7 +633,17 @@ class SonioxStream implements SttSource {
   /// Phiên cũ sau khi chuyển mạng: chờ tối đa chừng này để Soniox trả nốt chữ của câu đang nói dở.
   static Duration drainTimeout = const Duration(seconds: 3);
 
+  /// Nếu phiên cũ đang KHÔNG có câu nói dở / có câu nói dở mà im lặng chừng này → coi như mạng cũ đã chết, thôi chờ
+  /// (máy thật: rời Wi-Fi sang 4G, bản cũ luôn đứng chờ đủ [drainTimeout]). Còn trả chữ thì vẫn chờ tới [drainTimeout].
+  static Duration drainIdle = const Duration(milliseconds: 500);
+  static Duration drainIdleMidSentence = const Duration(milliseconds: 1500);
+
+  /// Phiên vừa rồi có chạy được thật không (xem [_loop]).
+  bool _sessionHealthy = false;
+  static const int _healthyAfterMs = 10000;
+
   Future<bool> _connectOnce() async {
+    _sessionHealthy = false;
     final ws = await _openSocket();
     if (ws == null) return false;
     if (!_running) {
@@ -604,6 +652,9 @@ class SonioxStream implements SttSource {
       return false;
     }
     _ws = ws;
+    _retryNow = false;
+    _fastDrain = false;
+    _midSentence = false;
     _newSession(ws);
     _sentTier = _tierNow;
     ws.add(jsonEncode(_request));
@@ -663,6 +714,7 @@ class SonioxStream implements SttSource {
       _lowSinceMs = _nowMs();
       lowBandwidthSwitches++;
     }
+    if (_nowMs() - _sessionStartMs >= _healthyAfterMs) _sessionHealthy = true;
     _draining = false;
     _connected = false;
     _ws = null;
@@ -717,6 +769,8 @@ class SonioxStream implements SttSource {
         }
         if (decoded is! Map<String, dynamic>) continue;
         final parsed = parseSonioxMessage(decoded);
+        if (parsed.errorMessage == null) _sessionHealthy = true;
+        if (identical(ws, _ws)) _midSentence = _stillTalking(parsed, _midSentence);
         if (parsed.errorMessage == null && _lowSockets.contains(ws)) _lowAnswered.add(ws);
         if (parsed.errorMessage == null && identical(ws, _ws) && _confirmedTier != _sentTier) {
           // Soniox không báo "đã nhận cấu hình": tin nhắn đầu tiên không lỗi của phiên coi như đã chạy được
@@ -747,6 +801,21 @@ class SonioxStream implements SttSource {
 
   /// Số lần đã chuyển phiên sang mạng mới mà không ngắt.
   int handovers = 0;
+
+  /// Phiên đang dùng có câu nói dở (đã ra chữ mà chưa thấy "<end>") – để biết chuyển mạng thì chờ phiên cũ bao lâu.
+  bool _midSentence = false;
+
+  static bool _stillTalking(SonioxMessage m, bool before) {
+    var talking = before;
+    for (final t in m.finalTokens) {
+      talking = !t.isEndpoint;
+    }
+    if ((m.partialToken?.text ?? '').trim().isNotEmpty) talking = true;
+    return talking;
+  }
+
+  /// Lần đổi phiên này là do đổi mạng (mạng cũ có thể đã chết), không phải đổi kiểu âm thanh trên cùng một mạng.
+  bool _fastDrain = false;
   bool _handingOver = false;
   bool _draining = false;
   bool _pendingHandover = false;
@@ -764,12 +833,14 @@ class SonioxStream implements SttSource {
     }
     _retryAfter = normalRetryAfter;
     _normalTriedAtMs = null;
+    _fastDrain = true;
     _rotate();
   }
 
   void _rotate() {
     if (!_running) return;
     if (!_connected || _ws == null) {
+      if (_wake == null) _retryNow = true;
       _wakeUp();
       return;
     }
@@ -798,6 +869,7 @@ class SonioxStream implements SttSource {
       try {
         fresh = await _dial();
       } catch (_) {
+        _fastDrain = false;
         return; // mạng mới chưa dùng được: giữ phiên cũ (nếu nó đứt thì tự nối lại như thường)
       }
       if (!_running || !identical(_ws, old) || !_connected) {
@@ -815,6 +887,9 @@ class SonioxStream implements SttSource {
       _sentTier = _tierNow;
       fresh.add(jsonEncode(_request));
       _draining = true;
+      final idleLimit = _fastDrain ? (_midSentence ? drainIdleMidSentence : drainIdle) : drainTimeout;
+      _fastDrain = false;
+      _midSentence = false;
       _ws = fresh; // từ giờ âm thanh đi vào phiên mới
       _lastSent = DateTime.now();
       _pump();
@@ -824,7 +899,17 @@ class SonioxStream implements SttSource {
         old.add('');
       } catch (_) {}
       // Hết giờ chờ: cắt hẳn phiên cũ (âm thanh cũ còn chờ gửi không được chiếm đường truyền của phiên mới)
-      Timer(drainTimeout, () => unawaited(_closeHard(old)));
+      final since = Stopwatch()..start();
+      var quietFromMs = 0;
+      _onOldMessage[old] = () => quietFromMs = since.elapsedMilliseconds;
+      Timer.periodic(const Duration(milliseconds: 50), (t) {
+        final now = since.elapsedMilliseconds;
+        final done = old.readyState == WebSocket.closed;
+        if (!done && now < drainTimeout.inMilliseconds && now - quietFromMs < idleLimit.inMilliseconds) return;
+        t.cancel();
+        _onOldMessage[old] = null;
+        if (!done) unawaited(_closeHard(old));
+      });
     } finally {
       _handingOver = false;
     }
@@ -881,11 +966,15 @@ class SonioxStream implements SttSource {
   static final Expando<Stream<dynamic>> _inbox = Expando('soniox-inbox');
   static final RegExp _procRe = RegExp(r'"total_audio_proc_ms"\s*:\s*(\d+)');
 
+  /// Gọi khi phiên cũ (đang chờ trả nốt chữ) còn gửi tin: mạng cũ vẫn sống.
+  static final Expando<void Function()> _onOldMessage = Expando('soniox-old-message');
+
   void _attach(WebSocket ws) {
     final c = StreamController<dynamic>();
     ws.listen(
       (m) {
         if (m is String) _peekProc(ws, m);
+        _onOldMessage[ws]?.call();
         c.add(m);
       },
       onError: (Object e, StackTrace st) {

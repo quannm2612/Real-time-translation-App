@@ -52,6 +52,7 @@ class SpeakerStream {
           maxSentenceDurationS: 20.0,
           abandonTimeoutS: 4.0,
           minWordsForEndpoint: 2,
+          trustSttEndpoint: true,
           streamId: speaker,
           speaker: speaker,
         );

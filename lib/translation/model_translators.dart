@@ -1,6 +1,6 @@
 /// Gọi model dịch của Anthropic (Claude) và OpenAI (GPT) dạng streaming, không cần thư viện ngoài.
 ///
-/// - Prompt dùng chung (systemPrompt + buildUserMessage của translator_core) cho mọi model.
+/// - Prompt dùng chung (conversationSystemPrompt + buildTranslationMessage) cho mọi model.
 /// - Mỗi lần dịch là một [TranslationCall] có thể hủy giữa chừng (để chuyển sang model dự phòng).
 /// - Lỗi được phân loại: fatal (sai key, hết tiền, sai tên model) → không thử lại model đó;
 ///   tạm thời (mạng, quá tải, 429, 5xx) → có thể thử lại hoặc chuyển model.
@@ -12,6 +12,7 @@ import 'dart:io';
 
 import 'package:translator_core/translator_core.dart';
 
+import 'conversation_prompt.dart';
 import 'translation_request.dart';
 
 /// Một model có thể chọn trong Cài đặt.
@@ -99,11 +100,11 @@ abstract class _HttpTranslator implements ModelTranslator {
   /// → câu dịch kế tiếp mở kết nối mới trên mạng mới thay vì dùng lại kết nối sắp chết.
   static int networkGeneration = 0;
 
-  // idleTimeout ngắn: kết nối giữ sẵn quá lâu dễ "chết" sau khi điện thoại đổi mạng (4G ↔ Wi-Fi, đổi trạm)
-  // → yêu cầu dịch kế tiếp treo tới hết thời gian chờ.
+  // Giữ kết nối 60 giây giữa hai câu: nhật ký thật 29/11, im lặng quá 20 giây (mức cũ) thì câu kế chậm hơn ~0,3 giây vì
+  // phải nối lại. Không giữ lâu hơn: kết nối dễ "chết" mà không báo. Đổi mạng thì bỏ hết (xem [networkGeneration]).
   static HttpClient _newClient() => HttpClient()
     ..connectionTimeout = const Duration(seconds: 6)
-    ..idleTimeout = const Duration(seconds: 20);
+    ..idleTimeout = const Duration(seconds: 60);
 
   HttpClient _httpClient = _newClient();
   int _clientGeneration = networkGeneration;
@@ -280,8 +281,31 @@ String _errorMessage(String body) {
 
 // ---------------------------------------------------------------- Claude
 
+/// Tham số "suy nghĩ" của Claude theo từng đời model. Haiku 5.5 mặc định suy nghĩ trước khi trả lời: nhật ký thật 29/11,
+/// chờ chữ đầu chiếm ~1,6 giây mỗi câu (câu "Ừ." cũng ~1,2 giây) còn phần chữ chỉ ~0,05 giây.
+/// Model lạ → không gửi gì (để đúng mặc định của model).
+Map<String, Object?> claudeThinkingParams(String model, String mode) {
+  const low = {
+    'output_config': {'effort': 'low'},
+  };
+  if (mode != 'off' && mode != 'low') return const {};
+  bool has(List<String> ids) => ids.any(model.contains);
+  if (!has(const ['haiku-5', 'sonnet-5', 'opus-5', 'opus-4-7', 'opus-4-8', 'fable-5'])) return const {};
+  // Các model này không cho tắt hẳn → mức thấp nhất
+  if (mode == 'low' || has(const ['opus-5-5', 'fable-5'])) return low;
+  return {
+    'thinking': {'type': model.contains('sonnet-5-5') ? 'between_tools' : 'disabled'},
+  };
+}
+
 class AnthropicTranslator extends _HttpTranslator {
-  AnthropicTranslator(super.apiKey, super.model, {super.maxTokens});
+  /// 'off' | 'low' | 'default' – xem [claudeThinkingParams]
+  final String thinkingMode;
+
+  AnthropicTranslator(super.apiKey, super.model, {super.maxTokens, this.thinkingMode = 'default'});
+
+  /// Model đã từ chối tham số suy nghĩ (lỗi 400): không gửi nữa trong suốt lúc app chạy.
+  static final Set<String> _thinkingRejected = {};
 
   @override
   String get provider => 'anthropic';
@@ -299,12 +323,24 @@ class AnthropicTranslator extends _HttpTranslator {
   Map<String, Object?> body(String userMessage) => {
         'model': model,
         'max_tokens': maxTokens,
-        'system': systemPrompt,
+        'system': conversationSystemPrompt,
         'messages': [
           {'role': 'user', 'content': userMessage},
         ],
         'stream': true,
+        if (!_thinkingRejected.contains(model)) ...claudeThinkingParams(model, thinkingMode),
       };
+
+  /// Lỗi 400 bị coi là lỗi nặng (bỏ model này tới hết phiên) → tham số suy nghĩ bị từ chối thì bỏ nó, gọi lại ngay.
+  @override
+  bool adjustAfterError(int status, String body) {
+    if (status != 400 || _thinkingRejected.contains(model)) return false;
+    if (claudeThinkingParams(model, thinkingMode).isEmpty) return false;
+    final m = body.toLowerCase();
+    if (!m.contains('thinking') && !m.contains('effort') && !m.contains('output_config')) return false;
+    _thinkingRejected.add(model);
+    return true;
+  }
 
   @override
   String? onEvent(String? event, String data, void Function() markTruncated) {
@@ -396,7 +432,7 @@ class OpenAITranslator extends _HttpTranslator {
     return {
       'model': model,
       'messages': [
-        {'role': 'system', 'content': systemPrompt},
+        {'role': 'system', 'content': conversationSystemPrompt},
         {'role': 'user', 'content': userMessage},
       ],
       'max_completion_tokens': maxTokens,
@@ -483,6 +519,7 @@ class OpenAITranslator extends _HttpTranslator {
   }
 }
 
-ModelTranslator createTranslator(String provider, String apiKey, String model) => provider == 'openai'
-    ? OpenAITranslator(apiKey, model)
-    : AnthropicTranslator(apiKey, model);
+ModelTranslator createTranslator(String provider, String apiKey, String model, {String thinkingMode = 'default'}) =>
+    provider == 'openai'
+        ? OpenAITranslator(apiKey, model)
+        : AnthropicTranslator(apiKey, model, thinkingMode: thinkingMode);

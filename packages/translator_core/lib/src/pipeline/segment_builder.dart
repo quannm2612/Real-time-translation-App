@@ -14,6 +14,10 @@
 ///
 /// Khi nhận "<end>" và câu không dừng ở liên từ, câu được chốt NGAY, không chờ ngưỡng im lặng.
 ///
+/// Chế độ [SegmentBuilder.trustSttEndpoint] (app Android 5.29, bản Python không có): đã có "<end>" thì câu một từ
+/// ("배고파", "Ừ") và câu kết thúc bằng danh từ ("라면", "망고") được chốt ngay; liên từ thật ("밥 먹고") chỉ chờ
+/// softEndpointWaitS thay vì abandonTimeoutS.
+///
 /// Chống kẹt câu:
 /// - Câu dừng ở trạng thái chưa xong mà người nói im lặng quá abandonTimeoutS → vẫn gửi đi,
 ///   gắn cờ "chưa trọn câu".
@@ -92,6 +96,14 @@ const List<String> koreanClauseConnectors = [
   '고', '면',
 ];
 
+/// Từ kết thúc bằng '고' / '면' / '지만'… nhưng là danh từ, hoặc là đuôi trích dẫn / thân mật thường đứng cuối câu:
+/// không phải liên từ nối vế. (Chỉ dùng trong chế độ trustSttEndpoint.)
+const List<String> koreanNotConnectors = [
+  '라면', '냉면', '쫄면', '당면', '화면', '장면', '정면', '표면', '측면', '도면', '겉면', '후면', '전면', '양면',
+  '망고', '사고', '창고', '냉장고', '광고', '최고', '신고', '경고', '충고', '참고', '재고', '금고', '중고', '로고', '레고',
+  '다고', '냐고', '라고', '자고', '거든',
+];
+
 const List<String> sentencePunctuation = ['.', '?', '!', '。', '？', '！'];
 
 class SegmentBuilder {
@@ -102,6 +114,12 @@ class SegmentBuilder {
   double maxSentenceDurationS;
   double abandonTimeoutS;
   int minWordsForEndpoint;
+
+  /// Tin dấu "<end>" của Soniox hơn các quy tắc số từ / liên từ (xem đầu file).
+  final bool trustSttEndpoint;
+
+  /// Đã có "<end>" mà câu trông như còn dở: chờ thêm chừng này rồi gửi đi (gắn cờ chưa trọn câu).
+  final double softEndpointWaitS;
   String streamId;
   String speaker;
 
@@ -124,6 +142,8 @@ class SegmentBuilder {
     this.streamId = '',
     this.speaker = '',
     this.finalizeOnSttEndpoint = true,
+    this.trustSttEndpoint = false,
+    this.softEndpointWaitS = 1.2,
   }) : silenceThresholdS = silenceThresholdMs / 1000.0;
 
   /// Đổi ngưỡng khi đang chạy (từ màn hình cài đặt).
@@ -222,7 +242,21 @@ class SegmentBuilder {
     return completed;
   }
 
+  /// Câu trông như còn nói tiếp dù đã có "<end>": dừng ở dấu phẩy / gạch, chỉ một chữ cái Latin, hoặc liên từ thật.
+  bool _looksUnfinished() {
+    final text = pyRstrip(_rawText);
+    if (endsWithAny(text, const [',', '-', '–', '—', '…'])) return true;
+    if (RegExp(r'^\s*[A-Za-z]$').hasMatch(text)) return true;
+    return currentLanguage() == 'ko' && _endsWithClauseConnector() && !endsWithAny(_lastWord(), koreanNotConnectors);
+  }
+
+  bool get _softEnd => trustSttEndpoint && _endpointSeen && state == SegmentState.accumulating;
+
   void _updateState() {
+    if (trustSttEndpoint && _endpointSeen && !_endsWithPunctuation()) {
+      state = _looksUnfinished() ? SegmentState.accumulating : SegmentState.awaitingEndpoint;
+      return;
+    }
     if (wordCount < minWordsForEndpoint && !_endsWithPunctuation()) {
       state = SegmentState.accumulating;
       return;
@@ -255,7 +289,7 @@ class SegmentBuilder {
     if (state == SegmentState.awaitingEndpoint && silence >= silenceThresholdS) {
       return _finalizeSentence(now, isFallback: false);
     }
-    if (state == SegmentState.accumulating && silence >= abandonTimeoutS) {
+    if (state == SegmentState.accumulating && silence >= (_softEnd ? softEndpointWaitS : abandonTimeoutS)) {
       coreLog('INFO', '[$streamId] Im lặng ${silence}s khi câu chưa xong → gửi đi, gắn cờ chưa trọn câu.');
       return _finalizeSentence(now, isFallback: true);
     }

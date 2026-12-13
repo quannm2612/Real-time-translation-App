@@ -263,7 +263,15 @@ class TcpGuestLink {
     this.connectTimeout = const Duration(seconds: 2),
     this.authTimeout = const Duration(seconds: 3),
   })  : _candidates = List<String>.of(candidates),
+        _fromQr = candidates.isEmpty ? null : candidates.first,
         _networkReady = networkReady;
+
+  /// Địa chỉ ghi trong mã QR, và địa chỉ nối được gần nhất – luôn được giữ khi bỏ bớt địa chỉ cũ.
+  final String? _fromQr;
+  String? _lastGood;
+
+  /// Mỗi địa chỉ chết tốn tới [connectTimeout] mỗi vòng thử → chỉ giữ chừng này.
+  static const int maxCandidates = 3;
 
   final StreamController<String> _states = StreamController<String>.broadcast();
   final StreamController<Packet> _packets = StreamController<Packet>.broadcast();
@@ -289,6 +297,11 @@ class TcpGuestLink {
       _candidates.insert(0, ip);
     } else if (!_candidates.contains(ip)) {
       _candidates.add(ip);
+    }
+    // Bỏ địa chỉ cũ nhất (ở cuối) không phải địa chỉ vừa thêm / vừa nối được / trong mã QR
+    for (var i = _candidates.length - 1; i >= 0 && _candidates.length > maxCandidates; i--) {
+      final c = _candidates[i];
+      if (c != ip && c != _lastGood && c != _fromQr) _candidates.removeAt(i);
     }
   }
 
@@ -373,6 +386,7 @@ class TcpGuestLink {
     }
     _conn = conn;
     connectedHost = host;
+    _lastGood = host;
     _emitState('connected');
     return conn;
   }

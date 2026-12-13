@@ -63,17 +63,26 @@ class LatencyWindow {
     return s[s.length ~/ 2];
   }
 
+  /// Phần trăm thứ [p] (0..1) theo mili giây, null nếu chưa có mẫu.
+  int? percentile(String key, double p) {
+    final v = _samples[key];
+    if (v == null || v.isEmpty) return null;
+    final s = [...v]..sort();
+    return s[min(s.length - 1, (s.length * p).floor())];
+  }
+
   int? maxOf(String key) {
     final v = _samples[key];
     if (v == null || v.isEmpty) return null;
     return v.reduce(max);
   }
 
-  /// "thường 1.2 s, lâu nhất 4.0 s" – null nếu chưa có mẫu.
+  /// "thường 1.2 s, lâu nhất 4.0 s"; từ 20 mẫu trở lên thêm "95% dưới 3.1 s". Null nếu chưa có mẫu.
   String? describe(String key) {
     final m = median(key);
     if (m == null) return null;
-    return 'thường ${_s(m)}, lâu nhất ${_s(maxOf(key)!)}';
+    final p95 = count(key) >= 20 ? ', 95% dưới ${_s(percentile(key, 0.95)!)}' : '';
+    return 'thường ${_s(m)}$p95, lâu nhất ${_s(maxOf(key)!)}';
   }
 
   static String _s(int ms) => '${(ms / 1000).toStringAsFixed(1)} s';
@@ -82,8 +91,19 @@ class LatencyWindow {
 
   /// Dòng tóm tắt cho nhật ký (null nếu không có câu nào).
   /// Khóa: g_link (âm thanh máy khách qua Wi-Fi), g_stt / h_stt (Soniox chậm so với âm thanh nhận được),
-  /// g_tr / h_tr (dịch, tính từ lúc Soniox chốt câu), g_read / h_read (từ lúc chốt câu tới lúc bắt đầu đọc vào tai).
+  /// g_tr / h_tr (dịch, tính từ lúc Soniox chốt câu), g_first / h_first (model trả chữ đầu tiên sau bao lâu), g_read / h_read (từ lúc chốt câu tới lúc bắt đầu đọc vào tai).
   String? summary(int minutes) {
+    final body = _body();
+    return body == null ? null : 'Độ trễ $minutes phút qua – $body';
+  }
+
+  /// Dòng tổng kết cả phiên (để so hai phiên với cài đặt khác nhau).
+  String? sessionSummary(String settings) {
+    final body = _body();
+    return body == null ? null : 'Độ trễ CẢ PHIÊN ($settings) – $body';
+  }
+
+  String? _body() {
     final g = count('g_tr');
     final h = count('h_tr');
     if (g == 0 && h == 0) return null;
@@ -96,11 +116,13 @@ class LatencyWindow {
         '${part('âm thanh qua Wi-Fi tới chậm', 'g_link')}'
         '${part('Soniox chậm', 'g_stt')}'
         '${part('dịch', 'g_tr')}'
+        '${part('trong đó chờ chữ đầu', 'g_first')}'
         '${part('bắt đầu đọc vào tai Tôi sau', 'g_read')}';
     final host = 'Tôi→Đối tác ($h câu):'
         '${part('Soniox chậm', 'h_stt')}'
         '${part('dịch', 'h_tr')}'
+        '${part('trong đó chờ chữ đầu', 'h_first')}'
         '${part('máy khách bắt đầu đọc sau', 'h_read')}';
-    return 'Độ trễ $minutes phút qua – $guest | $host';
+    return '$guest | $host';
   }
 }

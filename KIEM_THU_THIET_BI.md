@@ -1,4 +1,4 @@
-# Kiểm thử KoVi Talk trên máy thật (bản 5.28)
+# Kiểm thử KoVi Talk trên máy thật (bản 5.29)
 
 Máy chủ = điện thoại Samsung có SIM (của bạn). Máy khách = máy Samsung còn lại (không cần SIM).
 Cách nối mặc định từ bản 5.7: **Điểm phát di động** của máy chủ (xem mục 0b).
@@ -42,6 +42,9 @@ Phần lớn lỗi "tự nhiên ngừng dịch" trên Samsung là do các cài �
 | 1.6 | Máy khách: ở hộp thoại "Lưu mạng Wi-Fi" bấm **Hủy** | Hiện nút **Lưu Wi-Fi** / **Cài đặt Wi-Fi**; bấm Lưu Wi-Fi là nối được |
 | 1.7 | Nhập sai mật khẩu Điểm phát trong Cài đặt app | Máy khách sau ~20 giây báo chưa vào được Wi-Fi; sửa mật khẩu, bắt đầu lại, bấm Lưu Wi-Fi |
 | 1.8 | Phiên thứ hai (ngày khác) | Máy khách **không hỏi lưu Wi-Fi nữa**, tự nối |
+| 1.9 | (5.29) Máy chủ: Cài đặt → "Thử nhanh model đã chọn" | Không dòng nào LỖI. "Suy nghĩ: Tắt" có số ms chữ đầu thấp hơn rõ; câu "깨워줄게" ra "em… anh"; câu "거기 말고…" nói tới quán, không phải "đừng đến đó" |
+| 1.10 | (5.29) Nói chuyện 5 phút với suy nghĩ Tắt, rồi 5 phút với "Theo mặc định của model" | So hai dòng "Độ trễ CẢ PHIÊN" trong nhật ký; bản dịch không kém đi thì để Tắt |
+| 1.11 | (5.29) Nói các câu một từ: "Ừ", "응", "왜", "진짜", "배고파" | Bản dịch hiện trong ~2 giây, không câu nào đứng 4 giây |
 
 ## 2. Từ phía app / người dùng
 

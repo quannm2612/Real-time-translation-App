@@ -6,7 +6,9 @@ import 'package:translator_core/translator_core.dart';
 
 import '../native/native_bridge.dart';
 import '../settings/app_settings.dart';
+import '../translation/conversation_prompt.dart';
 import '../translation/model_translators.dart';
+import '../translation/number_words.dart';
 import '../translation/translation_request.dart';
 import '../translation/translation_router.dart';
 import '../ui/kovi_theme.dart';
@@ -128,6 +130,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
     'hamnida': 'Trang trọng (합니다체)',
     'banmal': 'Thân mật (반말)',
   };
+  static const Map<String, String> _thinkingModes = {
+    'off': 'Tắt – dịch nhanh nhất',
+    'low': 'Ít',
+    'default': 'Theo mặc định của model',
+  };
 
   @override
   void dispose() {
@@ -196,31 +203,54 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _testing = true;
       _testResults.clear();
     });
+    // Câu cuối chỉ dịch đúng khi hiểu câu trước (quán hôm qua, không phải "chỗ đó")
     const samples = [
-      ('Hợp đồng giao 1.500 sản phẩm vào thứ Hai tuần sau.', 'vi', 'ko'),
-      ('납기는 다음 주 금요일이고 3억 5천만 원이에요.', 'ko', 'vi'),
-      ('Anh có thể nói chậm lại một chút được không?', 'vi', 'ko'),
+      ('깨워줄게.', 'ko', 'vi', <ContextLine>[]),
+      ('입장료는 1인당 3만 5천 원이래.', 'ko', 'vi', <ContextLine>[]),
+      (
+        '거기 말고 다른 데 가자.',
+        'ko',
+        'vi',
+        [
+          ContextLine(sameSpeaker: false, text: 'Tối nay đi ăn thịt nướng không?'),
+          ContextLine(sameSpeaker: true, text: '어제 갔던 식당?'),
+          ContextLine(sameSpeaker: false, text: 'Ừ.'),
+        ]
+      ),
+      ('Em chờ anh một chút nhé, anh sắp tới rồi.', 'vi', 'ko', <ContextLine>[]),
     ];
-    final targets = <(String, String)>[
-      (s.primaryProvider, s.primaryModel),
-      if (s.fallbackUsable) (s.fallbackProvider, s.fallbackModel),
+    // Model chính là Claude: thử cả hai mức suy nghĩ để so tốc độ và chất lượng
+    final claude = claudeThinkingParams(s.primaryModel, 'off').isNotEmpty && s.primaryProvider == 'anthropic';
+    final targets = <(String, String, String)>[
+      (s.primaryProvider, s.primaryModel, s.thinkingMode),
+      if (claude) (s.primaryProvider, s.primaryModel, s.thinkingMode == 'default' ? 'off' : 'default'),
+      if (s.fallbackUsable) (s.fallbackProvider, s.fallbackModel, s.thinkingMode),
     ];
     // Rời màn hình Cài đặt giữa chừng thì dừng, không gọi API cho các câu còn lại (DE_XUAT_SUA_LOI_V523 mục 3)
-    for (final (provider, model) in targets) {
+    for (final (provider, model, thinking) in targets) {
       if (!mounted) break;
-      final translator = createTranslator(provider, s.keyFor(provider), model);
+      final translator = createTranslator(provider, s.keyFor(provider), model, thinkingMode: thinking);
+      final name = provider == 'anthropic' && claude
+          ? '${translator.displayName} (suy nghĩ: ${_thinkingModes[thinking] ?? thinking})'
+          : translator.displayName;
       final router = TranslationRouter(primary: translator, firstTokenTimeout: const Duration(seconds: 10));
       try {
-        for (final (text, src, tgt) in samples) {
+        for (final (text, src, tgt, lines) in samples) {
           if (!mounted) break;
-          final msg = buildTranslationMessage(text, src, tgt, koreanRegister: s.koreanRegister);
+          final context = s.useContext ? lines : const <ContextLine>[];
+          final msg = buildTranslationMessage(text, src, tgt,
+              koreanRegister: s.koreanRegister,
+              address: s.vietnameseAddress,
+              speakerIsHost: src == 'vi',
+              context: context);
           try {
-            final r = await router.translate(msg, validate: (t) => suspiciousTranslation(text, t, tgt));
-            final check = checkNumbers(text, src, r.text, tgt);
-            _testResults.add('${translator.displayName}: ${r.firstTokenMs} ms chữ đầu, ${r.totalMs} ms xong'
-                '${check.ok ? '' : ' ⚠ số không khớp'}\n  → ${r.text}');
+            final r = await router.translate(msg,
+                validate: (t) => suspiciousTranslation(text, t, tgt, withContext: context.isNotEmpty));
+            final check = checkNumbersSpoken(text, src, r.text, tgt);
+            _testResults.add('$name: ${r.firstTokenMs} ms chữ đầu, ${r.totalMs} ms xong'
+                '${check.ok ? '' : ' ⚠ số không khớp'}\n  $text\n  → ${r.text}');
           } on TranslationError catch (e) {
-            _testResults.add('${translator.displayName}: LỖI – ${e.message}');
+            _testResults.add('$name: LỖI – ${e.message}');
             if (e.fatal) break;
           }
           if (mounted) setState(() {});
@@ -550,6 +580,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             onChanged: (v) => _set(() => s.firstTokenTimeoutS = v ?? 4),
                           ),
                         ],
+                        const SizedBox(height: Gap.lg),
+                        DropdownButtonFormField<String>(
+                          initialValue: _thinkingModes.containsKey(s.thinkingMode) ? s.thinkingMode : 'default',
+                          isExpanded: true,
+                          decoration: const InputDecoration(
+                            labelText: 'Claude suy nghĩ trước khi dịch',
+                            helperText: 'Suy nghĩ làm mỗi câu chậm hơn. Bấm "Thử nhanh" ở cuối trang để so hai mức.',
+                            helperMaxLines: 2,
+                          ),
+                          items: [
+                            for (final e in _thinkingModes.entries) DropdownMenuItem(value: e.key, child: Text(e.value)),
+                          ],
+                          onChanged: (v) => _set(() => s.thinkingMode = v ?? 'off'),
+                        ),
                         SwitchListTile(
                           contentPadding: EdgeInsets.zero,
                           title: const Text('Dịch cả câu nói hoàn toàn bằng tiếng Anh'),
@@ -586,6 +630,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     decoration: const InputDecoration(labelText: 'Văn phong khi dịch sang tiếng Hàn'),
                     items: [for (final e in _registers.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
                     onChanged: (v) => _set(() => s.koreanRegister = v ?? 'haeyo'),
+                  ),
+                  const SizedBox(height: Gap.lg),
+                  DropdownButtonFormField<String>(
+                    initialValue: vietnameseAddressLabels.containsKey(s.vietnameseAddress) ? s.vietnameseAddress : 'auto',
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Xưng hô khi dịch sang tiếng Việt'),
+                    items: [
+                      for (final e in vietnameseAddressLabels.entries)
+                        DropdownMenuItem(value: e.key, child: Text(e.value)),
+                    ],
+                    onChanged: (v) => _set(() => s.vietnameseAddress = v ?? 'anh_em'),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Dịch theo ngữ cảnh'),
+                    subtitle: const Text('Gửi kèm tối đa 4 câu vừa nói (trong 60 giây) để dịch đúng "cái đó", "chỗ đó", '
+                        'ai làm gì.'),
+                    value: s.useContext,
+                    onChanged: (v) => _set(() => s.useContext = v),
                   ),
                   _label('Tốc độ đọc bản dịch'),
                   Wrap(
@@ -677,7 +740,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 const SectionHeader(
                   icon: Icons.speed,
                   title: 'Thử nhanh',
-                  subtitle: 'Dịch 3 câu mẫu bằng model đã chọn để xem tốc độ và chất lượng',
+                  subtitle: 'Dịch 4 câu mẫu bằng model đã chọn để xem tốc độ và chất lượng',
                 ),
                 _group([
                   FilledButton.tonalIcon(

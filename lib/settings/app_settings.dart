@@ -22,6 +22,15 @@ class AppSettings {
 
   /// 'haeyo' | 'hamnida' | 'banmal'
   String koreanRegister;
+
+  /// Xưng hô khi dịch sang tiếng Việt: 'anh_em' | 'em_anh' | 'minh_ban' | 'to_cau' | 'tao_may' | 'auto'
+  String vietnameseAddress;
+
+  /// Gửi kèm vài câu vừa nói để model hiểu đang nói về ai, cái gì.
+  bool useContext;
+
+  /// Model suy nghĩ trước khi dịch: 'off' (nhanh nhất) | 'low' | 'default' (theo mặc định của model).
+  String thinkingMode;
   int firstTokenTimeoutS;
 
   /// Tốc độ đọc bản dịch (1.0 = bình thường)
@@ -64,6 +73,9 @@ class AppSettings {
     this.fallbackModel = '',
     this.endpointPreset = 'balanced',
     this.koreanRegister = 'haeyo',
+    this.vietnameseAddress = 'anh_em',
+    this.useContext = true,
+    this.thinkingMode = 'off',
     this.firstTokenTimeoutS = 4,
     this.ttsRate = 1.1,
     this.keepScreenOn = true,
@@ -116,6 +128,9 @@ class AppSettings {
       fallbackModel: p.getString('fallbackModel') ?? '',
       endpointPreset: p.getString('endpointPreset') ?? 'balanced',
       koreanRegister: p.getString('koreanRegister') ?? 'haeyo',
+      vietnameseAddress: p.getString('vietnameseAddress') ?? 'anh_em',
+      useContext: p.getBool('useContext') ?? true,
+      thinkingMode: p.getString('thinkingMode') ?? 'off',
       firstTokenTimeoutS: p.getInt('firstTokenTimeoutS') ?? 4,
       ttsRate: p.getDouble('ttsRate') ?? 1.1,
       keepScreenOn: p.getBool('keepScreenOn') ?? true,
@@ -146,6 +161,9 @@ class AppSettings {
     await p.setString('fallbackModel', fallbackModel.trim());
     await p.setString('endpointPreset', endpointPreset);
     await p.setString('koreanRegister', koreanRegister);
+    await p.setString('vietnameseAddress', vietnameseAddress);
+    await p.setBool('useContext', useContext);
+    await p.setString('thinkingMode', thinkingMode);
     await p.setInt('firstTokenTimeoutS', firstTokenTimeoutS);
     await p.setDouble('ttsRate', ttsRate);
     await p.setBool('keepScreenOn', keepScreenOn);

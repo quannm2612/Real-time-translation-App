@@ -1430,6 +1430,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
   Future<void>? _stopFuture;
 
   Future<void> _stopInner() async {
+    _logSessionLatency();
     _logEvent(endedByPeer ? 'Kết thúc phiên (máy kia đã kết thúc)' : 'Kết thúc phiên');
     _stopped = true;
     final forget = _updateRecovery(clear: true);
@@ -1555,11 +1556,34 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     if (lag > _secMaxGuestLag) _secMaxGuestLag = lag;
   }
 
+  /// Như [latency] nhưng không xóa mỗi 5 phút: ghi một dòng khi kết thúc phiên.
+  final LatencyWindow _sessionLatency = LatencyWindow();
+  int _finalSentences = 0;
+  int _incompleteSentences = 0;
+
+  void _addLatency(String key, int ms) {
+    latency.add(key, ms);
+    _sessionLatency.add(key, ms);
+  }
+
+  void _logSessionLatency() {
+    final s = settings;
+    if (!isHost || s == null) return;
+    final line = _sessionLatency.sessionSummary('${s.primaryModel}, suy nghĩ ${s.thinkingMode}, '
+        'ngữ cảnh ${s.useContext ? 'bật' : 'tắt'}');
+    if (line != null) _logEvent('$line | câu chưa trọn: $_incompleteSentences/$_finalSentences');
+  }
+
   void _noteTranslated(Caption c) {
     final t = c.translatedMs;
     if (!c.isFinal || c.ignored || t == null || c.speechEndMs <= 0) return;
     if (!_latencyCounted.add('tr:${c.id}')) return;
-    latency.add(c.speaker == 'guest' ? 'g_tr' : 'h_tr', t - c.speechEndMs);
+    final side = c.speaker == 'guest' ? 'g' : 'h';
+    _addLatency('${side}_tr', t - c.speechEndMs);
+    _finalSentences++;
+    if (c.flags.contains('incomplete')) _incompleteSentences++;
+    final first = c.firstTokenMs;
+    if (first != null && first > 0) _addLatency('${side}_first', first);
   }
 
   /// Bắt đầu đọc bản dịch vào tai (máy chủ đọc câu của máy khách, hoặc máy khách báo đọc câu của máy chủ).
@@ -1567,7 +1591,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     final c = pipeline?.captions[id];
     if (c == null || c.speechEndMs <= 0) return;
     if (!_latencyCounted.add('read:$id')) return;
-    latency.add(c.speaker == 'guest' ? 'g_read' : 'h_read', _nowMs() - c.speechEndMs);
+    _addLatency(c.speaker == 'guest' ? 'g_read' : 'h_read', _nowMs() - c.speechEndMs);
   }
 
   void _latencyTick() {

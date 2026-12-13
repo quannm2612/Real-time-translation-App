@@ -24,7 +24,9 @@ import '../link/protocol.dart' show pcmLevel;
 import '../settings/app_settings.dart';
 import '../stt/soniox.dart';
 import '../stt/stt_source.dart';
+import '../translation/conversation_prompt.dart';
 import '../translation/model_translators.dart';
+import '../translation/number_words.dart';
 import '../translation/translation_request.dart';
 import '../translation/translation_router.dart';
 import 'caption.dart';
@@ -191,9 +193,12 @@ class HostPipeline {
   }
 
   TranslationRouter _buildRouter() {
-    final primary = createTranslator(settings.primaryProvider, settings.keyFor(settings.primaryProvider), settings.primaryModel);
+    final primary = createTranslator(
+        settings.primaryProvider, settings.keyFor(settings.primaryProvider), settings.primaryModel,
+        thinkingMode: settings.thinkingMode);
     final fallback = settings.fallbackUsable
-        ? createTranslator(settings.fallbackProvider, settings.keyFor(settings.fallbackProvider), settings.fallbackModel)
+        ? createTranslator(settings.fallbackProvider, settings.keyFor(settings.fallbackProvider), settings.fallbackModel,
+            thinkingMode: settings.thinkingMode)
         : null;
     return TranslationRouter(
       primary: primary,
@@ -215,6 +220,8 @@ class HostPipeline {
       languageHints: hints,
       endpointPreset: settings.endpointPreset,
       contextTerms: glossary?.sttTerms([own, other]) ?? const [],
+      koreanRegister: settings.koreanRegister,
+      vietnameseAddress: settings.vietnameseAddress,
     );
     final stt = sttFactory?.call(speaker, own) ??
         SonioxStream(
@@ -421,11 +428,25 @@ class HostPipeline {
     }
   }
 
+  /// Vài câu ngay trước [c] (cả hai người, trong 60 giây) để model hiểu đang nói về ai, cái gì. Chỉ dùng câu gốc đã
+  /// chốt; bỏ câu không dịch (tiếng vọng, nhiễu) và câu có ký tự hỏng. Không chờ câu trước dịch xong.
+  List<ContextLine> contextFor(Caption c) {
+    final out = <ContextLine>[];
+    for (final p in captions.items.reversed) {
+      if (p.order >= c.order) continue;
+      if (c.speechEndMs - p.speechEndMs > contextWindowMs || out.length >= maxContextLines) break;
+      if (p.ignored || p.sourceText.contains('\uFFFD') || p.sourceText.contains('<end>')) continue;
+      out.add(ContextLine(sameSpeaker: p.speaker == c.speaker, text: p.sourceText));
+    }
+    return out.reversed.toList();
+  }
+
   Future<void> _translate(Caption c) async {
     final router = _router;
     if (router == null) return;
     final g = glossary;
     final entries = (g == null || c.sourceLang == 'en') ? const <GlossaryEntry>[] : g.findInText(c.sourceText, c.sourceLang);
+    final context = settings.useContext ? contextFor(c) : const <ContextLine>[];
     final message = buildTranslationMessage(
       c.sourceText,
       c.sourceLang,
@@ -433,6 +454,9 @@ class HostPipeline {
       glossaryEntries: entries,
       koreanRegister: settings.koreanRegister,
       isIncomplete: c.flags.contains('incomplete'),
+      address: settings.vietnameseAddress,
+      speakerIsHost: c.speaker == 'host',
+      context: context,
     );
     try {
       final r = await router.translate(
@@ -442,7 +466,8 @@ class HostPipeline {
           c.modelName = model;
           _publish(c);
         },
-        validate: (text) => suspiciousTranslation(c.sourceText, text, c.targetLang!),
+        validate: (text) =>
+            suspiciousTranslation(c.sourceText, text, c.targetLang!, withContext: context.isNotEmpty),
       );
       c
         ..translatedText = r.text
@@ -450,7 +475,7 @@ class HostPipeline {
         ..usedFallback = r.usedFallback
         ..firstTokenMs = r.firstTokenMs;
       if (r.truncated) c.flags.add('truncated');
-      final check = checkNumbers(c.sourceText, c.sourceLang, c.translatedText, c.targetLang!);
+      final check = checkNumbersSpoken(c.sourceText, c.sourceLang, c.translatedText, c.targetLang!);
       if (!check.ok) {
         c.flags.add('number_mismatch');
         c.sourceHighlights = [for (final m in check.missingInTarget) [m.start, m.end]];

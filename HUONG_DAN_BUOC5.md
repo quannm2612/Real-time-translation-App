@@ -348,6 +348,30 @@ không phải lúc đọc.
   câu 1, 5, 6; câu chờ quá hạn bị bỏ; tạm dừng bỏ câu chờ; bộ đọc không báo gì vẫn không kẹt) – tổng 201/201 (dart analyze không lỗi).
 - Chưa thử trên máy thật: mục 2.24 trong KIEM_THU_THIET_BI.md.
 
+## Bản 5.29 – dịch theo ngữ cảnh, xưng hô đúng, nhanh hơn; gộp hai bản 5.28
+Số liệu dưới đây lấy từ 1.063 câu của 5 phiên máy chủ trong nhật ký thật 29/11 (bản 5.20, Soniox v5, claude-haiku-5-5).
+- **Dịch theo ngữ cảnh.** Trước đây mỗi câu được dịch riêng lẻ. Giờ gửi kèm tối đa 4 câu vừa nói trong 60 giây, ghi rõ ai nói.
+  Chỉ dùng câu gốc: không phải chờ câu trước dịch xong, bản dịch sai không lan sang câu sau. Bỏ câu nhiễu / tiếng vọng.
+  Model dịch luôn cả các câu đó thì bị chặn (giới hạn độ dài chặt hơn; cả 1.063 câu thật đều nằm trong giới hạn).
+- **Prompt hội thoại + xưng hô.** Prompt cũ là "phiên dịch viên trong cuộc họp"; 41/242 câu Hàn → Việt ra "tôi / bạn". Giờ là hội
+  thoại hằng ngày, có mục chọn xưng hô (mặc định "Tôi là anh, đối tác là em"). Soniox nhận cùng văn phong và xưng hô.
+  Prompt nằm ở lib/translation/conversation_prompt.dart; translator_core giữ nguyên để khớp bản Windows.
+- **Tắt suy nghĩ của Claude (mặc định tắt).** Chờ chữ đầu chiếm ~1,6 giây mỗi câu, phần chữ còn lại chỉ ~0,05 giây. Haiku 5.5 mặc
+  định suy nghĩ trước khi trả lời – nghi là nguyên nhân chính, CHƯA đo được bằng key thật. Cài đặt → Model dự phòng & nâng cao;
+  "Thử nhanh" giờ chạy cả hai mức để so. Model từ chối tham số này thì app tự bỏ nó và dịch tiếp.
+  KHÔNG đặt temperature: Haiku 5.5 trả lỗi 400 với mọi giá trị khác 1, và app coi lỗi 400 là hỏng model tới hết phiên.
+- **Câu ngắn không chờ 4 giây.** Có "<end>" của Soniox thì câu một từ ("배고파", "Ừ"), danh từ kết thúc bằng 고/면 ("라면", "망고")
+  và đuôi -거든 / -다고 được chốt ngay. Liên từ thật ("밥 먹고"), dấu phẩy, một chữ cái → chờ 1,2 giây. Hiếm gặp: 22/1.063 câu.
+- **Soniox.** Soniox nhận kết nối rồi đóng liền (429 / 503): giãn dần 1 → 2 → 4 → 8 giây thay vì nối lại mỗi giây. Đổi mạng mà mạng
+  cũ đã chết: chờ 0,5 giây (đang nói dở: 1,5 giây) thay vì luôn 3 giây; mạng cũ còn trả chữ thì vẫn chờ tới 3 giây.
+  Mạng đổi đúng lúc đang thử nối dở: thử lại ngay (trước đây lỡ tín hiệu, chờ thêm 4–8 giây).
+- **Khác.** Giữ kết nối tới model dịch 60 giây (cũ 20; câu sau lúc im lặng chậm hơn ~0,3 giây). Tối đa 3 địa chỉ máy chủ. Số nhỏ viết
+  bằng chữ ("2개" → "hai suất") không còn bị báo lệch: cả 4 lần báo trong nhật ký đều là báo nhầm.
+- **Nhật ký.** Độ trễ thêm "chờ chữ đầu" và mức 95%; cuối phiên có dòng "Độ trễ CẢ PHIÊN (model, suy nghĩ, ngữ cảnh)" để so hai phiên.
+- Chưa làm (để bản sau): gửi bù âm thanh máy khách khi rớt, ghép đôi cố định, máy khách kiểm tra ngược máy chủ.
+- Test: sim_test/v529_test.dart (24). Bộ đầy đủ 290/290, `flutter test` 91/91, translator_core 52/52, `dart analyze` không lỗi.
+- **Chưa thử với key thật và hai điện thoại thật:** mục 1.9–1.11 trong KIEM_THU_THIET_BI.md.
+
 ## Bản 5.28 (phần dò Wi-Fi) – máy khách dò lại điểm phát cả khi tắt màn hình; ghi đủ dữ liệu Wi-Fi để tìm nguyên nhân rớt mạng
 - **Vì sao:** nhật ký 29/11 có 9 lần máy khách mất Wi-Fi (không tính 2 lần điểm phát bị tắt rồi bật lại), lâu nhất 7 phút.
   Nhật ký không có số đo nào, vì lúc Android báo mất Wi-Fi thì không còn gì để đo. 4/9 lần là lúc Wi-Fi riêng của máy chủ đang
