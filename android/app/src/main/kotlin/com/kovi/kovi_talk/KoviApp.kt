@@ -193,7 +193,11 @@ class KoviApp : Application() {
                 }
                 "tetherIp" -> result.success(wifiLink.tetherIp())
                 "wifiWatch" -> {
-                    wifiLink.watchWifi()
+                    wifiLink.watchWifi(call.arguments as? String)
+                    result.success(null)
+                }
+                "wifiSearch" -> {
+                    wifiLink.setSearching(call.arguments as? Boolean == true)
                     result.success(null)
                 }
                 "wifiSave" -> saveWifi(
@@ -237,7 +241,8 @@ class KoviApp : Application() {
                 }
                 "serviceStart" -> {
                     // false: ví dụ ForegroundServiceStartNotAllowedException khi app đang ở nền (Android 12+)
-                    result.success(SessionService.start(this, call.arguments as? String ?: "Đang dịch hội thoại"))
+                    val text = call.argument<String>("text") ?: "Đang dịch hội thoại"
+                    result.success(SessionService.start(this, text, call.argument<Boolean>("wifi_scan") == true))
                 }
                 "serviceMode" -> result.success(SessionService.mode)
                 "deviceHealth" -> result.success(deviceHealth())

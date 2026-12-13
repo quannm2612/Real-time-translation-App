@@ -56,10 +56,15 @@ class FakeNative {
   /// Tham số của các lần gọi keepScreenOn (để kiểm tra máy khách dùng Cài đặt của chính nó)
   final List<Object?> keepScreenOnArgs = [];
 
+  /// Tham số lần gọi gần nhất của mỗi lệnh; trả lời của wifiInfo (null = không có số đo)
+  final Map<String, Object?> lastArgs = {};
+  Map<String, Object?>? wifi;
+
   Future<Object?> handle(String method, Object? args) async {
     final d = delays[method];
     if (d != null) await Future<void>.delayed(d);
     log.add(method);
+    lastArgs[method] = args;
     if (method == 'keepScreenOn') keepScreenOnArgs.add(args);
     final f = failTimes[method] ?? 0;
     if (f > 0) {
@@ -106,6 +111,8 @@ class FakeNative {
         return tetherIp;
       case 'wifiSave':
         return wifiSaveResult;
+      case 'wifiInfo':
+        return wifi;
       case 'deviceHealth':
         return health;
       default:

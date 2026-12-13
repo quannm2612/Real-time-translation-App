@@ -91,8 +91,9 @@ class NativeBridge {
       _audioEventStream ??= _audioEvents.receiveBroadcastStream().map((e) => '$e');
 
   /// Bật dịch vụ chạy nền (thông báo thường trực, giữ CPU và Wi-Fi).
-  static Future<bool> serviceStart(String text) async =>
-      (await _method.invokeMethod<bool>('serviceStart', text)) ?? false;
+  /// [wifiScan]: máy khách dùng Điểm phát di động – cho phép dò lại Wi-Fi cả khi tắt màn hình.
+  static Future<bool> serviceStart(String text, {bool wifiScan = false}) async =>
+      (await _method.invokeMethod<bool>('serviceStart', {'text': text, 'wifi_scan': wifiScan})) ?? false;
 
   static Future<void> serviceStop() => _method.invokeMethod<void>('serviceStop');
 
@@ -260,7 +261,11 @@ class NativeBridge {
 
   /// Máy khách: theo dõi Wi-Fi máy đang nối (sự kiện {type: wifi, state: available|lost|wifi_off, gateway}
   /// trên [wifiEvents]). Dừng bằng [wifiLeave].
-  static Future<void> wifiWatch() => _method.invokeMethod<void>('wifiWatch');
+  /// [ssid]: tên điểm phát của máy chủ, để báo có thấy nó không khi máy khách rớt mạng (sự kiện 'wifi_scan').
+  static Future<void> wifiWatch([String? ssid]) => _method.invokeMethod<void>('wifiWatch', ssid);
+
+  /// Máy khách đang ở trong Wi-Fi nhưng không thấy máy chủ: nhờ Android tiếp tục dò điểm phát.
+  static Future<void> wifiSearch(bool on) => _method.invokeMethod<void>('wifiSearch', on);
 
   /// Máy khách: hộp thoại "Lưu mạng Wi-Fi này?" của Android 11+. Lưu xong Android tự nối lại mãi về sau.
   /// Trả về 'saved' | 'rejected' | 'unsupported' (Android 10) | 'no_screen'.

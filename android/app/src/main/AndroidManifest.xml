@@ -23,6 +23,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <!-- Dự phòng khi Android không cho chạy nền kiểu "micro": vẫn giữ điểm phát / kết nối hai máy -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <!-- Máy khách rớt khỏi điểm phát lúc tắt màn hình: Android chỉ cho dò Wi-Fi khi dịch vụ chạy nền có kiểu "vị trí".
+         App không đọc tọa độ. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <!-- Xin bỏ tối ưu pin (Samsung hay "cho ngủ" app chạy nền lâu → phiên dịch bị tắt) -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
@@ -63,7 +66,7 @@
         <service
             android:name=".SessionService"
             android:exported="false"
-            android:foregroundServiceType="microphone|connectedDevice" />
+            android:foregroundServiceType="microphone|connectedDevice|location" />
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />

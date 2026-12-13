@@ -1,4 +1,4 @@
-# Kiểm thử KoVi Talk trên máy thật (bản 5.27)
+# Kiểm thử KoVi Talk trên máy thật (bản 5.28)
 
 Máy chủ = điện thoại Samsung có SIM (của bạn). Máy khách = máy Samsung còn lại (không cần SIM).
 Cách nối mặc định từ bản 5.7: **Điểm phát di động** của máy chủ (xem mục 0b).
@@ -74,6 +74,8 @@ Phần lớn lỗi "tự nhiên ngừng dịch" trên Samsung là do các cài �
 | 2.25 | Như 2.24, nhưng khi máy khách mới nghe tới câu 2 thì người dùng máy khách trả lời một câu thật ("그럼 가격은 얼마예요?") | Câu đang đọc được đọc nốt, các câu cũ còn lại không đọc nữa; nhật ký máy khách "Bỏ đọc một câu cũ: người dùng máy này đã trả lời". Thử lại nhưng chỉ nói "네." → KHÔNG bỏ câu nào |
 | 2.26 | Máy khách nói vài câu, nhìn màn hình máy chủ trong lúc máy chủ đang đọc bản dịch vào tai nghe (và ngược lại) | Máy khách hiện dòng xanh "상대방이 번역을 듣고 있어요…"; máy chủ đọc xong thì dòng đó tắt. Chiều ngược lại máy chủ hiện "Đối tác đang nghe bản dịch…". Không bíp, không rung |
 | 2.19 | Gọi điện vào máy khách giữa phiên | Máy chủ rung + bíp (máy khách đang gọi); máy khách không bíp vào cuộc gọi |
+| 2.27 | (5.28) Đang dịch, tắt màn hình máy khách, trên máy chủ tắt Điểm phát di động 1 phút rồi bật lại, không chạm vào máy khách | Máy khách tự vào lại, thường trong khoảng 1 phút. Nhật ký máy khách có "Sóng Wi-Fi trước khi mất" và "Dò Wi-Fi: …" (không phải "không đọc được kết quả") |
+| 2.28 | (5.28) Đang dịch bằng 4G, bật Wi-Fi của máy chủ cho vào một mạng khác, chờ 2 phút, rồi tắt | Máy chủ hiện lời nhắc nên tắt Wi-Fi, không bíp; tắt Wi-Fi thì hết nhắc. Ghi lại máy khách có rớt không; gửi nhật ký hai máy |
 
 ## 3. Từ môi trường bên ngoài
 

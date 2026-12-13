@@ -26,6 +26,7 @@ import 'guest_recovery.dart';
 import 'speech_queue.dart';
 import 'tcp_link.dart';
 import 'wifi_key_hash.dart';
+import 'wifi_trail.dart';
 
 /// Một phiên kết nối giữa hai máy qua Wi-Fi (Bước 2b: truyền âm thanh hai chiều để thử).
 ///
@@ -290,13 +291,16 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
   String liveOf(String speaker) => isHost ? (pipeline?.live[speaker] ?? '') : (_guestLive[speaker] ?? '');
 
   List<String> get warnings => [
-        ...localStatus.values,
+        for (final e in localStatus.entries)
+          if (e.key != 'host_wifi') e.value,
         if (ttsProblem != null) ttsProblem!,
         ...?pipeline?.status.values,
         ...?pipeline?.warnings,
         // 'paused' đã có dải riêng trên màn hình
         for (final e in notices.entries)
           if (e.key != 'paused') e.value,
+        // Chỉ là lời nhắc: để cuối, vì màn hình chỉ hiện vài dòng đầu – không được che lỗi thật
+        if (localStatus.containsKey('host_wifi')) localStatus['host_wifi']!,
       ];
 
   /// Máy chủ: starting_hotspot | hotspot_failed | waiting | connected | hotspot_stopped
@@ -338,6 +342,9 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
   bool get connected => state == 'connected';
 
   // ---------------- chế độ "Điểm phát di động"
+
+  /// Máy khách tự vào lại điểm phát của máy chủ → cần dò Wi-Fi cả khi tắt màn hình.
+  bool get _guestScans => !isHost && tetherMode;
 
   /// Hai máy nối qua Điểm phát di động bình thường của máy chủ (tên cố định, có internet) thay vì
   /// điểm phát riêng của app. Máy chủ: theo Cài đặt. Máy khách: theo mã QR.
@@ -636,7 +643,8 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     unawaited(_openEventLog());
     unawaited(_prepareTts());
     final serviceOk = await _safe(
-            () => NativeBridge.serviceStart(isHost ? 'Máy chủ – đang dịch hội thoại' : '통역 중'), 'bật chạy nền') ??
+            () => NativeBridge.serviceStart(isHost ? 'Máy chủ – đang dịch hội thoại' : '통역 중', wifiScan: _guestScans),
+            'bật chạy nền') ??
         false;
     _serviceWanted = true;
     if (!serviceOk) {
@@ -1089,7 +1097,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Thông báo không phải lỗi: tạm dừng (người dùng bấm), tự nghỉ khi im lặng, chính máy này đang gọi điện
   /// (người dùng tự biết).
-  static const Set<String> _notErrors = {'paused', 'sleep', 'call'};
+  static const Set<String> _notErrors = {'paused', 'sleep', 'call', 'host_wifi'};
 
   /// Các lỗi đang có trên máy này (khóa → chữ) – giống phần cảnh báo trên màn hình, cộng mất kết nối.
   Map<String, String> currentProblems() {
@@ -1340,7 +1348,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     guest.start();
     _logEvent('Chế độ Điểm phát di động: ${info.ssid}');
     _setState('joining_wifi', 'Đang chờ vào Wi-Fi "${info.ssid}" của máy chủ…');
-    await _safe(NativeBridge.wifiWatch, 'theo dõi Wi-Fi');
+    await _safe(() => NativeBridge.wifiWatch(info.ssid), 'theo dõi Wi-Fi');
     unawaited(_ensureWifiSaved(info));
   }
 
@@ -1616,7 +1624,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
       final text = isHost
           ? (paused ? 'Máy chủ – đang tạm dừng dịch' : 'Máy chủ – đang dịch hội thoại')
           : '통역 중';
-      final ok = await _safe(() => NativeBridge.serviceStart(text), 'bật lại chạy nền') ?? false;
+      final ok = await _safe(() => NativeBridge.serviceStart(text, wifiScan: _guestScans), 'bật lại chạy nền') ?? false;
       if (_stopped) return;
       if (!ok) {
         localStatus['service'] = isHost
@@ -1717,6 +1725,10 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
       }
       return;
     }
+    if (type == 'wifi_scan') {
+      _noteWifiScan(event);
+      return;
+    }
     if (type != 'wifi' || isHost) return;
     final guest = _guest;
     if (st != 'available' || state != 'connected') _logEvent('Wi-Fi máy khách: $st${msg == null ? '' : ' ($msg)'}');
@@ -1724,6 +1736,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
       if (!_wifiReady) {
         _logEvent('Đã vào Wi-Fi${tetherMode ? '' : ' của máy chủ'} (cổng mạng ${event['gateway'] ?? '?'})');
         _wifiReadySinceMs = _nowMs();
+        _wifiSearching = false;
       }
       _wifiReady = true;
       _rejoinTimer?.cancel();
@@ -1734,7 +1747,9 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
         _setState('connecting', 'Đã vào Wi-Fi, đang nối tới máy chủ…');
       }
     } else if (st == 'lost') {
+      if (_wifiReady) _logWifiTrail();
       _wifiReady = false;
+      _wifiSearching = false;
       guest?.networkReady = false;
       // Kết nối TCP cũ đi qua mạng vừa mất: đóng ngay, không chờ hết hạn "kẹt"
       guest?.reconnectNow();
@@ -1807,6 +1822,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
       if (health.lowBattery) _sendHealth();
     } else if (state == 'connected') {
       _linkLostAtMs = _nowMs();
+      if (!isHost && _nowMs() - _trailLoggedMs > 30000) _logWifiTrail();
       unawaited(_logLinkLossContext());
       peerListening = false;
       _setState(isHost ? 'waiting' : 'connecting', 'Mất kết nối – đang nối lại…');
@@ -1965,6 +1981,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     if (_serviceWanted && _healthTick % 10 == 5) unawaited(_checkService());
     if (isHost) _latencyTick();
     if (tetherMode) _tetherHealth();
+    if (_healthTick % wifiSampleSeconds == 0) unawaited(_sampleWifi());
     // Micro chưa mở được → thử lại (3 giây, 5 lần đầu; sau đó 10 giây), kể cả khi chưa nối với máy kia.
     // Phần Kotlin đang tự thử thì thôi (tránh hai bên cùng đổi chế độ âm thanh).
     if (_audioFailed && !paused && !_nativeRetrying && ++_audioRetryTick % (_audioRetries < 5 ? 3 : 10) == 0) {
@@ -2022,12 +2039,87 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     _logEvent('Lúc mất kết nối: ${parts.join(' · ')}');
   }
 
+  // ---------------- theo dõi Wi-Fi (bản 5.28)
+
+  /// Đo sóng Wi-Fi mỗi chừng này giây (máy khách: sóng tới điểm phát; máy chủ: Wi-Fi riêng có bật không).
+  static int wifiSampleSeconds = 5;
+  final WifiTrail _wifiTrail = WifiTrail();
+  bool _samplingWifi = false;
+  bool _wifiSearching = false;
+  int _trailLoggedMs = 0;
+  String? _hostWifiText;
+  String? _scanKind;
+  int _scanLoggedMs = 0;
+
+  Future<void> _sampleWifi() async {
+    if (_samplingWifi) return;
+    _samplingWifi = true;
+    try {
+      final m = await _safe(NativeBridge.wifiInfo);
+      if (m == null || _stopped) return;
+      if (isHost) {
+        _noteHostWifi(m);
+        return;
+      }
+      final s = WifiSample.fromInfo(m, _nowMs());
+      if (s == null) return;
+      final before = _wifiTrail.add(s);
+      if (before != null) _logEvent('Wi-Fi máy khách đổi kênh: $before → ${s.freq} MHz');
+    } finally {
+      _samplingWifi = false;
+    }
+  }
+
+  void _logWifiTrail() {
+    final text = _wifiTrail.summary(_nowMs());
+    if (text == null) return;
+    _trailLoggedMs = _nowMs();
+    _logEvent('Sóng Wi-Fi trước khi mất: $text');
+  }
+
+  /// Wi-Fi riêng của máy chủ (khác điểm phát). Máy thật 29/11: 4/9 lần máy khách rớt là lúc nó đang bật, có lần rớt
+  /// đúng giây máy chủ vào Wi-Fi khác – máy thường chỉ có một bộ thu phát nên điểm phát phải đổi kênh theo.
+  void _noteHostWifi(Map<Object?, Object?> m) {
+    final on = m['sta_enabled'] == true;
+    final text = !on ? 'tắt' : (m['freq'] == null ? 'BẬT, chưa nối mạng nào' : 'BẬT, nối mạng ${m['freq']} MHz');
+    if (text != _hostWifiText) {
+      _hostWifiText = text;
+      _logEvent('Wi-Fi riêng của máy chủ: $text');
+    }
+    if (on && tetherMode) {
+      if (localStatus.containsKey('host_wifi')) return;
+      localStatus['host_wifi'] = 'Wi-Fi của máy này đang bật: điểm phát có thể đổi kênh làm máy khách rớt mạng. '
+          'Đang có 4G/5G thì nên tắt Wi-Fi (vẫn giữ Điểm phát di động).';
+      notifyListeners();
+    } else if (localStatus.remove('host_wifi') != null) {
+      notifyListeners();
+    }
+  }
+
+  void _noteWifiScan(Map<Object?, Object?> event) {
+    if (isHost || connected || _stopped) return;
+    final r = describeWifiScan(event, pairing?.ssid ?? '');
+    final now = _nowMs();
+    if (r.kind == _scanKind && now - _scanLoggedMs < 60000) return;
+    _scanKind = r.kind;
+    _scanLoggedMs = now;
+    _logEvent(r.text);
+  }
+
+  void _stopWifiSearch() {
+    _scanKind = null;
+    if (!_wifiSearching) return;
+    _wifiSearching = false;
+    unawaited(_safe(() => NativeBridge.wifiSearch(false), 'thôi dò điểm phát'));
+  }
+
   void _tetherHealth() {
     if (isHost) {
       if (++_tetherTick % 2 == 0) unawaited(_checkTether());
       return;
     }
     if (connected) {
+      _stopWifiSearch();
       if (wifiSettingsHint) {
         wifiSettingsHint = false;
         notifyListeners();
@@ -2039,6 +2131,10 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     final lost = _linkLostAtMs;
     final since = ready == null ? null : (lost != null && lost > ready ? lost : ready);
     final ssid = pairing?.ssid ?? '';
+    if (since != null && now - since > 12000 && !_wifiSearching) {
+      _wifiSearching = true;
+      unawaited(_safe(() => NativeBridge.wifiSearch(true), 'dò lại điểm phát'));
+    }
     if (since != null && now - since > 12000 && !wifiSettingsHint) {
       // Có Wi-Fi mà mãi không thấy máy chủ: nhiều khả năng đang nối nhầm mạng khác (Wi-Fi nhà, quán…)
       wifiSettingsHint = true;

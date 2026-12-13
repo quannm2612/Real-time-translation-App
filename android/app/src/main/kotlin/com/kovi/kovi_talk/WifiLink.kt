@@ -386,16 +386,96 @@ class WifiLink(context: Context, private val onEvent: (Map<String, Any?>) -> Uni
      */
     private val scanNudge = object : Runnable {
         override fun run() {
-            if (wifiWatchCallback == null || boundWifi != null) return
+            if (!needScan()) return
             try {
                 @Suppress("DEPRECATION")
                 val ok = wifi.startScan()
-                Log.i(TAG, "Mất Wi-Fi → nhờ Android dò lại: $ok")
+                Log.i(TAG, "Chưa thấy máy chủ → nhờ Android dò lại: $ok")
             } catch (e: Exception) {
                 Log.w(TAG, "startScan", e)
             }
+            handler.removeCallbacks(scanReport)
+            handler.postDelayed(scanReport, 6000)
             handler.postDelayed(this, 35000)
         }
+    }
+
+    /** Tên điểm phát của máy chủ (để tìm trong kết quả dò). */
+    private var watchedSsid: String? = null
+
+    /** Máy khách đang ở trong một Wi-Fi nhưng không thấy máy chủ (vào nhầm mạng): vẫn tiếp tục dò điểm phát. */
+    private var searching = false
+
+    private fun needScan() = wifiWatchCallback != null && (boundWifi == null || searching)
+
+    fun setSearching(on: Boolean) {
+        if (wifiWatchCallback == null || searching == on) return
+        searching = on
+        if (on) {
+            handler.removeCallbacks(scanNudge)
+            handler.post(scanNudge)
+        } else if (boundWifi != null) {
+            stopScanning()
+        }
+    }
+
+    private fun stopScanning() {
+        handler.removeCallbacks(scanNudge)
+        handler.removeCallbacks(scanReport)
+    }
+
+    /**
+     * Báo kết quả dò: điểm phát có trong không khí mà Android không vào, hay không thấy điểm phát. Hai trường hợp
+     * có cách sửa khác hẳn nhau. Android giấu kết quả khi thiếu quyền / tắt Vị trí / app chạy nền → báo rõ lý do,
+     * không nói nhầm là "không thấy".
+     */
+    private val scanReport = Runnable {
+        if (!needScan()) return@Runnable
+        safely("scan report") { onEvent(scanResult()) }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun scanResult(): Map<String, Any?> {
+        val out = HashMap<String, Any?>()
+        out["type"] = "wifi_scan"
+        out["on_wifi"] = boundWifi != null
+        val lm = appContext.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && !lm.isLocationEnabled) {
+            out["reason"] = "location_off"
+            return out
+        }
+        if (appContext.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            out["reason"] = "no_permission"
+            return out
+        }
+        val results = try {
+            wifi.scanResults
+        } catch (e: SecurityException) {
+            out["reason"] = "no_permission"
+            return out
+        }
+        if (results.isNullOrEmpty()) {
+            out["reason"] = "empty"
+            return out
+        }
+        val nowUs = android.os.SystemClock.elapsedRealtimeNanos() / 1000
+        // Chỉ tính mạng thấy trong 30 giây gần đây; danh sách cũ hơn nghĩa là Android chưa chịu dò lại
+        val fresh = results.filter { nowUs - it.timestamp < 30_000_000L }
+        if (fresh.isEmpty()) {
+            out["reason"] = "stale"
+            out["age_s"] = (nowUs - results.maxOf { it.timestamp }) / 1_000_000L
+            return out
+        }
+        out["total"] = fresh.size
+        val host = fresh.filter { it.SSID == watchedSsid }.maxByOrNull { it.level }
+        out["found"] = host != null
+        if (host != null) {
+            out["rssi"] = host.level
+            out["freq"] = host.frequency
+        }
+        return out
     }
 
     /**
@@ -403,8 +483,9 @@ class WifiLink(context: Context, private val onEvent: (Map<String, Any?>) -> Uni
      * mạng đó (để vẫn nói chuyện được với máy chủ kể cả khi Android chọn 4G làm mạng chính) và báo
      * {type: wifi, state: available, gateway}; mất → {state: lost}. Wi-Fi đang tắt → {state: wifi_off}.
      */
-    fun watchWifi() {
+    fun watchWifi(ssid: String? = null) {
         stopWifiWatch()
+        watchedSsid = ssid
         if (!wifi.isWifiEnabled) {
             onEvent(mapOf("type" to "wifi", "state" to "wifi_off", "message" to "Hãy bật Wi-Fi trên máy này"))
         }
@@ -418,7 +499,8 @@ class WifiLink(context: Context, private val onEvent: (Map<String, Any?>) -> Uni
             override fun onAvailable(network: Network) {
                 if (!current()) return
                 boundWifi = network
-                handler.removeCallbacks(scanNudge)
+                searching = false // mạng mới: phần Dart thử máy chủ trước, không thấy thì bật dò lại
+                stopScanning()
                 try { cm.bindProcessToNetwork(network) } catch (e: Exception) { Log.w(TAG, "bind", e) }
                 safely("wifi available") {
                     onEvent(mapOf("type" to "wifi", "state" to "available", "gateway" to gatewayOf(cm.getLinkProperties(network))))
@@ -436,8 +518,9 @@ class WifiLink(context: Context, private val onEvent: (Map<String, Any?>) -> Uni
                 if (!current() || network != boundWifi) return
                 boundWifi = null
                 try { cm.bindProcessToNetwork(null) } catch (e: Exception) { Log.w(TAG, "unbind", e) }
+                searching = false
                 onEvent(mapOf("type" to "wifi", "state" to "lost"))
-                handler.removeCallbacks(scanNudge)
+                stopScanning()
                 handler.postDelayed(scanNudge, 4000)
             }
         }
@@ -451,7 +534,8 @@ class WifiLink(context: Context, private val onEvent: (Map<String, Any?>) -> Uni
     }
 
     fun stopWifiWatch() {
-        handler.removeCallbacks(scanNudge)
+        stopScanning()
+        searching = false
         val callback = wifiWatchCallback ?: return
         wifiWatchCallback = null
         try { cm.unregisterNetworkCallback(callback) } catch (e: Exception) { Log.w(TAG, "unregister wifi watch", e) }

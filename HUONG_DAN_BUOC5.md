@@ -348,6 +348,24 @@ không phải lúc đọc.
   câu 1, 5, 6; câu chờ quá hạn bị bỏ; tạm dừng bỏ câu chờ; bộ đọc không báo gì vẫn không kẹt) – tổng 201/201 (dart analyze không lỗi).
 - Chưa thử trên máy thật: mục 2.24 trong KIEM_THU_THIET_BI.md.
 
+## Bản 5.28 – máy khách dò lại điểm phát cả khi tắt màn hình; ghi đủ dữ liệu Wi-Fi để tìm nguyên nhân rớt mạng
+- **Vì sao:** nhật ký 29/11 có 9 lần máy khách mất Wi-Fi (không tính 2 lần điểm phát bị tắt rồi bật lại), lâu nhất 7 phút.
+  Nhật ký không có số đo nào, vì lúc Android báo mất Wi-Fi thì không còn gì để đo. 4/9 lần là lúc Wi-Fi riêng của máy chủ đang
+  bật; lần 18:46 trùng đúng giây máy chủ chuyển internet từ 4G sang Wi-Fi (nghi ngờ, chưa chứng minh được).
+- **Sửa lỗi: dò Wi-Fi khi tắt màn hình.** Bản 5.21 nhờ Android dò lại mỗi 35 giây, nhưng Android từ chối mọi lệnh dò khi app chạy
+  nền mà dịch vụ không có kiểu "vị trí". Đo trên máy ảo Android 17, màn hình tắt: không có kiểu này thì startScan() trả false,
+  danh sách rỗng; có thì dò được và thấy điểm phát. Giờ dịch vụ của **máy khách** (Điểm phát di động) có thêm kiểu "vị trí"
+  (quyền FOREGROUND_SERVICE_LOCATION). App không đọc tọa độ. Android không cấp thì chạy như bản cũ.
+- **Vào nhầm mạng khác:** trước đây app ngừng dò ngay khi có bất kỳ Wi-Fi nào. Giờ sau 12 giây không thấy máy chủ thì dò tiếp.
+- **Nhật ký máy khách:** đo sóng mỗi 5 giây, khi rớt ghi 60 giây trước đó: "Sóng Wi-Fi trước khi mất: -46 -58 -74 dBm ·
+  5745 → 5500 MHz · 780 → 120 Mbps · màn hình tắt · đo lần cuối 3 giây trước"; ghi khi điểm phát đổi kênh; trong lúc rớt ghi
+  "Dò Wi-Fi: THẤY / KHÔNG thấy điểm phát / không đọc được (lý do)".
+- **Máy chủ:** ghi mỗi lần Wi-Fi riêng bật, tắt, đổi kênh; đang bật thì hiện lời nhắc nên tắt (chỉ chữ, không bíp, không rung).
+- Đổi tên mạng / cổng mạng / kênh khi hai máy vẫn nói chuyện được thì không ngắt kết nối: đã đúng từ trước, giờ có bài thử giữ.
+- Chưa làm: máy khách kiểm tra ngược máy chủ (xác thực hai chiều) – đổi cách bắt tay, để bản sau.
+- Test: sim_test/v528_test.dart (8). Bộ đầy đủ 261/261, `flutter test` 86/86, `dart analyze` không lỗi.
+- **Chưa thử trên hai điện thoại Samsung thật:** mục 2.27 và 2.28 trong KIEM_THU_THIET_BI.md.
+
 ## Bản 5.27 – câu không còn mất im lặng khi tai nghe chưa sẵn sàng; gộp nhánh codex/kovi-p0-watchdog
 - **Vì sao:** nhật ký máy thật 29/11, phiên 18:36. Sau cuộc gọi lúc 18:53, tiếng kẹt ở loa thoại điện thoại từ 18:54:11 tới
   hết phiên (16 phút). 18/26 câu Hàn → Việt của phiên rơi vào lúc này và bị bỏ mà nhật ký không ghi gì. Bản 5.21 đã thêm
