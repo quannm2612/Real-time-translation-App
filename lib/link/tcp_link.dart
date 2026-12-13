@@ -236,17 +236,34 @@ class TcpGuestLink {
   final List<String> _candidates;
 
   /// Đặt true khi đã vào được Wi-Fi của máy chủ (trong test để true ngay từ đầu).
-  bool networkReady;
+  /// Mất Wi-Fi (true → false): lần nối đang dở thuộc mạng cũ – đóng ngay, trả lời đến muộn của nó bị bỏ (5.28).
+  bool get networkReady => _networkReady;
+  set networkReady(bool ready) {
+    if (_networkReady && !ready) {
+      _networkEpoch++;
+      _pendingConn?.close();
+    }
+    _networkReady = ready;
+  }
+
+  bool _networkReady;
+
+  /// Tăng mỗi lần mất Wi-Fi. Lần nối bắt đầu ở số cũ thì không được công nhận.
+  int _networkEpoch = 0;
+
+  /// Kết nối đã gửi khóa phiên, đang chờ máy chủ trả authOk (chưa phải [_conn]).
+  FramedConnection? _pendingConn;
 
   TcpGuestLink({
     required this.secret,
     required this.port,
     List<String> candidates = const [],
-    this.networkReady = false,
+    bool networkReady = false,
     this.retryDelay = const Duration(milliseconds: 800),
     this.connectTimeout = const Duration(seconds: 2),
     this.authTimeout = const Duration(seconds: 3),
-  }) : _candidates = List<String>.of(candidates);
+  })  : _candidates = List<String>.of(candidates),
+        _networkReady = networkReady;
 
   final StreamController<String> _states = StreamController<String>.broadcast();
   final StreamController<Packet> _packets = StreamController<Packet>.broadcast();
@@ -288,12 +305,13 @@ class TcpGuestLink {
         await Future<void>.delayed(const Duration(milliseconds: 200));
         continue;
       }
+      final epoch = _networkEpoch;
       var wasConnected = false;
       for (final host in List<String>.of(_candidates)) {
         if (_closed) return;
         // Wi-Fi vừa rớt: thôi thử nốt các địa chỉ cũ (mỗi địa chỉ chờ tới [connectTimeout]) – quay lại chờ mạng,
         // có Wi-Fi lại là thử ngay với địa chỉ mới.
-        if (!networkReady) break;
+        if (!networkReady || epoch != _networkEpoch) break;
         final conn = await _tryConnect(host);
         if (conn == null) continue;
         wasConnected = true;
@@ -304,12 +322,14 @@ class TcpGuestLink {
         break;
       }
       if (_closed) return;
-      // Vừa rớt kết nối thì thử lại ngay; nối không được thì chờ một chút
-      if (!wasConnected) await Future<void>.delayed(retryDelay);
+      // Vừa rớt kết nối hoặc vừa đổi mạng thì thử lại ngay; nối không được thì chờ một chút
+      if (!wasConnected && epoch == _networkEpoch) await Future<void>.delayed(retryDelay);
     }
   }
 
   Future<FramedConnection?> _tryConnect(String host) async {
+    final epoch = _networkEpoch;
+    bool current() => !_closed && _networkReady && epoch == _networkEpoch;
     Socket? connected;
     try {
       connected = await Socket.connect(host, port, timeout: connectTimeout);
@@ -318,7 +338,8 @@ class TcpGuestLink {
     }
     final socket = connected;
     if (socket == null) return null;
-    if (_closed) {
+    // Wi-Fi mất (hoặc bấm Kết thúc) trong lúc đang mở TCP: không gửi khóa phiên qua socket này
+    if (!current()) {
       socket.destroy();
       return null;
     }
@@ -341,9 +362,12 @@ class TcpGuestLink {
     unawaited(conn.closed.then((_) {
       if (!authed.isCompleted) authed.complete(false);
     }));
+    _pendingConn = conn;
     conn.send(Packet(PacketType.auth, 0, _nowMs(), Uint8List.fromList(utf8.encode(secret))));
     final ok = await authed.future.timeout(authTimeout, onTimeout: () => false);
-    if (!ok || _closed) {
+    if (identical(_pendingConn, conn)) _pendingConn = null;
+    // authOk đến sau khi Wi-Fi đã mất / đã đổi mạng: socket của mạng cũ, không công nhận
+    if (!ok || !current()) {
       conn.close();
       return null;
     }
@@ -367,6 +391,7 @@ class TcpGuestLink {
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
+    _pendingConn?.close();
     _conn?.close();
     _conn = null;
     connectedHost = null;
