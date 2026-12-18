@@ -37,9 +37,15 @@ class SonioxMessage {
   /// Soniox đã xử lý tới mili giây âm thanh thứ mấy của phiên (null nếu tin nhắn không ghi)
   final int? totalAudioProcMs;
 
+  /// Bật dịch: chữ dịch đã chốt (có thể kèm token hết đoạn isEndpoint) và chữ dịch đang nghe (null = không có).
+  final List<SttToken> translationFinals;
+  final SttToken? translationPartial;
+
   const SonioxMessage({
     this.finalTokens = const [],
     this.partialToken,
+    this.translationFinals = const [],
+    this.translationPartial,
     this.errorMessage,
     this.errorCode,
     this.finished = false,
@@ -65,10 +71,34 @@ SonioxMessage parseSonioxMessage(Map<String, dynamic> data) {
   final finals = <SttToken>[];
   final partial = StringBuffer();
   String? partialLanguage;
+  final trFinals = <SttToken>[];
+  final trPartial = StringBuffer();
+  String? trLanguage;
   final tokens = data['tokens'];
   if (tokens is List) {
     for (final t in tokens) {
       if (t is! Map) continue;
+      // Chữ dịch (translation_status "translation") đi riêng: không được lẫn vào chữ gốc để chốt câu
+      if (t['translation_status'] == 'translation') {
+        var text = ((t['text'] as String?) ?? '').replaceAll('\uFFFD', '');
+        var end = false;
+        for (final marker in const ['<end>', '<fin>']) {
+          if (text.trimRight().endsWith(marker)) {
+            end = true;
+            text = text.trimRight();
+            text = text.substring(0, text.length - marker.length);
+          }
+        }
+        final lang = t['language'] as String?;
+        if (t['is_final'] == false) {
+          trPartial.write(text);
+          trLanguage = lang ?? trLanguage;
+        } else {
+          if (text.isNotEmpty) trFinals.add(SttToken(text: text, isFinal: true, language: lang));
+          if (end) trFinals.add(const SttToken(text: '', isFinal: true, isEndpoint: true));
+        }
+        continue;
+      }
       // Máy thật (29/11, tiếng Hàn): Soniox đôi khi trả token hỏng dạng "�<end>" (mảnh ký tự lỗi dính vào dấu
       // hết câu). So sánh chính xác "<end>" thì trượt → câu "�<end>" bị chốt kiểu dự phòng, dịch ra "[?]".
       // Giờ bỏ ký tự lỗi (U+FFFD) và tách dấu hết câu ở cuối token.
@@ -118,6 +148,8 @@ SonioxMessage parseSonioxMessage(Map<String, dynamic> data) {
     finalTokens: finals,
     partialToken: partial.isEmpty ? null : SttToken(text: partial.toString(), isFinal: false, language: partialLanguage),
     finished: data['finished'] == true,
+    translationFinals: trFinals,
+    translationPartial: tokens is List ? SttToken(text: trPartial.toString(), isFinal: false, language: trLanguage) : null,
     totalAudioProcMs: data['total_audio_proc_ms'] is num ? (data['total_audio_proc_ms'] as num).toInt() : null,
   );
 }
@@ -242,6 +274,7 @@ List<Map<String, Object?>> buildSonioxRequestLadder({
   List<String> contextTerms = const [],
   String koreanRegister = 'banmal',
   String vietnameseAddress = 'anh_em',
+  Map<String, Object?>? translation,
 }) =>
     [
       buildSonioxStartRequest(
@@ -249,16 +282,28 @@ List<Map<String, Object?>> buildSonioxRequestLadder({
           endpointPreset: endpointPreset,
           contextTerms: contextTerms,
           koreanRegister: koreanRegister,
-          vietnameseAddress: vietnameseAddress),
+          vietnameseAddress: vietnameseAddress,
+          translation: translation),
       buildSonioxStartRequest(
-          languageHints: languageHints, endpointPreset: endpointPreset, contextTerms: contextTerms, withContext: false),
+          languageHints: languageHints,
+          endpointPreset: endpointPreset,
+          contextTerms: contextTerms,
+          withContext: false,
+          translation: translation),
       buildSonioxStartRequest(
           model: sonioxLegacyModel,
           languageHints: languageHints,
           endpointPreset: endpointPreset,
           contextTerms: contextTerms,
-          withContext: false),
+          withContext: false,
+          translation: translation),
     ];
+
+/// Cấu hình dịch thẳng của Soniox: micro của một người → dịch một chiều sang [target]; micro chung của hai người
+/// (một máy, tự động) → dịch hai chiều Việt ↔ Hàn.
+Map<String, Object?> sonioxTranslationConfig({String? target}) => target == null
+    ? const {'type': 'two_way', 'language_a': 'vi', 'language_b': 'ko'}
+    : {'type': 'one_way', 'target_language': target};
 
 /// Gói cấu hình đầu phiên.
 /// Quy tắc "mỗi micro một ngôn ngữ": gợi ý cả hai ngôn ngữ và bật tự nhận diện, để câu nói
@@ -274,6 +319,7 @@ Map<String, Object?> buildSonioxStartRequest({
   bool withContext = true,
   String koreanRegister = 'banmal',
   String vietnameseAddress = 'anh_em',
+  Map<String, Object?>? translation,
 }) {
   final preset = endpointPresets[endpointPreset] ?? endpointPresets['balanced']!;
   final context = <String, Object?>{
@@ -294,11 +340,12 @@ Map<String, Object?> buildSonioxStartRequest({
     'endpoint_sensitivity': preset['endpoint_sensitivity']!.toDouble(),
     if (preset['endpoint_latency_adjustment_level']!.toInt() > 0)
       'endpoint_latency_adjustment_level': preset['endpoint_latency_adjustment_level']!.toInt(),
+    if (translation != null) 'translation': translation,
   };
 }
 
 /// Một phiên Soniox chạy liên tục cho MỘT micro, tự nối lại khi rớt.
-class SonioxStream implements SttSource {
+class SonioxStream implements SttSource, SttTranslationSource {
   final String apiKey;
   final String label;
   final Map<String, Object?> startRequest;
@@ -358,6 +405,12 @@ class SonioxStream implements SttSource {
   /// Token final (gồm token endpoint) và token tạm thời (isFinal = false).
   @override
   Stream<SttToken> get tokens => _tokens.stream;
+
+  final StreamController<SttToken> _translations = StreamController<SttToken>.broadcast();
+
+  /// Chữ dịch của Soniox (khi cấu hình có 'translation').
+  @override
+  Stream<SttToken> get translations => _translations.stream;
 
   /// 'connecting' | 'connected' | 'reconnecting: <lý do>' | 'fatal: <lý do>'
   @override
@@ -794,6 +847,11 @@ class SonioxStream implements SttSource {
         final partial = parsed.partialToken;
         // Phiên cũ đang trả nốt chữ: chữ "đang nghe" của nó đã cũ, chỉ lấy chữ đã chốt
         if (partial != null && identical(ws, _ws)) _emitToken(partial);
+        if (!_translations.isClosed) {
+          parsed.translationFinals.forEach(_translations.add);
+          final trPartial = parsed.translationPartial;
+          if (trPartial != null && identical(ws, _ws)) _translations.add(trPartial);
+        }
         if (parsed.finished) break;
       }
     } catch (e) {
@@ -1111,6 +1169,7 @@ class SonioxStream implements SttSource {
     _connected = false;
     _ws = null;
     await _tokens.close();
+    await _translations.close();
     await _status.close();
   }
 

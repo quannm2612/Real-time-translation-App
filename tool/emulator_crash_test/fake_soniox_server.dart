@@ -54,6 +54,7 @@ Future<void> main(List<String> args) async {
     // Ngôn ngữ của micro này (gợi ý đầu tiên trong gói cấu hình) – trả chữ đúng ngôn ngữ để app dịch
     var lang = 'vi';
     var both = false; // một máy, tự động: một luồng cho cả hai người → trả lần lượt câu Việt, câu Hàn
+    var translate = false; // cấu hình có 'translation' (Soniox dịch thẳng): trả thêm chữ dịch sau chữ gốc
     ws.listen((m) {
       if (m is String && m.isNotEmpty) {
         try {
@@ -62,6 +63,7 @@ Future<void> main(List<String> args) async {
             lang = '${(c['language_hints'] as List).first}';
             both = (c['language_hints'] as List).toSet().containsAll(['vi', 'ko']);
           }
+          if (c is Map && c['translation'] is Map) translate = true;
           if (c is Map && c.containsKey('audio_format')) {
             mulaw = c['audio_format'] == 'mulaw';
             if (mulaw) lowOpen++;
@@ -105,6 +107,24 @@ Future<void> main(List<String> args) async {
             ],
             'total_audio_proc_ms': procMs,
           }));
+          if (translate) {
+            // Chữ dịch tới sau chữ gốc, từng đoạn (giống Soniox thật); câu thứ 5 không được dịch (thử model dự phòng)
+            final target = lang == 'ko' ? 'vi' : 'ko';
+            final tr = lang == 'ko' ? ['Xin chào,', ' rất vui', ' được gặp. '] : ['안녕하세요,', ' 만나서', ' 반가워요. '];
+            final n = myChunks ~/ 20;
+            if (n % 5 != 0) {
+              Timer(const Duration(milliseconds: 250), () {
+                try {
+                  ws.add(jsonEncode({
+                    'tokens': [
+                      for (final w in tr)
+                        {'text': w, 'is_final': true, 'language': target, 'translation_status': 'translation'},
+                    ],
+                  }));
+                } catch (_) {}
+              });
+            }
+          }
         }
       } else if (m == '') {
         print('${ts()} END|phiên $i được app kết thúc (đã nhận $myChunks gói) → trả nốt chữ rồi đóng');

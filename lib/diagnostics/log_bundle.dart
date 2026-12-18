@@ -169,7 +169,7 @@ String settingsSummary(AppSettings s) {
     'Model dịch chính: ${s.primaryProvider} · ${s.primaryModel}',
     'Model dự phòng: ${s.fallbackEnabled ? '${s.fallbackProvider} · ${s.fallbackModel.isEmpty ? '(chưa chọn)' : s.fallbackModel}' : 'tắt'}'
         '${s.fallbackUsable ? '' : ' – KHÔNG dùng được'}',
-    'API key: Soniox ${key(s.sonioxKey)}, Anthropic ${key(s.anthropicKey)}, OpenAI ${key(s.openaiKey)}',
+    'API key: Soniox ${key(s.sonioxKey)}, Anthropic ${key(s.anthropicKey)}, OpenAI ${key(s.openaiKey)}, Google ${key(s.geminiKey)}',
     'Cách nối: ${s.linkMode}${s.tetherMode ? ' · Điểm phát "${s.tetherSsid}" · bảo mật ${s.tetherSecurity} · mật khẩu ${key(s.tetherPassword)}' : ''}',
     'Chốt câu: ${s.endpointPreset} · văn phong Hàn: ${s.koreanRegister} · chờ chữ đầu: ${s.firstTokenTimeoutS} giây',
     'Dịch: suy nghĩ ${s.thinkingMode} · ngữ cảnh: ${s.useContext ? 'bật' : 'tắt'} · xưng hô: ${s.vietnameseAddress}',
@@ -189,6 +189,7 @@ Future<File> buildLogBundle(LogBundleOptions o) async {
       o.settings!.sonioxKey,
       o.settings!.anthropicKey,
       o.settings!.openaiKey,
+      o.settings!.geminiKey,
       o.settings!.tetherPassword,
     ],
     ...o.extraSecrets,

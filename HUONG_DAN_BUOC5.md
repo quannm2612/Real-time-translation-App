@@ -348,6 +348,32 @@ không phải lúc đọc.
   câu 1, 5, 6; câu chờ quá hạn bị bỏ; tạm dừng bỏ câu chờ; bộ đọc không báo gì vẫn không kẹt) – tổng 201/201 (dart analyze không lỗi).
 - Chưa thử trên máy thật: mục 2.24 trong KIEM_THU_THIET_BI.md.
 
+## Bản 5.32 – bốn lựa chọn dịch: Soniox dịch thẳng, Claude, ChatGPT, Gemini
+- **Gemini** (GeminiTranslator trong model_translators.dart): gọi thẳng REST `v1beta/models/<model>:streamGenerateContent?alt=sse`,
+  key ở header `x-goog-api-key`, cùng prompt và thẻ `<dich>` như Claude / GPT. Bỏ phần "suy nghĩ" (parts có thought: true).
+  Mức suy nghĩ (Cài đặt → Model suy nghĩ trước khi dịch): "Tắt" = MINIMAL ở bản flash / flash-lite 3.x, LOW ở Gemini 4 / pro /
+  3.8-flash, thinkingBudget 0 ở 2.5-flash. Model báo lỗi 400 về thinking thì tự lùi nấc (MINIMAL → LOW → không gửi) rồi gọi lại.
+  Mặc định gợi ý `gemini-3.5-flash-lite`. Key lưu mã hóa như các key khác ('geminiKey').
+- **Soniox dịch thẳng từ giọng nói** (chọn "Soniox" làm model chính): gói cấu hình Soniox có thêm `translation` – micro của một
+  người dịch một chiều sang ngôn ngữ người kia, micro chung (một máy, tự động) dịch hai chiều vi ↔ ko. Không cần key model chữ.
+  - Chữ dịch (translation_status "translation") tách riêng khỏi chữ gốc (parseSonioxMessage), không ảnh hưởng việc chốt câu.
+  - Soniox không gắn chữ dịch với câu nào → lib/pipeline/soniox_translation.dart gán: câu vừa chốt nhận phần chữ dịch đã tới,
+    chờ thêm tới khi có dấu hết câu + 350 ms im, hoặc tối đa 2,5 giây. Mỗi micro × ngôn ngữ đích một bộ riêng. Câu sau đã chốt
+    mà câu này chờ 1,2 giây chưa có chữ dịch nào → thôi chờ (máy ảo: không có quy tắc này thì câu Soniox bỏ sót lấy mất bản dịch
+    của câu sau).
+  - Soniox không dịch kịp một câu → model dự phòng (nếu bật) dịch bù; không có dự phòng → câu đó báo lỗi, phiên vẫn chạy.
+  - Không dùng được ngữ cảnh, xưng hô, văn phong, bảng từ khóa. Giá Soniox ghi khoảng 0,18 USD/giờ có dịch so với 0,12 USD/giờ chỉ
+    nhận dạng (soniox.com/pricing, 18/12/2026 – trang đó có chỗ ghi "không thêm phí", nên kiểm tra lại hóa đơn).
+  - **Chưa thử với Soniox thật**: tài liệu Soniox không nói chữ dịch có cờ is_final / có "<end>" riêng không. App coi chữ dịch
+    thiếu is_final là đã chốt.
+- Màn hình Cài đặt: model chính chọn 4 hãng, dự phòng 3 hãng (không có Soniox); đổi hãng thì điền sẵn model gợi ý; thêm ô key
+  Google (Gemini). "Thử nhanh" khi chọn Soniox: báo không thử bằng chữ được, chỉ thử model dự phòng.
+- Soniox giả (fake_soniox_server.dart) trả thêm chữ dịch khi cấu hình có 'translation' (câu thứ 5, 10… cố ý không dịch);
+  solo_main.dart có nút "SONIOX DICH".
+- Test: sim_test/v532_test.dart (19). Bộ đầy đủ 337/337, `flutter test` 106/106, translator_core 52/52. Máy ảo (Soniox giả):
+  một máy tự động dịch bằng Soniox, câu bị bỏ sót được dự phòng dịch bù, không gán nhầm; Cài đặt chọn đủ 4 hãng.
+- **Chưa thử với key thật:** mục 1.20–1.23 trong KIEM_THU_THIET_BI.md.
+
 ## Bản 5.31 – một máy tự động nghe, màn hình đầu mới, hiển thị Việt / Hàn / cả hai
 - **Một máy, tự động** (SoloSession auto: true). Không có nút nói: một luồng Soniox gợi ý cả vi + ko (HostPipeline.autoLanguage), người
   nói suy ra từ ngôn ngữ của câu; đổi ngôn ngữ giữa chừng thì tách thành hai câu; câu toàn tiếng Anh bị bỏ.

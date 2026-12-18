@@ -30,6 +30,7 @@ import '../translation/number_words.dart';
 import '../translation/translation_request.dart';
 import '../translation/translation_router.dart';
 import 'caption.dart';
+import 'soniox_translation.dart';
 import 'speaker_stream.dart';
 
 int _nowMs() => DateTime.now().millisecondsSinceEpoch;
@@ -179,7 +180,30 @@ class HostPipeline {
       settings.recognizeEnglish ? acceptedLanguages[speaker]! : {ownLanguageOf[speaker]!};
 
   /// Đã đủ cài đặt để dịch chưa.
-  bool get ready => _router != null && _host != null;
+  bool get ready => (_router != null || _sonioxTranslates) && _host != null;
+
+  /// Soniox dịch thẳng từ giọng nói (Cài đặt: model chính = Soniox). Model chữ (nếu có) chỉ là dự phòng.
+  bool get _sonioxTranslates => settings.sonioxTranslates && routerOverride == null;
+
+  /// Bộ gán chữ dịch Soniox cho từng câu, theo micro và ngôn ngữ đích ('host|ko', 'guest|vi'…).
+  final Map<String, SonioxTranslationCollector> _collectors = {};
+
+  SonioxTranslationCollector _collector(String mic, String target) =>
+      _collectors.putIfAbsent('$mic|$target', SonioxTranslationCollector.new);
+
+  /// Chữ dịch của Soniox vào đúng bộ theo ngôn ngữ đích; token không ghi ngôn ngữ (hết đoạn, chữ đang nghe rỗng) vào
+  /// mọi bộ của micro đó.
+  void _addTranslation(String mic, SttToken t) {
+    final lang = t.language;
+    if (lang == 'vi' || lang == 'ko') return _collector(mic, lang!).add(t);
+    for (final e in _collectors.entries) {
+      if (e.key.startsWith('$mic|')) e.value.add(t);
+    }
+  }
+  final Map<String, StreamSubscription<SttToken>> _translationSubs = {};
+
+  /// Câu đang chờ chữ dịch của Soniox (id câu → bản dịch, null nếu Soniox không dịch kịp).
+  final Map<String, Future<String?>> _sonioxClaims = {};
 
   SpeakerStream? streamOf(String speaker) => speaker == 'host' ? _host : _guest;
 
@@ -203,17 +227,20 @@ class HostPipeline {
     onChanged();
   }
 
-  TranslationRouter _buildRouter() {
-    final primary = createTranslator(
-        settings.primaryProvider, settings.keyFor(settings.primaryProvider), settings.primaryModel,
-        thinkingMode: settings.thinkingMode);
+  /// Soniox dịch thẳng: chỉ có model dự phòng (null nếu không bật) – dùng khi Soniox không dịch kịp câu nào đó.
+  TranslationRouter? _buildRouter() {
     final fallback = settings.fallbackUsable
         ? createTranslator(settings.fallbackProvider, settings.keyFor(settings.fallbackProvider), settings.fallbackModel,
             thinkingMode: settings.thinkingMode)
         : null;
+    if (settings.sonioxTranslates && fallback == null) return null;
+    final primary = settings.sonioxTranslates
+        ? fallback!
+        : createTranslator(settings.primaryProvider, settings.keyFor(settings.primaryProvider), settings.primaryModel,
+            thinkingMode: settings.thinkingMode);
     return TranslationRouter(
       primary: primary,
-      fallback: fallback,
+      fallback: settings.sonioxTranslates ? null : fallback,
       firstTokenTimeout: Duration(seconds: settings.firstTokenTimeoutS),
       onFatal: (m) {
         warnings.add('Lỗi model dịch – $m');
@@ -233,6 +260,7 @@ class HostPipeline {
       contextTerms: glossary?.sttTerms([own, other]) ?? const [],
       koreanRegister: settings.koreanRegister,
       vietnameseAddress: settings.vietnameseAddress,
+      translation: settings.sonioxTranslates ? sonioxTranslationConfig(target: autoLanguage ? null : other) : null,
     );
     final stt = sttFactory?.call(speaker, own) ??
         SonioxStream(
@@ -245,6 +273,16 @@ class HostPipeline {
           tier: _sonioxTier,
           onEvent: (line) => onEvent?.call(line),
         );
+    for (final k in [..._collectors.keys.where((k) => k.startsWith('$speaker|'))]) {
+      _collectors.remove(k)!.close();
+    }
+    unawaited(_translationSubs.remove(speaker)?.cancel());
+    if (settings.sonioxTranslates && stt is SttTranslationSource) {
+      for (final target in autoLanguage ? const ['vi', 'ko'] : [other]) {
+        _collector(speaker, target);
+      }
+      _translationSubs[speaker] = (stt as SttTranslationSource).translations.listen((t) => _addTranslation(speaker, t));
+    }
     return SpeakerStream(
       speaker: speaker,
       ownLanguage: own,
@@ -428,6 +466,7 @@ class HostPipeline {
 
   void _onSentence(CompletedSentence s, String speaker, String own) {
     if (_stopped) return;
+    final micOf = speaker;
     if (autoLanguage) speaker = s.language == 'ko' ? 'guest' : 'host';
     _lastActivityMs = _nowMs();
     final caption = Caption(
@@ -440,6 +479,30 @@ class HostPipeline {
       flags: [if (s.isFallbackSplit) 'incomplete'],
     );
     final reason = _ignoreReason(s, speaker);
+    // Soniox dịch thẳng: câu nào cũng "nhận" phần chữ dịch của nó (câu bỏ qua cũng nhận, để chữ dịch không bị gán
+    // nhầm sang câu sau)
+    final collector = _collectors['$micOf|${targetLanguageOf[speaker]}'];
+    if (collector != null) {
+      final stream = micOf == 'host' ? _host : _guest;
+      final claim = collector.claim(
+        moreComing: () => stream?.hasPendingSpeech ?? false,
+        ignored: reason != null,
+        onProgress: reason != null
+            ? null
+            : (text) {
+                if (text.isEmpty || caption.isFinal) return;
+                caption
+                  ..translatedText = text
+                  ..modelName = 'Soniox';
+                _publish(caption);
+              },
+      );
+      if (reason == null) {
+        _sonioxClaims[caption.id] = claim;
+      } else {
+        unawaited(claim.then((_) {}, onError: (Object _) {}));
+      }
+    }
     if (reason != null) {
       caption
         ..ignored = true
@@ -478,9 +541,56 @@ class HostPipeline {
     return out.reversed.toList();
   }
 
+  /// Soniox dịch thẳng: chờ chữ dịch của câu này. true = đã có bản dịch (xong); false = Soniox không dịch kịp → dùng
+  /// model dự phòng (nếu có).
+  Future<bool> _translateWithSoniox(Caption c, Future<String?> claim) async {
+    final started = _nowMs();
+    String? text;
+    try {
+      text = await claim;
+    } catch (_) {}
+    if (_stopped) return true;
+    final problem = text == null ? 'Soniox không trả bản dịch' : suspiciousTranslation(c.sourceText, text, c.targetLang!);
+    if (problem == null) {
+      c
+        ..translatedText = text!
+        ..modelName = 'Soniox'
+        ..firstTokenMs = _nowMs() - started;
+      _checkNumbers(c);
+      _finish(c);
+      return true;
+    }
+    onEvent?.call('Soniox chưa dịch được một câu ($problem)${_router == null ? '' : ' – dùng model dự phòng'}');
+    if (_router != null) return false;
+    c.flags.add('translation_error');
+    c.error = '$problem. Bật model dự phòng trong Cài đặt để dịch bù những câu này.';
+    _finish(c);
+    return true;
+  }
+
+  void _checkNumbers(Caption c) {
+    final check = checkNumbersSpoken(c.sourceText, c.sourceLang, c.translatedText, c.targetLang!);
+    if (!check.ok) {
+      c.flags.add('number_mismatch');
+      c.sourceHighlights = [for (final m in check.missingInTarget) [m.start, m.end]];
+      c.targetHighlights = [for (final m in check.unmatchedTarget) [m.start, m.end]];
+    }
+  }
+
+  void _finish(Caption c) {
+    c
+      ..isFinal = true
+      ..translatedMs = _nowMs();
+    _publish(c, force: true);
+    _log(c);
+  }
+
   Future<void> _translate(Caption c) async {
+    final claim = _sonioxClaims.remove(c.id);
+    if (claim != null && await _translateWithSoniox(c, claim)) return;
     final router = _router;
     if (router == null) return;
+    final viaSoniox = claim != null;
     final g = glossary;
     final entries = (g == null || c.sourceLang == 'en') ? const <GlossaryEntry>[] : g.findInText(c.sourceText, c.sourceLang);
     final context = settings.useContext ? contextFor(c) : const <ContextLine>[];
@@ -509,15 +619,10 @@ class HostPipeline {
       c
         ..translatedText = r.text
         ..modelName = r.modelName
-        ..usedFallback = r.usedFallback
+        ..usedFallback = r.usedFallback || viaSoniox
         ..firstTokenMs = r.firstTokenMs;
       if (r.truncated) c.flags.add('truncated');
-      final check = checkNumbersSpoken(c.sourceText, c.sourceLang, c.translatedText, c.targetLang!);
-      if (!check.ok) {
-        c.flags.add('number_mismatch');
-        c.sourceHighlights = [for (final m in check.missingInTarget) [m.start, m.end]];
-        c.targetHighlights = [for (final m in check.unmatchedTarget) [m.start, m.end]];
-      }
+      _checkNumbers(c);
     } on TranslationError catch (e) {
       c.flags.add('translation_error');
       c.error = e.message;
@@ -526,11 +631,7 @@ class HostPipeline {
       c.flags.add('translation_error');
       c.error = '$e';
     }
-    c
-      ..isFinal = true
-      ..translatedMs = _nowMs();
-    _publish(c, force: true);
-    _log(c);
+    _finish(c);
   }
 
   /// Gửi cập nhật phụ đề; bản dịch đang hiện dần thì tối đa ~8 lần/giây.
@@ -984,6 +1085,12 @@ class HostPipeline {
     _host?.flush();
     _guest?.flush();
     _stopped = true;
+    for (final c in _collectors.values) {
+      c.close();
+    }
+    for (final s in _translationSubs.values) {
+      unawaited(s.cancel());
+    }
     await _host?.stop();
     await _guest?.stop();
     _router?.close();

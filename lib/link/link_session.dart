@@ -1571,7 +1571,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
   void _logSessionLatency() {
     final s = settings;
     if (!isHost || s == null) return;
-    final line = _sessionLatency.sessionSummary('${s.primaryModel}, suy nghĩ ${s.thinkingMode}, '
+    final line = _sessionLatency.sessionSummary('${s.primaryLabel}, suy nghĩ ${s.thinkingMode}, '
         'ngữ cảnh ${s.useContext ? 'bật' : 'tắt'}');
     if (line != null) _logEvent('$line | câu chưa trọn: $_incompleteSentences/$_finalSentences');
   }

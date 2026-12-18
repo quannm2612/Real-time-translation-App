@@ -1,4 +1,4 @@
-# KoVi Talk – Hướng dẫn cài đặt và sử dụng (bản 5.31)
+# KoVi Talk – Hướng dẫn cài đặt và sử dụng (bản 5.32)
 
 KoVi Talk dịch hội thoại trực tiếp Việt ↔ Hàn. Có hai cách dùng: **một điện thoại** đặt giữa hai người (mục 5.4), hoặc
 **hai điện thoại**, mỗi người đeo **một tai nghe Bluetooth**:
@@ -40,8 +40,8 @@ Hai máy nối với nhau qua Wi-Fi (Điểm phát di động của máy chủ),
 | SIM có dữ liệu di động (4G/5G) trên **máy chủ** | Khoảng **230 MB mỗi giờ** khi nói liên tục (xem mục 10). |
 | 2 tai nghe Bluetooth có micro | Mỗi máy một tai nghe. Tai nghe phải hỗ trợ **gọi điện** (có micro). |
 | API key **Soniox** | Nhận dạng giọng nói. Tạo tại console.soniox.com. |
-| API key **Anthropic** (Claude) và/hoặc **OpenAI** (GPT) | Dịch. Nên có cả hai: một làm model chính, một làm dự phòng. Tạo tại console.anthropic.com / platform.openai.com. |
-| File `KoVi_Talk_5.31.apk` | Tự dựng từ mã nguồn (xem mục 2.0). File APK không nằm trong repo. |
+| API key **Anthropic** (Claude), **OpenAI** (ChatGPT) và/hoặc **Google** (Gemini) | Dịch. Nên có hai hãng: một làm model chính, một làm dự phòng. Tạo tại console.anthropic.com / platform.openai.com / aistudio.google.com. Chọn "Soniox dịch thẳng" thì chỉ cần key Soniox (vẫn nên có một key khác làm dự phòng). |
+| File `KoVi_Talk_5.32.apk` | Tự dựng từ mã nguồn (xem mục 2.0). File APK không nằm trong repo. |
 
 ---
 
@@ -63,7 +63,7 @@ File cài nằm ở `build/app/outputs/flutter-apk/app-release.apk`. Hoặc ch�
 
 ### Cách A – không cần cáp (dễ nhất)
 
-1. Gửi file `KoVi_Talk_5.31.apk` sang điện thoại: qua Zalo ("Cloud của tôi"), Google Drive, Quick Share, hoặc cắm
+1. Gửi file `KoVi_Talk_5.32.apk` sang điện thoại: qua Zalo ("Cloud của tôi"), Google Drive, Quick Share, hoặc cắm
    cáp USB rồi chép vào thư mục **Download**.
 2. Trên điện thoại mở **My Files / File của bạn** → **Tải về (Download)** → bấm vào file APK.
 3. Android hỏi "Cài đặt ứng dụng không rõ nguồn gốc" → **Cài đặt** → bật **Cho phép từ nguồn này** → quay lại →
@@ -79,7 +79,7 @@ chạy trên máy tính:
 
 ```powershell
 # Chạy trong thư mục project
-& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r "apk\KoVi_Talk_5.31.apk"
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r "apk\KoVi_Talk_5.32.apk"
 ```
 
 ### Nếu báo "Ứng dụng chưa được cài đặt" / "xung đột với gói hiện có"
@@ -220,15 +220,15 @@ Máy chủ: màn hình đầu → ⚙ **Cài đặt**:
 
 ### 4.2. API key
 
-Dán API key **Soniox**, **Anthropic** và/hoặc **OpenAI**. Key chỉ lưu trên máy này, đã mã hóa, không ghi vào nhật
+Dán API key **Soniox**, **Anthropic**, **OpenAI** và/hoặc **Google (Gemini)**. Key chỉ lưu trên máy này, đã mã hóa, không ghi vào nhật
 ký.
 
 ### 4.3. Model dịch
 
 | Mục | Khuyên dùng |
 |---|---|
-| Model dịch chính | Anthropic, model có dấu ⚡ (nhanh). Mặc định `claude-haiku-5-5`. Bấm **Tải danh sách model** để chọn. |
-| Dùng model dự phòng | **Bật**, chọn OpenAI (model ⚡). Model chính lỗi / chậm thì tự chuyển. |
+| Model dịch chính | Chọn một trong 4: **Soniox – dịch thẳng từ giọng nói** (nhanh, rẻ, chỉ cần key Soniox, nhưng không theo xưng hô / ngữ cảnh / từ khóa), **Claude** (mặc định `claude-haiku-5-5`), **ChatGPT**, **Gemini** (gợi ý `gemini-3.5-flash-lite`). Với Claude / ChatGPT / Gemini chọn model có dấu ⚡; bấm **Tải danh sách model** để xem. |
+| Dùng model dự phòng | **Bật**, chọn hãng khác hãng chính (model ⚡). Model chính lỗi / chậm thì tự chuyển. Chọn Soniox làm chính thì dự phòng dịch bù những câu Soniox bỏ sót. |
 | Chuyển sang dự phòng nếu chưa có chữ sau | **4 giây** (mặc định) |
 | Nút **Thử nhanh model đã chọn** | Bấm để kiểm tra key và model dùng được trước khi đi |
 
@@ -240,7 +240,7 @@ ký.
 | Văn phong khi dịch sang tiếng Hàn | **Lịch sự thông thường (해요체)** cho hầu hết trường hợp; **Trang trọng (합니다체)** khi gặp đối tác lần đầu, họp công việc, người lớn tuổi; **Thân mật (반말)** chỉ với người rất thân. |
 | Xưng hô khi dịch sang tiếng Việt | Chọn đúng quan hệ hai người: **Tôi là anh, đối tác là em** (mặc định), ngược lại, mình – bạn, tớ – cậu, tao – mày, hoặc tự động |
 | Dịch theo ngữ cảnh | **Bật**: gửi kèm tối đa 4 câu vừa nói để dịch đúng "cái đó", "chỗ đó". Tắt nếu thấy bản dịch lẫn ý câu trước |
-| Claude suy nghĩ trước khi dịch (mục Model dự phòng & nâng cao) | **Tắt** cho nhanh. Thấy dịch kém thì thử "Ít" |
+| Model suy nghĩ trước khi dịch (Claude, Gemini – mục Model dự phòng & nâng cao) | **Tắt** cho nhanh. Thấy dịch kém thì thử "Ít" |
 | Tốc độ đọc bản dịch | 1.1 (mặc định). Giảm nếu đối tác nghe không kịp. |
 | Dịch cả câu nói hoàn toàn bằng tiếng Anh | Bật nếu đôi khi hai bên nói tiếng Anh. |
 | Giữ màn hình sáng khi dịch | Bật (mặc định) khi đặt máy trên bàn để nhìn chữ. Tắt nếu để máy trong túi – app vẫn dịch khi khóa màn hình và đỡ tốn pin hơn. |

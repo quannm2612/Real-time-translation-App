@@ -240,6 +240,9 @@ class SpeakerStream {
     _publishLive();
   }
 
+  /// Còn chữ chưa thành câu (đang nói tiếp).
+  bool get hasPendingSpeech => _segments.currentText.trim().isNotEmpty || _partial.trim().isNotEmpty;
+
   /// Ngôn ngữ của chữ đang nghe ('unknown' / null = chưa rõ).
   String? get liveLanguage => _partial.trim().isNotEmpty && _isOwn(_partialLanguage)
       ? _partialLanguage

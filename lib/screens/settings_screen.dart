@@ -36,6 +36,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late final TextEditingController _soniox = TextEditingController(text: s.sonioxKey);
   late final TextEditingController _anthropic = TextEditingController(text: s.anthropicKey);
   late final TextEditingController _openai = TextEditingController(text: s.openaiKey);
+  late final TextEditingController _gemini = TextEditingController(text: s.geminiKey);
   late final TextEditingController _primaryModel = TextEditingController(text: s.primaryModel);
   late final TextEditingController _fallbackModel = TextEditingController(text: s.fallbackModel);
   late final TextEditingController _tetherSsid = TextEditingController(text: s.tetherSsid);
@@ -128,7 +129,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     });
   }
 
-  static const Map<String, String> _providers = {'anthropic': 'Claude (Anthropic)', 'openai': 'GPT (OpenAI)'};
+  static Map<String, String> get _providers => {
+        'soniox': tr('Soniox – dịch thẳng từ giọng nói', 'Soniox – 음성에서 바로 번역'),
+        'anthropic': 'Claude (Anthropic)',
+        'openai': 'ChatGPT (OpenAI)',
+        'gemini': 'Gemini (Google)',
+      };
   static Map<String, String> get _presets => {
     'fast': tr('Nhanh', '빠름', stack: true),
     'balanced': tr('Cân bằng', '균형', stack: true),
@@ -152,7 +158,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   void dispose() {
-    for (final c in [_soniox, _anthropic, _openai, _primaryModel, _fallbackModel, _tetherSsid, _tetherPassword]) {
+    for (final c in [_soniox, _anthropic, _openai, _gemini, _primaryModel, _fallbackModel, _tetherSsid, _tetherPassword]) {
       c.dispose();
     }
     super.dispose();
@@ -163,6 +169,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ..sonioxKey = _soniox.text.trim()
       ..anthropicKey = _anthropic.text.trim()
       ..openaiKey = _openai.text.trim()
+      ..geminiKey = _gemini.text.trim()
       ..primaryModel = _primaryModel.text.trim()
       ..fallbackModel = _fallbackModel.text.trim()
       ..tetherSsid = _tetherSsid.text.trim()
@@ -234,18 +241,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
       ('Em chờ anh một chút nhé, anh sắp tới rồi.', 'vi', 'ko', <ContextLine>[]),
     ];
-    // Model chính là Claude: thử cả hai mức suy nghĩ để so tốc độ và chất lượng
-    final claude = claudeThinkingParams(s.primaryModel, 'off').isNotEmpty && s.primaryProvider == 'anthropic';
+    // Model chính là Claude / Gemini: thử cả hai mức suy nghĩ để so tốc độ và chất lượng
+    final claude = switch (s.primaryProvider) {
+      'anthropic' => claudeThinkingParams(s.primaryModel, 'off').isNotEmpty,
+      'gemini' => geminiThinkingLadder(s.primaryModel, 'off').first != null,
+      _ => false,
+    };
+    final soniox = s.sonioxTranslates;
+    if (soniox) {
+      _testResults.add(tr(
+          'Soniox dịch thẳng từ giọng nói nên không thử bằng chữ được – hãy bắt đầu phiên và nói thử. '
+              '${s.fallbackUsable ? 'Dưới đây là model dự phòng (dịch bù khi Soniox bỏ sót câu).' : 'Nên bật model dự phòng để dịch bù những câu Soniox bỏ sót.'}',
+          'Soniox는 음성에서 바로 번역하므로 글자로는 테스트할 수 없어요. 세션을 시작해 말해 보세요. '
+              '${s.fallbackUsable ? '아래는 예비 모델이에요 (Soniox가 놓친 문장 번역).' : 'Soniox가 놓친 문장을 번역하도록 예비 모델을 켜 두세요.'}'));
+    }
     final targets = <(String, String, String)>[
-      (s.primaryProvider, s.primaryModel, s.thinkingMode),
-      if (claude) (s.primaryProvider, s.primaryModel, s.thinkingMode == 'default' ? 'off' : 'default'),
+      if (!soniox) (s.primaryProvider, s.primaryModel, s.thinkingMode),
+      if (claude && !soniox) (s.primaryProvider, s.primaryModel, s.thinkingMode == 'default' ? 'off' : 'default'),
       if (s.fallbackUsable) (s.fallbackProvider, s.fallbackModel, s.thinkingMode),
     ];
     // Rời màn hình Cài đặt giữa chừng thì dừng, không gọi API cho các câu còn lại (DE_XUAT_SUA_LOI_V523 mục 3)
     for (final (provider, model, thinking) in targets) {
       if (!mounted) break;
       final translator = createTranslator(provider, s.keyFor(provider), model, thinkingMode: thinking);
-      final name = provider == 'anthropic' && claude
+      final name = provider == s.primaryProvider && claude && !soniox
           ? tr('${translator.displayName} (suy nghĩ: ${_thinkingModes[thinking] ?? thinking})', '${translator.displayName} (생각: ${_thinkingModes[thinking] ?? thinking})')
           : translator.displayName;
       final router = TranslationRouter(primary: translator, firstTokenTimeout: const Duration(seconds: 10));
@@ -420,9 +439,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
     required String provider,
     required ValueChanged<String> onProvider,
     required TextEditingController model,
+    bool allowSoniox = false,
   }) {
     final list = _models[provider];
     final cs = Theme.of(context).colorScheme;
+    final providers = {
+      for (final e in _providers.entries)
+        if (allowSoniox || e.key != 'soniox') e.key: e.value,
+    };
+    if (!providers.containsKey(provider)) provider = providers.keys.last;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -433,15 +458,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
           initialValue: provider,
           isExpanded: true,
           decoration: InputDecoration(labelText: tr('Hãng', '회사')),
-          items: [for (final e in _providers.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
+          items: [for (final e in providers.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
           onChanged: (v) {
             if (v == null) return;
             _set(() {
               onProvider(v);
-              model.text = '';
+              model.text = suggestedModels[v] ?? '';
             });
           },
         ),
+        if (provider == 'soniox')
+          _help(tr(
+              'Soniox dịch ngay trong lúc nhận dạng giọng nói: không cần thêm API key, thường nhanh nhất. '
+                  'Không dùng được ngữ cảnh, xưng hô, văn phong và bảng từ khóa khi dịch. Nên bật model dự phòng '
+                  '(Claude / ChatGPT / Gemini) để dịch bù câu Soniox bỏ sót.',
+              'Soniox는 음성 인식과 동시에 번역해요. 다른 API 키가 필요 없고 보통 가장 빨라요. '
+                  '문맥, 호칭, 말투, 용어집은 번역에 쓰이지 않아요. Soniox가 놓친 문장을 위해 예비 모델 '
+                  '(Claude / ChatGPT / Gemini)을 켜 두세요.')),
+        if (provider != 'soniox') ...[
         const SizedBox(height: Gap.md),
         TextField(
           controller: model,
@@ -482,6 +516,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ],
           ),
           _help(tr('Biểu tượng tia sét = model nhanh, nên dùng để dịch trực tiếp', '번개 아이콘 = 빠른 모델, 실시간 통역에 추천')),
+        ],
         ],
       ],
     );
@@ -551,13 +586,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 _group([
                   _keyField(tr('Soniox (nhận dạng giọng nói)', 'Soniox (음성 인식)'), _soniox, Icons.mic_none),
                   _keyField('Anthropic (Claude)', _anthropic, Icons.key),
-                  _keyField('OpenAI (GPT)', _openai, Icons.key),
+                  _keyField('OpenAI (ChatGPT)', _openai, Icons.key),
+                  _keyField('Google (Gemini)', _gemini, Icons.key),
                   const Divider(height: Gap.xxl),
                   _modelPicker(
                     title: tr('Model dịch chính', '기본 번역 모델'),
                     provider: s.primaryProvider,
                     onProvider: (v) => s.primaryProvider = v,
                     model: _primaryModel,
+                    allowSoniox: true,
                   ),
                 ]),
                 const SizedBox(height: Gap.md),
@@ -608,7 +645,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           initialValue: _thinkingModes.containsKey(s.thinkingMode) ? s.thinkingMode : 'default',
                           isExpanded: true,
                           decoration: InputDecoration(
-                            labelText: tr('Claude suy nghĩ trước khi dịch', '번역 전 Claude의 생각'),
+                            labelText: tr('Model suy nghĩ trước khi dịch (Claude, Gemini)', '번역 전 모델의 생각 (Claude, Gemini)'),
                             helperText: tr('Suy nghĩ làm mỗi câu chậm hơn. Bấm "Thử nhanh" ở cuối trang để so hai mức.', '생각을 켜면 문장마다 느려져요. 맨 아래 "빠른 테스트"로 비교해 보세요.'),
                             helperMaxLines: 6,
                           ),

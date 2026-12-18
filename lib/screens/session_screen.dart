@@ -1147,7 +1147,7 @@ class _SessionScreenState extends State<SessionScreen> {
                     '${p.sleeps > 0 ? ' · ${tr('đã nghỉ ${p.sleeps} lần', '${p.sleeps}회 쉼')}' : ''}'),
             _kv(tr('Soniox (tôi)', 'Soniox (나)'), '${p.sttStatus['host']}'),
             _kv(tr('Soniox (đối tác)', 'Soniox (상대방)'), '${p.sttStatus['guest']}'),
-            _kv(tr('Model chính', '기본 모델'), '${s.settings?.primaryProvider} · ${s.settings?.primaryModel}'),
+            _kv(tr('Model chính', '기본 모델'), '${s.settings?.primaryProvider} · ${s.settings?.primaryLabel}'),
             _kv(
                 tr('Model dự phòng', '예비 모델'),
                 s.settings?.fallbackUsable == true

@@ -9,8 +9,9 @@ class AppSettings {
   String sonioxKey;
   String anthropicKey;
   String openaiKey;
+  String geminiKey;
 
-  /// 'anthropic' | 'openai'
+  /// 'soniox' (Soniox dịch thẳng từ giọng nói) | 'anthropic' | 'openai' | 'gemini'. Dự phòng: không có 'soniox'.
   String primaryProvider;
   String primaryModel;
   bool fallbackEnabled;
@@ -72,6 +73,7 @@ class AppSettings {
     this.sonioxKey = '',
     this.anthropicKey = '',
     this.openaiKey = '',
+    this.geminiKey = '',
     this.primaryProvider = 'anthropic',
     this.primaryModel = 'claude-haiku-5-5',
     this.fallbackEnabled = true,
@@ -108,21 +110,44 @@ class AppSettings {
     return null;
   }
 
-  String keyFor(String provider) => provider == 'openai' ? openaiKey : anthropicKey;
+  String keyFor(String provider) => switch (provider) {
+        'soniox' => sonioxKey,
+        'openai' => openaiKey,
+        'gemini' => geminiKey,
+        _ => anthropicKey,
+      };
+
+  /// Soniox dịch thẳng từ giọng nói (không qua model chữ).
+  bool get sonioxTranslates => primaryProvider == 'soniox';
+
+  /// Tên model chính trong nhật ký / màn hình.
+  String get primaryLabel => sonioxTranslates ? 'Soniox (dịch thẳng)' : primaryModel;
 
   /// Lý do chưa dịch được (null nếu đã đủ cài đặt).
   String? get missingSetup {
     if (sonioxKey.trim().isEmpty) return 'Chưa nhập API key Soniox (nhận dạng giọng nói).';
+    if (sonioxTranslates) return null;
     if (keyFor(primaryProvider).trim().isEmpty) {
-      return 'Chưa nhập API key ${primaryProvider == 'openai' ? 'OpenAI' : 'Anthropic'} cho model dịch chính.';
+      return 'Chưa nhập API key ${providerLabel(primaryProvider)} cho model dịch chính.';
     }
     if (primaryModel.trim().isEmpty) return 'Chưa chọn model dịch chính.';
     return null;
   }
 
+  /// Tên hãng trong thông báo (không phụ thuộc lib/translation để giữ file này độc lập).
+  static String providerLabel(String provider) => switch (provider) {
+        'soniox' => 'Soniox',
+        'openai' => 'OpenAI',
+        'gemini' => 'Google (Gemini)',
+        _ => 'Anthropic',
+      };
+
   /// Model dự phòng chỉ dùng khi đã bật, đã chọn model và có key.
   bool get fallbackUsable =>
-      fallbackEnabled && fallbackModel.trim().isNotEmpty && keyFor(fallbackProvider).trim().isNotEmpty;
+      fallbackEnabled &&
+      fallbackProvider != 'soniox' &&
+      fallbackModel.trim().isNotEmpty &&
+      keyFor(fallbackProvider).trim().isNotEmpty;
 
   static const FlutterSecureStorage _secure = FlutterSecureStorage();
 
@@ -155,6 +180,7 @@ class AppSettings {
       s.sonioxKey = await _secure.read(key: 'sonioxKey') ?? '';
       s.anthropicKey = await _secure.read(key: 'anthropicKey') ?? '';
       s.openaiKey = await _secure.read(key: 'openaiKey') ?? '';
+      s.geminiKey = await _secure.read(key: 'geminiKey') ?? '';
       s.tetherPassword = await _secure.read(key: 'tetherPassword') ?? '';
     } catch (_) {
       // Kho khóa hỏng (hiếm gặp, ví dụ sau khi khôi phục máy): coi như chưa có key
@@ -196,5 +222,6 @@ class AppSettings {
     await _secure.write(key: 'sonioxKey', value: sonioxKey.trim());
     await _secure.write(key: 'anthropicKey', value: anthropicKey.trim());
     await _secure.write(key: 'openaiKey', value: openaiKey.trim());
+    await _secure.write(key: 'geminiKey', value: geminiKey.trim());
   }
 }

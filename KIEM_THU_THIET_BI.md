@@ -1,4 +1,4 @@
-# Kiểm thử KoVi Talk trên máy thật (bản 5.31)
+# Kiểm thử KoVi Talk trên máy thật (bản 5.32)
 
 Máy chủ = điện thoại Samsung có SIM (của bạn). Máy khách = máy Samsung còn lại (không cần SIM).
 Cách nối mặc định từ bản 5.7: **Điểm phát di động** của máy chủ (xem mục 0b).
@@ -53,6 +53,10 @@ Phần lớn lỗi "tự nhiên ngừng dịch" trên Samsung là do các cài �
 | 1.17 | (5.31) Tự động + Chỉ hiện chữ, nói liền nhau không nghỉ | Chữ hiện liên tục, không có lúc ngừng nghe |
 | 1.18 | (5.31) Tự động ở quán có người nói chuyện xung quanh | Xem có dịch nhầm tiếng bàn bên không; có thì dùng Bấm nút để nói |
 | 1.19 | (5.31) Chọn 한국어 rồi Cả hai, đi hết các màn hình và Cài đặt; nhờ người Hàn đọc | Không còn chữ tiếng Việt khi chọn 한국어, câu tiếng Hàn tự nhiên |
+| 1.20 | (5.32) Cài đặt → nhập key Google, model chính Gemini (`gemini-3.5-flash-lite`) → Thử nhanh | Không dòng LỖI; chữ đầu nhanh như Claude Haiku "suy nghĩ: Tắt" |
+| 1.21 | (5.32) Model chính **Soniox – dịch thẳng**, bật dự phòng; hai máy nói chuyện 5 phút | Câu nào cũng có bản dịch; dòng nhỏ dưới câu ghi Soniox, thỉnh thoảng ghi model dự phòng; bản dịch không lệch sang câu khác |
+| 1.22 | (5.32) Như 1.21, nói một hơi hai câu liền ("Xin chào. Anh khỏe không?") | Mỗi câu nhận đúng phần dịch của nó, không câu nào ôm cả hai |
+| 1.23 | (5.32) Một máy, tự động, model chính Soniox | Câu Việt ra tiếng Hàn, câu Hàn ra tiếng Việt, không câu nào hiện bản dịch cùng ngôn ngữ với câu gốc. Gửi nhật ký để so độ trễ với Claude |
 
 ## 2. Từ phía app / người dùng
 

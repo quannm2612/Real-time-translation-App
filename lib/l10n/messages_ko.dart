@@ -185,6 +185,14 @@ const Map<String, String> koreanMessages = {
   '{0} từ chối yêu cầu (400): {1}': '{0}이(가) 요청을 거부했어요 (400): {1}',
   '{0} lỗi tạm thời ({1}): {2}': '{0} 일시적 오류 ({1}): {2}',
   'GPT quá tải (429): {0}': 'GPT 사용량이 많아요 (429): {0}',
+  'Gemini báo lỗi: {0}': 'Gemini 오류: {0}',
+  'Gemini từ chối dịch câu này ({0})': 'Gemini가 이 문장의 번역을 거부했어요 ({0})',
+  'Gemini không dịch câu này ({0})': 'Gemini가 이 문장을 번역하지 않았어요 ({0})',
+  'Tài khoản Google chưa dùng được Gemini (thanh toán / khu vực): {0}': 'Google 계정에서 아직 Gemini를 사용할 수 없어요 (결제 / 지역): {0}',
+  'Tài khoản Google hết hạn mức dùng Gemini (quota)': 'Google 계정의 Gemini 사용 한도를 다 썼어요',
+  'Gemini quá tải (429): {0}': 'Gemini 사용량이 많아요 (429): {0}',
+  'Soniox không trả bản dịch': 'Soniox가 번역을 보내지 않았어요',
+  '{0}. Bật model dự phòng trong Cài đặt để dịch bù những câu này.': '{0}. 설정에서 예비 모델을 켜면 이런 문장도 번역해요.',
 
   // ---------------- thiết bị âm thanh, chẩn đoán
   'Micro điện thoại': '휴대폰 마이크',

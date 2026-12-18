@@ -49,24 +49,30 @@ void main() {
 class _Home extends StatelessWidget {
   const _Home();
 
-  Future<void> _open(BuildContext context, {required bool auto, bool speak = true}) async {
+  Future<void> _open(BuildContext context, {required bool auto, bool speak = true, bool soniox = false}) async {
     final s = SoloSession(
-      AppSettings(),
+      AppSettings(primaryProvider: soniox ? 'soniox' : 'anthropic'),
       auto: auto,
       speakEnabled: speak,
       sttFactory: (speaker, own) => SonioxStream(
         apiKey: 'gia',
         label: speaker,
-        startRequest: buildSonioxStartRequest(languageHints: auto ? ['vi', 'ko'] : [own, 'en']),
+        startRequest: buildSonioxStartRequest(
+            languageHints: auto ? ['vi', 'ko'] : [own, 'en'],
+            translation: soniox ? sonioxTranslationConfig(target: auto ? null : (own == 'vi' ? 'ko' : 'vi')) : null),
         url: 'ws://10.0.2.2:8765',
       ),
       routerOverride: TranslationRouter(primary: _FakeTranslator()),
     );
     var printed = 0;
+    final shown = <String>{};
     var state = '';
     final t = Timer.periodic(const Duration(milliseconds: 200), (_) {
       for (; printed < s.events.length; printed++) {
         debugPrint('SOLO|${s.events[printed]}');
+      }
+      for (final c in s.captions) {
+        if (c.isFinal && shown.add(c.id)) debugPrint('SOLO|CAP|${c.modelName}|${c.sourceText} → ${c.translatedText}|${c.flags}');
       }
       final now = 'active=${s.active} reading=${s.reading} paused=${s.paused} speaking=${s.speakingId != null} captions=${s.captions.length} problems=${s.problems}';
       if (now != state) debugPrint('SOLO|STATE|${state = now}');
@@ -87,6 +93,7 @@ class _Home extends StatelessWidget {
         FilledButton(onPressed: () => _open(context, auto: true), child: const Text('TU DONG LOA')),
         FilledButton(onPressed: () => _open(context, auto: true, speak: false), child: const Text('TU DONG CHU')),
         FilledButton(onPressed: () => _open(context, auto: false), child: const Text('BAM NUT')),
+        FilledButton(onPressed: () => _open(context, auto: true, soniox: true), child: const Text('SONIOX DICH')),
         FilledButton(onPressed: () => runApp(const KoviApp()), child: const Text('APP THAT')),
       ])));
 }

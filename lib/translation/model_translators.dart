@@ -1,4 +1,4 @@
-/// Gọi model dịch của Anthropic (Claude) và OpenAI (GPT) dạng streaming, không cần thư viện ngoài.
+/// Gọi model dịch của Anthropic (Claude), OpenAI (GPT) và Google (Gemini) dạng streaming, không cần thư viện ngoài.
 ///
 /// - Prompt dùng chung (conversationSystemPrompt + buildTranslationMessage) cho mọi model.
 /// - Mỗi lần dịch là một [TranslationCall] có thể hủy giữa chừng (để chuyển sang model dự phòng).
@@ -35,7 +35,7 @@ class TranslationCall {
 }
 
 abstract class ModelTranslator {
-  /// 'anthropic' | 'openai'
+  /// 'anthropic' | 'openai' | 'gemini'
   String get provider;
   String get model;
 
@@ -519,7 +519,223 @@ class OpenAITranslator extends _HttpTranslator {
   }
 }
 
+// ---------------------------------------------------------------- Gemini
+
+/// Tham số suy nghĩ của Gemini (generationConfig.thinkingConfig). Gemini 3 trở đi dùng thinkingLevel; mức thấp nhất
+/// MINIMAL chỉ có ở các bản flash / flash-lite đời 3.x (không có ở Gemini 4, bản pro, gemini-3.8-flash) → nơi khác
+/// dùng LOW. Gemini 2.5 flash tắt hẳn được bằng thinkingBudget 0. Model không nhận thì [GeminiTranslator] tự lùi nấc.
+List<Map<String, Object?>?> geminiThinkingLadder(String model, String mode) {
+  if (mode != 'off' && mode != 'low') return const [null];
+  final m = model.toLowerCase();
+  if (m.contains('gemini-2')) {
+    return [
+      if (mode == 'off' && m.contains('flash')) {'thinkingBudget': 0},
+      null,
+    ];
+  }
+  if (!m.contains('gemini-')) return const [null];
+  final minimal = mode == 'off' &&
+      !m.contains('gemini-4') &&
+      !m.contains('pro') &&
+      !m.contains('3.8-flash') &&
+      (m.contains('flash-lite') || m.contains('flash'));
+  return [
+    if (minimal) {'thinkingLevel': 'MINIMAL'},
+    {'thinkingLevel': 'LOW'},
+    null,
+  ];
+}
+
+class GeminiTranslator extends _HttpTranslator {
+  /// 'off' | 'low' | 'default' – xem [geminiThinkingLadder]
+  final String thinkingMode;
+
+  GeminiTranslator(super.apiKey, super.model, {super.maxTokens, this.thinkingMode = 'default'});
+
+  /// Nấc suy nghĩ model đã nhận (theo tên model + mức) trong suốt lúc app chạy.
+  static final Map<String, int> _thinkingIndex = {};
+
+  String get _ladderKey => '$model|$thinkingMode';
+
+  /// Tên model không kèm tiền tố "models/" (danh sách model của Google trả về dạng "models/gemini-…").
+  String get _id => model.startsWith('models/') ? model.substring(7) : model;
+
+  @override
+  String get provider => 'gemini';
+
+  @override
+  String get displayName => 'Gemini · $_id';
+
+  @override
+  Uri get endpoint => Uri.parse(
+      'https://generativelanguage.googleapis.com/v1beta/models/${Uri.encodeComponent(_id)}:streamGenerateContent?alt=sse');
+
+  @override
+  Map<String, String> get headers => {'x-goog-api-key': apiKey};
+
+  @override
+  Map<String, Object?> body(String userMessage) {
+    final ladder = geminiThinkingLadder(model, thinkingMode);
+    final thinking = ladder[(_thinkingIndex[_ladderKey] ?? 0).clamp(0, ladder.length - 1)];
+    return {
+      'systemInstruction': {
+        'parts': [
+          {'text': conversationSystemPrompt},
+        ],
+      },
+      'contents': [
+        {
+          'role': 'user',
+          'parts': [
+            {'text': userMessage},
+          ],
+        },
+      ],
+      'generationConfig': {
+        'maxOutputTokens': maxTokens,
+        if (thinking != null) 'thinkingConfig': thinking,
+      },
+    };
+  }
+
+  /// Model không nhận mức suy nghĩ đã gửi (lỗi 400 nhắc tới thinking) → lùi một nấc rồi gọi lại ngay.
+  @override
+  bool adjustAfterError(int status, String body) {
+    if (status != 400 || !body.toLowerCase().contains('thinking')) return false;
+    final ladder = geminiThinkingLadder(model, thinkingMode);
+    final i = _thinkingIndex[_ladderKey] ?? 0;
+    if (i >= ladder.length - 1) return false;
+    _thinkingIndex[_ladderKey] = i + 1;
+    return true;
+  }
+
+  static const Set<String> _blocked = {
+    'SAFETY', 'RECITATION', 'BLOCKLIST', 'PROHIBITED_CONTENT', 'SPII', 'LANGUAGE', 'OTHER',
+  };
+
+  @override
+  String? onEvent(String? event, String data, void Function() markTruncated) {
+    final Object? m;
+    try {
+      m = jsonDecode(data);
+    } catch (_) {
+      return null;
+    }
+    if (m is! Map) return null;
+    if (m['error'] is Map) {
+      final err = m['error'] as Map;
+      final code = err['code'];
+      throw TranslationError('Gemini báo lỗi: ${err['message'] ?? data}',
+          fatal: code == 400 || code == 401 || code == 403 || code == 404);
+    }
+    final feedback = m['promptFeedback'];
+    if (feedback is Map && feedback['blockReason'] != null) {
+      throw TranslationError('Gemini từ chối dịch câu này (${feedback['blockReason']})');
+    }
+    final candidates = m['candidates'];
+    if (candidates is! List || candidates.isEmpty) return null;
+    final c = candidates.first;
+    if (c is! Map) return null;
+    final out = StringBuffer();
+    final content = c['content'];
+    final parts = content is Map ? content['parts'] : null;
+    if (parts is List) {
+      for (final p in parts) {
+        // Phần "suy nghĩ" của model (thought: true) không phải bản dịch
+        if (p is Map && p['thought'] != true && p['text'] is String) out.write(p['text']);
+      }
+    }
+    final reason = c['finishReason'];
+    if (reason == 'MAX_TOKENS') markTruncated();
+    if (out.isEmpty && _blocked.contains(reason)) {
+      throw TranslationError('Gemini không dịch câu này ($reason)');
+    }
+    return out.isEmpty ? null : out.toString();
+  }
+
+  @override
+  TranslationError classify(int status, String body) {
+    final msg = _errorMessage(body);
+    final lower = '$msg $body'.toLowerCase();
+    switch (status) {
+      case 400:
+        if (lower.contains('api_key_invalid') || lower.contains('api key not valid') || lower.contains('api key expired')) {
+          return TranslationError('API key Google (Gemini) không hợp lệ – kiểm tra trong Cài đặt', fatal: true);
+        }
+        if (lower.contains('failed_precondition') || lower.contains('billing') || lower.contains('location')) {
+          return TranslationError('Tài khoản Google chưa dùng được Gemini (thanh toán / khu vực): $msg', fatal: true);
+        }
+        return TranslationError('Gemini từ chối yêu cầu (400): $msg', fatal: true);
+      case 401:
+        return TranslationError('API key Google (Gemini) không hợp lệ – kiểm tra trong Cài đặt', fatal: true);
+      case 403:
+        return TranslationError('API key Google không có quyền dùng model $_id: $msg', fatal: true);
+      case 404:
+        return TranslationError('Sai tên model Gemini "$_id" – chọn lại trong Cài đặt', fatal: true);
+      case 429:
+        if (lower.contains('limit: 0') || lower.contains('billing')) {
+          return TranslationError('Tài khoản Google hết hạn mức dùng Gemini (quota)', fatal: true);
+        }
+        return TranslationError('Gemini quá tải (429): $msg');
+      default:
+        return TranslationError('Gemini lỗi tạm thời ($status): $msg');
+    }
+  }
+
+  static const List<String> _excluded = [
+    'embedding', 'image', 'tts', 'live', 'audio', 'aqa', 'robotics', 'computer-use', 'translate', 'vision', 'veo',
+    'imagen', 'learnlm', 'nano-banana',
+  ];
+
+  @override
+  Future<List<ModelInfo>> listModels() async {
+    final items = <ModelInfo>[];
+    String? page;
+    for (var round = 0; round < 5; round++) {
+      final q = page == null ? '' : '&pageToken=${Uri.encodeQueryComponent(page)}';
+      final json = await getJson(Uri.parse('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000$q'));
+      for (final m in (json['models'] as List?) ?? const []) {
+        if (m is! Map) continue;
+        final name = '${m['name']}';
+        final id = name.startsWith('models/') ? name.substring(7) : name;
+        final methods = m['supportedGenerationMethods'];
+        if (!id.startsWith('gemini-') || _excluded.any(id.contains)) continue;
+        if (methods is List && !methods.contains('generateContent')) continue;
+        items.add(ModelInfo(id, '${m['displayName'] ?? id}', recommended: id.contains('flash-lite')));
+      }
+      page = json['nextPageToken'] as String?;
+      if (page == null || page.isEmpty) break;
+    }
+    // Mới trước (tên lớn hơn), model nhanh lên đầu
+    items.sort((a, b) => a.recommended == b.recommended ? b.id.compareTo(a.id) : (a.recommended ? -1 : 1));
+    return items;
+  }
+}
+
+/// Hãng dịch có thể chọn. 'soniox' = Soniox dịch thẳng từ giọng nói (không qua model chữ) – chỉ làm model chính.
+const List<String> translationProviders = ['soniox', 'anthropic', 'openai', 'gemini'];
+
+/// Hãng dùng model chữ (gọi qua [createTranslator]).
+const List<String> textModelProviders = ['anthropic', 'openai', 'gemini'];
+
+/// Model gợi sẵn khi đổi hãng.
+const Map<String, String> suggestedModels = {
+  'anthropic': 'claude-haiku-5-5',
+  'openai': 'gpt-6-luna',
+  'gemini': 'gemini-3.5-flash-lite',
+};
+
+/// Tên hãng trong thông báo.
+String providerName(String provider) => switch (provider) {
+      'soniox' => 'Soniox',
+      'openai' => 'OpenAI',
+      'gemini' => 'Google (Gemini)',
+      _ => 'Anthropic',
+    };
+
 ModelTranslator createTranslator(String provider, String apiKey, String model, {String thinkingMode = 'default'}) =>
-    provider == 'openai'
-        ? OpenAITranslator(apiKey, model)
-        : AnthropicTranslator(apiKey, model, thinkingMode: thinkingMode);
+    switch (provider) {
+      'openai' => OpenAITranslator(apiKey, model),
+      'gemini' => GeminiTranslator(apiKey, model, thinkingMode: thinkingMode),
+      _ => AnthropicTranslator(apiKey, model, thinkingMode: thinkingMode),
+    };
