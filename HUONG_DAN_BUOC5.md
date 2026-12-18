@@ -348,6 +348,39 @@ không phải lúc đọc.
   câu 1, 5, 6; câu chờ quá hạn bị bỏ; tạm dừng bỏ câu chờ; bộ đọc không báo gì vẫn không kẹt) – tổng 201/201 (dart analyze không lỗi).
 - Chưa thử trên máy thật: mục 2.24 trong KIEM_THU_THIET_BI.md.
 
+## Bản 5.31 – một máy tự động nghe, màn hình đầu mới, hiển thị Việt / Hàn / cả hai
+- **Một máy, tự động** (SoloSession auto: true). Không có nút nói: một luồng Soniox gợi ý cả vi + ko (HostPipeline.autoLanguage), người
+  nói suy ra từ ngôn ngữ của câu; đổi ngôn ngữ giữa chừng thì tách thành hai câu; câu toàn tiếng Anh bị bỏ.
+- **Đọc ra loa thì không nghe.** Chờ im lặng 1 giây (quietBeforeSpeech) → tắt nghe → đọc → chờ 0,5 giây (listenAfterSpeech) → nghe
+  lại. Tiếng ồn kéo dài 3 giây mà không ra chữ thì vẫn đọc. Chỉ hiện chữ: nghe liên tục. Đổi được giữa chừng.
+- **Màn hình:** home_screen.dart (một câu hỏi: mấy điện thoại), setup_screens.dart (một máy / vai trò / chuẩn bị máy chủ / máy khách).
+  Cài đặt mở được thẳng tới mục cần nhập (SettingsSection).
+- **Ngôn ngữ hiển thị** (lib/l10n). Chữ cố định: tr(vi, ko). Thông báo của phần xử lý luôn tạo bằng tiếng Việt (nhật ký giữ tiếng Việt), chỉ
+  dịch lúc hiện bằng loc() theo mẫu trong messages_ko.dart. Thêm thông báo mới thì thêm mẫu: test/l10n_test.dart báo nếu thiếu.
+  Thông báo gửi sang máy khách có thêm trường 'vi'; trường 'text' vẫn là tiếng Hàn cho máy khách bản cũ.
+- **Sửa lỗi bộ đọc** (TtsEngine.prepare): dịch vụ đọc bị Android tắt thì setLanguage trả "không hỗ trợ ngôn ngữ", app báo nhầm là thiếu
+  giọng và chế độ một máy câm luôn. Giờ nhận ra (danh sách giọng là null), tạo lại bộ đọc rồi đọc tiếp.
+- Test: sim_test/solo_auto_test.dart (12), test/l10n_test.dart, test/widget_test.dart (mọi màn hình × 3 ngôn ngữ trên cỡ 360×640). Bộ đầy
+  đủ 318/318, `flutter test` 106/106. Máy ảo Android 17 (Soniox giả): tự động, chạm dừng đọc, tạm dừng, xuống nền, xoay ngang, tắt
+  hẳn dịch vụ đọc giữa phiên.
+- **Chưa thử với key thật và máy thật:** mục 1.12–1.19 trong KIEM_THU_THIET_BI.md. Chữ tiếng Hàn chưa có người Hàn đọc lại.
+
+## Bản 5.30 – nói chuyện trên một máy (không tai nghe, không máy thứ hai)
+Hai người dùng chung một điện thoại, nói lần lượt, bản dịch đọc ra loa ngoài. Màn hình đầu → "Nói chuyện trên một máy".
+- lib/link/solo_session.dart + lib/screens/solo_screen.dart (mới). Nhận dạng / dịch dùng lại HostPipeline, cả hai người ở chế độ
+  "Giữ để nói": ngôn ngữ biết chắc từ nút được bấm, không phải đoán.
+- Nút nói: chạm để bắt đầu, chạm lại để kết thúc; hoặc giữ rồi buông. Quên tắt: 10 giây không nghe thấy chữ nào thì tự kết thúc.
+- Chỉ đọc khi không ai đang nói. Câu dịch xong giữa lượt được giữ tới lúc buông nút. Người kia bấm nói → bỏ phần chưa đọc;
+  chính người nói bấm tiếp → đọc lại sau khi nói xong.
+- HostPipeline.sharedPhone: bỏ quy tắc chống vọng. Nếu giữ thì câu chào đáp lại giống bản dịch vừa đọc ("안녕하세요") bị bỏ mất.
+- AudioEngine: audioStart thêm tham số `speaker` – luôn dùng loa ngoài + micro điện thoại, kể cả khi đang nối tai nghe.
+- TtsEngine: đổi ngôn ngữ thì quên giọng đã nhớ (nếu không, sau khi bộ đọc khởi tạo lại, câu Hàn bị đọc bằng giọng Việt).
+- soniox.dart (cả chế độ hai máy): buông nút khi Soniox chưa nối xong → lệnh chốt câu được gửi sau âm thanh chờ, trước đây bị mất.
+- Chỉ xin quyền micro; không chạy dịch vụ nền: xuống nền là tắt micro và Soniox. Để không quá "Tự nghỉ" phút thì đóng Soniox.
+- Test: sim_test/solo_test.dart (11), bộ đầy đủ 302/302; test/solo_screen_test.dart. Máy ảo (tool/emulator_crash_test/solo_main.dart,
+  Soniox và model giả): nói hai chiều, chen ngang, Home rồi mở lại, cuộc gọi đến, mất mạng, xoay ngang, kết thúc – không crash.
+- **Chưa thử với key thật và điện thoại thật:** mục 1.12–1.14 trong KIEM_THU_THIET_BI.md.
+
 ## Bản 5.29 – dịch theo ngữ cảnh, xưng hô đúng, nhanh hơn; gộp hai bản 5.28
 Số liệu dưới đây lấy từ 1.063 câu của 5 phiên máy chủ trong nhật ký thật 29/11 (bản 5.20, Soniox v5, claude-haiku-5-5).
 - **Dịch theo ngữ cảnh.** Trước đây mỗi câu được dịch riêng lẻ. Giờ gửi kèm tối đa 4 câu vừa nói trong 60 giây, ghi rõ ai nói.

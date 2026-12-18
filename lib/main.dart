@@ -4,6 +4,7 @@ import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/material.dart';
 
+import 'l10n/ui_lang_store.dart';
 import 'native/native_bridge.dart';
 import 'screens/home_screen.dart';
 import 'ui/kovi_theme.dart';
@@ -25,7 +26,7 @@ Future<void> _recordError(String source, Object error, StackTrace? stack) async 
 }
 
 void main() {
-  runZonedGuarded(() {
+  runZonedGuarded(() async {
     WidgetsFlutterBinding.ensureInitialized();
     FlutterError.onError = (details) {
       FlutterError.presentError(details);
@@ -35,6 +36,7 @@ void main() {
       unawaited(_recordError('nền', error, stack));
       return true;
     };
+    await loadUiLang(PlatformDispatcher.instance.locale.languageCode);
     runApp(const KoviApp());
   }, (error, stack) => unawaited(_recordError('zone', error, stack)));
 }

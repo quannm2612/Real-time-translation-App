@@ -155,9 +155,13 @@ class AudioEngine(
     /** "communication" (lọc ồn + khử vọng của chế độ đàm thoại) hoặc "recognition" (âm thanh gốc cho nhận dạng) */
     private var sourceMode = "communication"
 
+    /** Chế độ một máy (hai người dùng chung điện thoại): luôn dùng loa ngoài + micro điện thoại, kể cả khi có tai nghe. */
+    private var forceSpeaker = false
+
     @SuppressLint("MissingPermission")
-    fun start(source: String = "communication"): Map<String, Any?> {
+    fun start(source: String = "communication", speaker: Boolean = false): Map<String, Any?> {
         sourceMode = if (source == "recognition") "recognition" else "communication"
+        forceSpeaker = speaker
         handler.removeCallbacks(retryStart)
         if (running) return route()
         am.mode = AudioManager.MODE_IN_COMMUNICATION
@@ -258,7 +262,7 @@ class AudioEngine(
         restarts++
         try { stop() } catch (e: Exception) { Log.w(TAG, "stop trước khi mở lại", e) }
         try {
-            start(sourceMode)
+            start(sourceMode, forceSpeaker)
             failedRestarts = 0
             onState("audio_restarted:$reason")
         } catch (e: Exception) {
@@ -456,6 +460,10 @@ class AudioEngine(
 
     /** Watchdog (mỗi 2 giây): tai nghe đã sẵn sàng mà máy vẫn dùng loa điện thoại → tự chuyển sang tai nghe. */
     private fun ensureHeadset() {
+        if (forceSpeaker) {
+            selectDevice() // đang đúng loa ngoài thì không làm gì
+            return
+        }
         val now = System.currentTimeMillis()
         val onHeadset = isHeadset(currentOutput())
         if (onHeadset) {
@@ -647,7 +655,11 @@ class AudioEngine(
             val current = am.communicationDevice
             val preferred = devices.firstOrNull { it.id == preferredDeviceId }
             val priority = headsetPriority + AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
-            val ordered = listOfNotNull(preferred) + priority.mapNotNull { type -> devices.firstOrNull { it.type == type } }
+            val ordered = if (forceSpeaker) {
+                devices.filter { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+            } else {
+                listOfNotNull(preferred) + priority.mapNotNull { type -> devices.firstOrNull { it.type == type } }
+            }
             for (device in ordered) {
                 if (current != null && current.id == device.id) return // đã đúng thiết bị
                 if (am.setCommunicationDevice(device)) {
@@ -660,7 +672,7 @@ class AudioEngine(
             val outputs = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
             val hasBluetooth = outputs.any { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO }
             val hasWired = outputs.any { it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET }
-            if (hasBluetooth) {
+            if (hasBluetooth && !forceSpeaker) {
                 // Bản cũ: cờ usedLegacySco còn từ lần nối trước → tai nghe nối lại thì không bật lại SCO,
                 // còn loa ngoài đã bật lúc tai nghe ngắt thì vẫn bật (loa ngoài lấn SCO).
                 if (usedLegacySco && am.isBluetoothScoOn) return
@@ -678,7 +690,7 @@ class AudioEngine(
                     am.stopBluetoothSco()
                     usedLegacySco = false
                 }
-                if (!hasWired) {
+                if (!hasWired || forceSpeaker) {
                     am.isSpeakerphoneOn = true
                     if (!usedLegacySpeaker) onState("device:Loa ngoài điện thoại")
                     usedLegacySpeaker = true

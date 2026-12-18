@@ -62,6 +62,12 @@ class AppSettings {
   /// 0 = không tự nghỉ.
   int autoSleepMin;
 
+  /// Một máy: 'auto' (tự nghe cả hai người) | 'button' (bấm nút để nói) – lựa chọn lần trước.
+  String soloMode;
+
+  /// Một máy: đọc bản dịch ra loa (false = chỉ hiện chữ).
+  bool soloSpeak;
+
   AppSettings({
     this.sonioxKey = '',
     this.anthropicKey = '',
@@ -86,6 +92,8 @@ class AppSettings {
     this.tetherPassword = '',
     this.tetherSecurity = 'wpa2',
     this.autoSleepMin = 5,
+    this.soloMode = 'auto',
+    this.soloSpeak = true,
   });
 
   bool get tetherMode => linkMode == 'tether';
@@ -140,6 +148,8 @@ class AppSettings {
       tetherSsid: p.getString('tetherSsid') ?? '',
       tetherSecurity: p.getString('tetherSecurity') ?? 'wpa2',
       autoSleepMin: p.getInt('autoSleepMin') ?? 5,
+      soloMode: p.getString('soloMode') ?? 'auto',
+      soloSpeak: p.getBool('soloSpeak') ?? true,
     );
     try {
       s.sonioxKey = await _secure.read(key: 'sonioxKey') ?? '';
@@ -150,6 +160,15 @@ class AppSettings {
       // Kho khóa hỏng (hiếm gặp, ví dụ sau khi khôi phục máy): coi như chưa có key
     }
     return s;
+  }
+
+  /// Nhớ lựa chọn của chế độ một máy (lưu ngay khi chọn, không qua màn hình Cài đặt).
+  Future<void> saveSolo() async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.setString('soloMode', soloMode);
+      await p.setBool('soloSpeak', soloSpeak);
+    } catch (_) {}
   }
 
   Future<void> save() async {

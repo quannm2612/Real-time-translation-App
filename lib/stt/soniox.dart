@@ -375,6 +375,10 @@ class SonioxStream implements SttSource {
   final List<Uint8List> _backlog = [];
   static const int _maxBacklogChunks = 30;
 
+  /// "Chốt câu" được gọi lúc chưa nối xong mà đang có âm thanh chờ (bấm nói một câu ngắn rồi buông khi Soniox còn
+  /// đang nối): gửi ngay sau phần âm thanh đó. Thiếu nó thì câu không bao giờ được chốt.
+  bool _finalizeBacklog = false;
+
   bool get connected => _connected;
 
   /// Tổng số byte âm thanh đã gửi lên Soniox (để biết dung lượng dữ liệu di động đã dùng)
@@ -671,7 +675,8 @@ class SonioxStream implements SttSource {
       _heldMs += chunk.length ~/ 32;
     }
     _backlog.clear();
-    if (pendingFinalize != null) _held.add(pendingFinalize);
+    if (pendingFinalize != null || _finalizeBacklog) _held.add(jsonEncode({'type': 'finalize'}));
+    _finalizeBacklog = false;
     _pump();
     _lastSent = DateTime.now();
     var current = ws;
@@ -1061,7 +1066,13 @@ class SonioxStream implements SttSource {
 
   /// Chốt ngay mọi chữ đã nói (chế độ "Giữ để nói"). Soniox trả token "<fin>".
   @override
-  void finalize() => _sendText(jsonEncode({'type': 'finalize'}));
+  void finalize() {
+    if (_running && (!_connected || _ws == null) && _backlog.isNotEmpty) {
+      _finalizeBacklog = true;
+      return;
+    }
+    _sendText(jsonEncode({'type': 'finalize'}));
+  }
 
   void _sendText(String text) {
     // Còn âm thanh chờ gửi: lệnh đi sau nó (chốt câu phải tới SAU phần cuối câu)

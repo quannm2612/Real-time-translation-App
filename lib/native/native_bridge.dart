@@ -92,8 +92,8 @@ class NativeBridge {
 
   /// Bật dịch vụ chạy nền (thông báo thường trực, giữ CPU và Wi-Fi).
   /// [wifiScan]: máy khách dùng Điểm phát di động – cho phép dò lại Wi-Fi cả khi tắt màn hình.
-  static Future<bool> serviceStart(String text, {bool wifiScan = false}) async =>
-      (await _method.invokeMethod<bool>('serviceStart', {'text': text, 'wifi_scan': wifiScan})) ?? false;
+  static Future<bool> serviceStart(String text, {bool wifiScan = false, String? stopLabel}) async =>
+      (await _method.invokeMethod<bool>('serviceStart', {'text': text, 'wifi_scan': wifiScan, 'stop': stopLabel})) ?? false;
 
   static Future<void> serviceStop() => _method.invokeMethod<void>('serviceStop');
 
@@ -212,11 +212,22 @@ class NativeBridge {
     }
   }
 
+  /// Chỉ xin quyền micro (chế độ một máy).
+  static Future<bool> requestMicPermission() async {
+    try {
+      return (await _method.invokeMethod<bool>('requestMicPermission')) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   static Future<void> keepScreenOn(bool on) => _method.invokeMethod<void>('keepScreenOn', on);
 
   /// source: 'communication' (lọc ồn + khử vọng) hoặc 'recognition' (âm thanh gốc, thường nhận dạng tốt hơn)
-  static Future<AudioRoute> audioStart([String source = 'communication']) async =>
-      AudioRoute.fromMap(await _method.invokeMethod<Map<Object?, Object?>>('audioStart', source));
+  /// [speaker]: luôn dùng loa ngoài và micro điện thoại, kể cả khi đang nối tai nghe (chế độ một máy).
+  static Future<AudioRoute> audioStart([String source = 'communication', bool speaker = false]) async =>
+      AudioRoute.fromMap(await _method
+          .invokeMethod<Map<Object?, Object?>>('audioStart', {'source': source, 'speaker': speaker}));
 
   static Future<void> audioStop() => _method.invokeMethod<void>('audioStop');
 

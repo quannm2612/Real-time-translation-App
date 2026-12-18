@@ -157,8 +157,13 @@ class TtsEngine(context: Context, private val onEvent: (Map<String, Any?>) -> Un
 
     /** Chọn ngôn ngữ đọc. Trả về "ok", "missing_data", "not_supported" hoặc "no_engine". */
     fun prepare(lang: String, reply: (String) -> Unit) {
+        // Chế độ một máy đổi qua lại hai ngôn ngữ: giọng đã nhớ là của ngôn ngữ kia thì không được đặt lại sau khi
+        // khởi tạo lại bộ đọc (câu tiếng Hàn sẽ bị đọc bằng giọng Việt)
+        if (lang != lastLang) lastVoice = null
         lastLang = lang
-        val run: (Boolean) -> Unit = { ok ->
+        var retried = false
+        lateinit var run: (Boolean) -> Unit
+        run = { ok ->
             val t = tts
             if (!ok || t == null) {
                 reply("no_engine")
@@ -168,14 +173,23 @@ class TtsEngine(context: Context, private val onEvent: (Map<String, Any?>) -> Un
                 } catch (e: Exception) {
                     TextToSpeech.ERROR
                 }
-                reply(
-                    when (code) {
-                        TextToSpeech.LANG_MISSING_DATA -> "missing_data"
-                        TextToSpeech.LANG_NOT_SUPPORTED -> "not_supported"
-                        TextToSpeech.ERROR -> "no_engine"
-                        else -> "ok"
-                    }
-                )
+                // Dịch vụ đọc bị Android tắt thì setLanguage cũng trả "không hỗ trợ ngôn ngữ"; khi đó danh sách giọng
+                // là null. Nối lại rồi thử một lần nữa, đừng báo nhầm là máy thiếu giọng.
+                val lost = code < 0 && code != TextToSpeech.LANG_MISSING_DATA &&
+                    (try { t.voices } catch (e: Exception) { null }) == null
+                if (lost && !retried) {
+                    retried = true
+                    reinit("mất kết nối với dịch vụ đọc", run)
+                } else {
+                    reply(
+                        when {
+                            lost || code == TextToSpeech.ERROR -> "no_engine"
+                            code == TextToSpeech.LANG_MISSING_DATA -> "missing_data"
+                            code == TextToSpeech.LANG_NOT_SUPPORTED -> "not_supported"
+                            else -> "ok"
+                        }
+                    )
+                }
             }
         }
         when {

@@ -48,32 +48,34 @@ class DeviceHealth {
   /// Chữ cảnh báo chỉ đổi khi trạng thái đổi hoặc pin tụt thêm 5%.
   String get signature => lowBattery ? 'L${(level ?? 0) ~/ 5}' : '';
 
-  /// Cảnh báo trên chính máy này (máy chủ: tiếng Việt).
-  String? ownVi() {
+  // Mọi câu ở đây là tiếng Việt; màn hình đổi sang ngôn ngữ đang chọn lúc hiện lên (lib/l10n).
+
+  /// Cảnh báo trên chính máy này (máy chủ).
+  String? ownOnHost() {
     final parts = <String>[
       if (lowBattery) 'Pin máy này còn ${level ?? '?'}% – cắm sạc dự phòng. Hết pin là hai máy mất kết nối.',
     ];
     return parts.isEmpty ? null : parts.join('\n');
   }
 
-  /// Cảnh báo trên chính máy này (máy khách: tiếng Hàn).
-  String? ownKo() {
+  /// Cảnh báo trên chính máy này (máy khách).
+  String? ownOnGuest() {
     final parts = <String>[
-      if (lowBattery) '이 휴대폰 배터리가 ${level ?? '?'}% 남았어요. 충전기를 연결해 주세요.',
+      if (lowBattery) 'Pin máy này còn ${level ?? '?'}% – hãy cắm sạc.',
     ];
     return parts.isEmpty ? null : parts.join('\n');
   }
 
-  /// Máy chủ báo cho máy khách (tiếng Hàn).
-  String? hostForGuestKo() {
+  /// Máy chủ báo cho máy khách biết.
+  String? hostForGuest() {
     final parts = <String>[
-      if (lowBattery) '상대방 휴대폰(통역 기기) 배터리가 ${level ?? '?'}% 남았어요. 꺼지면 통역이 멈춰요.',
+      if (lowBattery) 'Máy chủ: pin còn ${level ?? '?'}%. Hết pin là ngừng dịch.',
     ];
     return parts.isEmpty ? null : parts.join('\n');
   }
 
-  /// Máy khách báo cho máy chủ (tiếng Việt).
-  String? guestForHostVi() {
+  /// Máy khách báo cho máy chủ biết.
+  String? guestForHost() {
     final parts = <String>[
       if (lowBattery) 'Máy khách: pin còn ${level ?? '?'}% – nhắc người kia cắm sạc.',
     ];

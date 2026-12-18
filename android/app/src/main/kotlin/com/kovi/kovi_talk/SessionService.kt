@@ -28,6 +28,7 @@ class SessionService : Service() {
         private const val NOTIFICATION_ID = 7101
         const val EXTRA_TEXT = "text"
         private const val EXTRA_WIFI_SCAN = "wifi_scan"
+        private const val EXTRA_STOP = "stop"
         const val ACTION_STOP = "com.kovi.kovi_talk.STOP"
 
         /** Kiểu chạy nền đang dùng ("microphone" | "connected_device" | "plain"), null = chưa chạy. */
@@ -50,13 +51,14 @@ class SessionService : Service() {
          * Bật dịch vụ. Trả về false nếu Android không cho (ví dụ app đang ở nền trên Android 12+).
          * [wifiScan]: máy khách cần dò lại điểm phát cả khi tắt màn hình (xem [startForegroundSafely]).
          */
-        fun start(context: Context, text: String, wifiScan: Boolean = false): Boolean {
+        fun start(context: Context, text: String, wifiScan: Boolean = false, stopLabel: String? = null): Boolean {
             pendingStop = false
             starting = true
             startingSinceMs = System.currentTimeMillis()
             return try {
                 context.startForegroundService(
                     Intent(context, SessionService::class.java).putExtra(EXTRA_TEXT, text).putExtra(EXTRA_WIFI_SCAN, wifiScan)
+                        .putExtra(EXTRA_STOP, stopLabel)
                 )
                 true
             } catch (e: Exception) {
@@ -108,7 +110,7 @@ class SessionService : Service() {
         }
         val text = intent?.getStringExtra(EXTRA_TEXT) ?: "Đang dịch hội thoại"
         val notification = try {
-            buildNotification(text)
+            buildNotification(text, intent?.getStringExtra(EXTRA_STOP) ?: "Kết thúc")
         } catch (e: Exception) {
             Log.w(TAG, "buildNotification", e)
             Notification.Builder(this, CHANNEL_ID).setSmallIcon(android.R.drawable.ic_btn_speak_now).build()
@@ -178,11 +180,11 @@ class SessionService : Service() {
         return null
     }
 
-    private fun buildNotification(text: String): Notification {
+    private fun buildNotification(text: String, stopLabel: String): Notification {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (nm.getNotificationChannel(CHANNEL_ID) == null) {
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "Phiên dịch đang chạy", NotificationManager.IMPORTANCE_LOW)
+                NotificationChannel(CHANNEL_ID, "Phiên dịch đang chạy · 통역 중", NotificationManager.IMPORTANCE_LOW)
             )
         }
         val open = PendingIntent.getActivity(
@@ -199,7 +201,7 @@ class SessionService : Service() {
         )
         val stopAction = Notification.Action.Builder(
             android.graphics.drawable.Icon.createWithResource(this, android.R.drawable.ic_menu_close_clear_cancel),
-            "Kết thúc",
+            stopLabel,
             stop,
         ).build()
         return Notification.Builder(this, CHANNEL_ID)

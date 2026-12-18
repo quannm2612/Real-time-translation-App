@@ -120,6 +120,23 @@ Map<String, Object?> tokenMsg(String text, {bool isFinal = true, String lang = '
     };
 
 void main() {
+  test('bấm nói một câu ngắn rồi buông khi Soniox CHƯA nối xong: âm thanh được gửi bù, rồi mới tới lệnh chốt câu', () async {
+    final server = FakeSoniox()..upgradeDelay = const Duration(milliseconds: 400);
+    final got = <String>[];
+    server.onMessage = (ws, index, m) => got.add(m is String ? m : 'audio');
+    await server.start();
+    final stt = SonioxStream(apiKey: 'k', label: 'host', startRequest: const {'model': 'x'}, url: server.url)..start();
+    stt
+      ..sendAudio(Uint8List(3200))
+      ..sendAudio(Uint8List(3200))
+      ..finalize();
+    await waitFor(() => got.any((m) => m.contains('finalize')));
+    expect(got.skip(1).take(3), ['audio', 'audio', contains('finalize')]);
+    expect(got.where((m) => m.contains('finalize')).length, 1);
+    await stt.stop();
+    await server.close();
+  });
+
   group('Soniox chập chờn', () {
     test('mạng chết lặng (không lỗi, không đóng) → tự phát hiện bằng ping và nối lại', () async {
       final server = FakeSoniox();

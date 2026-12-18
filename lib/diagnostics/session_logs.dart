@@ -28,7 +28,7 @@ class SessionLog {
     String two(int n) => n.toString().padLeft(2, '0');
     final mins = end.difference(start).inMinutes;
     return '${two(start.day)}/${two(start.month)} ${two(start.hour)}:${two(start.minute)} · '
-        '${isHost ? 'máy chủ' : 'máy khách'} · ${mins < 1 ? 'dưới 1 phút' : '$mins phút'}';
+        '${name.startsWith('su_kien_mot_may') ? 'một máy' : (isHost ? 'máy chủ' : 'máy khách')} · ${mins < 1 ? 'dưới 1 phút' : '$mins phút'}';
   }
 }
 

@@ -33,6 +33,16 @@ const Map<String, String> vietnameseAddressLabels = {
   'auto': 'Tự động theo ngữ cảnh',
 };
 
+/// Các lựa chọn trên, hiện trong Cài đặt bằng tiếng Hàn.
+const Map<String, String> vietnameseAddressLabelsKo = {
+  'anh_em': '나는 anh(오빠), 상대방은 em',
+  'em_anh': '나는 em, 상대방은 anh(오빠)',
+  'minh_ban': 'mình – bạn (중립)',
+  'to_cau': 'tớ – cậu (친구)',
+  'tao_may': 'tao – mày (아주 친한 친구)',
+  'auto': '문맥에 따라 자동',
+};
+
 /// (người nói tự xưng, gọi người nghe) trong tiếng Việt; null = tự động.
 (String, String)? addressPair(String address, {required bool speakerIsHost}) => switch (address) {
       'anh_em' => speakerIsHost ? ('anh', 'em') : ('em', 'anh'),

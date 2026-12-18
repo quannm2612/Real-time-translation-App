@@ -1,11 +1,16 @@
-# KoVi Talk – Hướng dẫn cài đặt và sử dụng (bản 5.29)
+# KoVi Talk – Hướng dẫn cài đặt và sử dụng (bản 5.31)
 
-KoVi Talk dịch hội thoại trực tiếp Việt ↔ Hàn bằng **hai điện thoại**, mỗi người đeo **một tai nghe Bluetooth**:
+KoVi Talk dịch hội thoại trực tiếp Việt ↔ Hàn. Có hai cách dùng: **một điện thoại** đặt giữa hai người (mục 5.4), hoặc
+**hai điện thoại**, mỗi người đeo **một tai nghe Bluetooth**:
 
 - **Máy chủ** – máy của bạn (có SIM, có internet). Máy này nhận dạng giọng nói (Soniox), dịch (Claude / GPT) và
   phát Điểm phát di động cho máy kia nối vào. Bạn nghe bản dịch **tiếng Việt**.
 - **Máy khách** – máy đưa cho đối tác người Hàn (không cần SIM, không cần cài đặt gì trong app). Máy này chỉ thu
-  tiếng và đọc bản dịch **tiếng Hàn**. Màn hình máy khách hiện bằng tiếng Hàn.
+  tiếng và đọc bản dịch **tiếng Hàn**.
+
+**Ngôn ngữ hiển thị:** đầu màn hình chính có **Tiếng Việt | 한국어 | Cả hai**. Chọn riêng trên từng máy, đổi lúc nào cũng
+được, chỉ đổi chữ của app chứ không đổi ai nói tiếng gì. Lần đầu mở app: điện thoại đang dùng tiếng Hàn thì hiện tiếng
+Hàn, còn lại hiện tiếng Việt.
 
 Hai máy nối với nhau qua Wi-Fi (Điểm phát di động của máy chủ), không cần mạng ngoài. Chỉ máy chủ cần internet.
 
@@ -36,7 +41,7 @@ Hai máy nối với nhau qua Wi-Fi (Điểm phát di động của máy chủ),
 | 2 tai nghe Bluetooth có micro | Mỗi máy một tai nghe. Tai nghe phải hỗ trợ **gọi điện** (có micro). |
 | API key **Soniox** | Nhận dạng giọng nói. Tạo tại console.soniox.com. |
 | API key **Anthropic** (Claude) và/hoặc **OpenAI** (GPT) | Dịch. Nên có cả hai: một làm model chính, một làm dự phòng. Tạo tại console.anthropic.com / platform.openai.com. |
-| File `KoVi_Talk_5.29.apk` | Tự dựng từ mã nguồn (xem mục 2.0). File APK không nằm trong repo. |
+| File `KoVi_Talk_5.31.apk` | Tự dựng từ mã nguồn (xem mục 2.0). File APK không nằm trong repo. |
 
 ---
 
@@ -58,7 +63,7 @@ File cài nằm ở `build/app/outputs/flutter-apk/app-release.apk`. Hoặc ch�
 
 ### Cách A – không cần cáp (dễ nhất)
 
-1. Gửi file `KoVi_Talk_5.29.apk` sang điện thoại: qua Zalo ("Cloud của tôi"), Google Drive, Quick Share, hoặc cắm
+1. Gửi file `KoVi_Talk_5.31.apk` sang điện thoại: qua Zalo ("Cloud của tôi"), Google Drive, Quick Share, hoặc cắm
    cáp USB rồi chép vào thư mục **Download**.
 2. Trên điện thoại mở **My Files / File của bạn** → **Tải về (Download)** → bấm vào file APK.
 3. Android hỏi "Cài đặt ứng dụng không rõ nguồn gốc" → **Cài đặt** → bật **Cho phép từ nguồn này** → quay lại →
@@ -74,7 +79,7 @@ chạy trên máy tính:
 
 ```powershell
 # Chạy trong thư mục project
-& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r "apk\KoVi_Talk_5.29.apk"
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r "apk\KoVi_Talk_5.31.apk"
 ```
 
 ### Nếu báo "Ứng dụng chưa được cài đặt" / "xung đột với gói hiện có"
@@ -99,7 +104,7 @@ App xin các quyền sau – bấm **Cho phép** hết (trên cả hai máy):
 | Thông báo | Thông báo "đang dịch" khi khóa màn hình (không có thì Android có thể tắt app chạy nền) |
 | Camera (máy khách) | Quét mã QR |
 
-Kiểm tra đúng bản: màn hình đầu → nút 🐞 **Gửi nhật ký lỗi** → trong file có ghi `5.29`.
+Kiểm tra đúng bản: màn hình đầu → ⋮ → **Gửi nhật ký lỗi** → trong file có ghi `5.31`.
 
 ---
 
@@ -111,7 +116,7 @@ Kiểm tra đúng bản: màn hình đầu → nút 🐞 **Gửi nhật ký lỗ
 ### 3.1. Pin – để Samsung không "cho app ngủ" (CẢ HAI máy, quan trọng nhất)
 
 1. Cài đặt → **Ứng dụng** → **KoVi Talk** → **Pin** → chọn **Không hạn chế**.
-   (Màn hình đầu của app hiện thẻ cam "App đang bị tối ưu pin" nếu chưa làm – bấm vào là tới đúng chỗ.)
+   (Màn hình chuẩn bị Máy chủ / Máy khách có mục **Chạy nền** màu vàng nếu chưa làm – bấm vào là tới đúng chỗ.)
 2. Cài đặt → **Pin** (hoặc Chăm sóc thiết bị → Pin) → **Giới hạn sử dụng nền** →
    **Ứng dụng không bao giờ ngủ** → **+** → thêm **KoVi Talk**.
 3. Kiểm tra KoVi Talk **không** nằm trong "Ứng dụng ngủ" / "Ứng dụng ngủ sâu".
@@ -243,7 +248,7 @@ ký.
 | Đọc ra loa điện thoại khi không có tai nghe | Tắt (mặc định) – tránh đọc to giữa đường và tiếng vọng. |
 | File từ khóa (glossary.csv) | Tùy chọn: thuật ngữ chuyên ngành, tên riêng (cột `ko`, `vi`, `ghi_chu`). Giúp nhận dạng và dịch đúng. |
 
-Bấm **Lưu cài đặt**. Màn hình đầu hết thẻ "Máy chủ chưa dịch được…" là đủ.
+Bấm **Lưu cài đặt**. Màn hình **Hai điện thoại → Máy chủ** có dấu ✓ xanh ở API key và Điểm phát di động là đủ.
 
 ---
 
@@ -252,9 +257,11 @@ Bấm **Lưu cài đặt**. Màn hình đầu hết thẻ "Máy chủ chưa dị
 ### 5.1. Bắt đầu
 
 1. **Cả hai máy:** đeo tai nghe Bluetooth (đã nối với điện thoại).
-2. **Máy chủ:** bật **Dữ liệu di động** và **Điểm phát di động** → mở KoVi Talk → **Máy chủ (hiện mã QR)**.
+2. **Máy chủ:** bật **Dữ liệu di động** và **Điểm phát di động** → mở KoVi Talk → **Hai điện thoại** → **Máy chủ** →
+   kiểm tra các mục chuẩn bị → **Tạo mã QR**.
    Màn hình hiện mã QR và "Đang chờ máy khách quét mã…".
-3. **Máy khách:** bật **Wi-Fi** → mở KoVi Talk → **Máy khách (quét mã QR)** → quét mã trên máy chủ.
+3. **Máy khách:** bật **Wi-Fi** → mở KoVi Talk → **Hai điện thoại** → **Máy khách** → **Quét mã QR** →
+   quét mã trên máy chủ.
    - Lần đầu Android hỏi **"Lưu mạng Wi-Fi này?"** → **Lưu** (hoặc "Kết nối"). Từ lần sau máy tự nối, không hỏi nữa.
 4. Trong khoảng 10 giây cả hai máy hiện **Đã kết nối**. Bắt đầu nói chuyện.
 
@@ -284,6 +291,45 @@ Nút Back chỉ đưa app xuống chạy nền, không kết thúc phiên.
 
 Nếu máy kia đang ngoài tầm (mất kết nối) đúng lúc bấm Kết thúc thì nó không nhận được tin: nó báo mất kết nối như
 bình thường – bấm Kết thúc trên máy đó luôn.
+
+---
+
+### 5.4. Nói chuyện trên một máy (không cần máy thứ hai, không cần tai nghe)
+
+Hai người dùng chung máy của bạn. Cần API key như máy chủ, không cần Điểm phát di động.
+
+Màn hình đầu → **Một điện thoại** → chọn hai mục dưới đây → **Bắt đầu** (app nhớ lựa chọn cho lần sau):
+
+| Mục | Lựa chọn |
+|---|---|
+| Cách nói | **Tự động**: cứ nói, không bấm gì, máy tự nhận ra tiếng Việt hay tiếng Hàn. **Bấm nút để nói**: mỗi người một nút, hợp với chỗ ồn, đông người. |
+| Bản dịch | **Đọc ra loa** (có cả chữ) hoặc **Chỉ hiện chữ**. Đổi được giữa cuộc nói chuyện bằng nút loa ở thanh giữa. |
+
+Đặt máy giữa hai người: nửa dưới của bạn (tiếng Việt), nửa trên của đối tác (tiếng Hàn, quay ngược để người ngồi đối
+diện đọc xuôi). Ngồi cạnh nhau thì bấm nút **Xoay** ở thanh giữa.
+
+**Tự động:**
+
+- Ô xanh "Đang nghe – cứ nói tự nhiên": nói bình thường, từng người một.
+- Đọc ra loa: máy chờ mọi người ngừng nói khoảng 1 giây rồi mới đọc. Lúc đọc (ô vàng) máy **không nghe**, để khỏi dịch
+  lại tiếng loa của chính nó. Đọc xong nửa giây là nghe tiếp. Không muốn chờ thì **chạm ô vàng** để dừng đọc.
+- Chỉ hiện chữ: máy nghe liên tục, không có lúc nào phải chờ.
+- Câu nói hoàn toàn bằng tiếng Anh thì bỏ qua (từ tiếng Anh chêm giữa câu vẫn dịch).
+- **Tạm dừng** ở thanh giữa: tắt micro và ngừng gửi Soniox.
+- Máy dịch mọi giọng nói nó nghe thấy, kể cả người bàn bên. Chỗ đông người nên dùng Bấm nút để nói.
+
+**Bấm nút để nói:**
+
+- Bấm nút của mình → nói → **bấm lần nữa** khi nói xong. Hoặc **giữ nút** trong lúc nói rồi buông.
+- Đang đọc mà bấm nói thì máy dừng đọc ngay. Bấm nhầm nút của người kia: câu không được dịch, màn hình nhắc bấm đúng nút.
+- Quên bấm kết thúc: 10 giây không nghe thấy gì thì lượt nói tự kết thúc.
+
+**Cả hai cách:**
+
+- Đang nối tai nghe Bluetooth thì tiếng vẫn ra loa ngoài, để cả hai cùng nghe.
+- Chỉ chạy khi app đang mở: thoát ra ngoài hoặc khóa màn hình là micro tắt, mở lại thì nói tiếp được.
+- Tiếng nhỏ: bấm phím tăng âm lượng trong lúc đang ở màn hình này (đây là âm lượng **cuộc gọi**).
+- Đọc ra loa cần máy có **cả hai giọng đọc** tiếng Việt và tiếng Hàn (mục 3.3).
 
 ---
 

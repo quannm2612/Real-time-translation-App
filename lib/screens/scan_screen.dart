@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
+import '../l10n/l10n.dart';
 import '../link/protocol.dart';
 import '../ui/kovi_theme.dart';
 
@@ -26,7 +27,7 @@ class _ScanScreenState extends State<ScanScreen> {
         return;
       }
     }
-    setState(() => _hint = 'Đây không phải mã QR của KoVi Talk (hoặc là mã của phiên bản cũ).\nKoVi Talk QR 코드가 아니에요.');
+    setState(() => _hint = tr('Đây không phải mã QR của KoVi Talk (hoặc là mã của phiên bản cũ).', 'KoVi Talk QR 코드가 아니에요 (또는 이전 버전의 코드예요).'));
   }
 
   @override
@@ -38,7 +39,7 @@ class _ScanScreenState extends State<ScanScreen> {
         backgroundColor: Colors.black,
         foregroundColor: Colors.white,
         titleTextStyle: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700),
-        title: const Text('Quét mã QR · QR 스캔'),
+        title: Text(tr('Quét mã QR', 'QR 코드 스캔')),
       ),
       body: LayoutBuilder(
         builder: (context, box) {
@@ -64,10 +65,10 @@ class _ScanScreenState extends State<ScanScreen> {
                 left: Gap.xl,
                 right: Gap.xl,
                 top: Gap.xl,
-                child: const Text(
-                  'Hướng camera vào mã QR trên màn hình máy chủ\n호스트 화면의 QR 코드를 비춰 주세요',
+                child: Text(
+                  tr('Hướng camera vào mã QR trên màn hình máy chủ', '호스트 화면의 QR 코드를 비춰 주세요'),
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: Colors.white, fontSize: 16, height: 1.45, fontWeight: FontWeight.w600),
+                  style: const TextStyle(color: Colors.white, fontSize: 16, height: 1.45, fontWeight: FontWeight.w600),
                 ),
               ),
               if (_hint != null)

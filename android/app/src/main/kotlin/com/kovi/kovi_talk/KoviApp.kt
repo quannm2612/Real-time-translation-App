@@ -130,7 +130,8 @@ class KoviApp : Application() {
     private fun handle(call: MethodCall, result: MethodChannel.Result) {
         try {
             when (call.method) {
-                "requestPermissions" -> askPermissions(result)
+                "requestPermissions" -> askPermissions(result, micOnly = false)
+                "requestMicPermission" -> askPermissions(result, micOnly = true)
                 "sdkInt" -> result.success(Build.VERSION.SDK_INT)
                 "logDir" -> {
                     val base = getExternalFilesDir(null) ?: filesDir
@@ -147,7 +148,12 @@ class KoviApp : Application() {
                     activity?.moveTaskToBack(true)
                     result.success(null)
                 }
-                "audioStart" -> result.success(audio.start(call.arguments as? String ?: "communication"))
+                "audioStart" -> result.success(
+                    audio.start(
+                        call.argument<String>("source") ?: "communication",
+                        call.argument<Boolean>("speaker") == true,
+                    )
+                )
                 "audioStop" -> {
                     audio.stop()
                     result.success(null)
@@ -242,7 +248,7 @@ class KoviApp : Application() {
                 "serviceStart" -> {
                     // false: ví dụ ForegroundServiceStartNotAllowedException khi app đang ở nền (Android 12+)
                     val text = call.argument<String>("text") ?: "Đang dịch hội thoại"
-                    result.success(SessionService.start(this, text, call.argument<Boolean>("wifi_scan") == true))
+                    result.success(SessionService.start(this, text, call.argument<Boolean>("wifi_scan") == true, call.argument<String>("stop")))
                 }
                 "serviceMode" -> result.success(SessionService.mode)
                 "deviceHealth" -> result.success(deviceHealth())
@@ -329,19 +335,30 @@ class KoviApp : Application() {
         return if (granted(p)) emptyList() else listOf(p)
     }
 
-    private fun askPermissions(result: MethodChannel.Result) {
-        val missing = missingPermissions() + missingOptionalPermissions()
+    /** Lần xin quyền đang chờ chỉ cần micro (chế độ một máy: không nối máy khác nên không cần Vị trí, Bluetooth…). */
+    private var pendingMicOnly = false
+
+    private fun permissionsOk(micOnly: Boolean) =
+        if (micOnly) granted(Manifest.permission.RECORD_AUDIO) else missingPermissions().isEmpty()
+
+    private fun askPermissions(result: MethodChannel.Result, micOnly: Boolean) {
+        val missing = if (micOnly) {
+            listOf(Manifest.permission.RECORD_AUDIO).filter { !granted(it) }
+        } else {
+            missingPermissions() + missingOptionalPermissions()
+        }
         if (missing.isEmpty()) {
             result.success(true)
             return
         }
         val a = activity
         if (a == null) {
-            result.success(missingPermissions().isEmpty())
+            result.success(permissionsOk(micOnly))
             return
         }
         pendingPermissionResult?.success(false)
         pendingPermissionResult = result
+        pendingMicOnly = micOnly
         a.requestPermissions(missing.toTypedArray(), REQUEST_PERMISSIONS)
     }
 
@@ -349,7 +366,7 @@ class KoviApp : Application() {
         if (requestCode != REQUEST_PERMISSIONS) return
         val pending = pendingPermissionResult ?: return
         pendingPermissionResult = null
-        pending.success(missingPermissions().isEmpty())
+        pending.success(permissionsOk(pendingMicOnly))
     }
 
     // ---------------------------------------------------------------- Điểm phát di động
@@ -472,7 +489,7 @@ class KoviApp : Application() {
             clipData = android.content.ClipData.newRawUri(f.name, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        val chooser = Intent.createChooser(send, "Gửi nhật ký KoVi Talk").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val chooser = Intent.createChooser(send, title).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         val a = activity
         if (a != null) a.startActivity(chooser) else startActivity(chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         return true

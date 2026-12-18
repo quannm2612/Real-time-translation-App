@@ -1,8 +1,8 @@
-# Kiểm thử KoVi Talk trên máy thật (bản 5.29)
+# Kiểm thử KoVi Talk trên máy thật (bản 5.31)
 
 Máy chủ = điện thoại Samsung có SIM (của bạn). Máy khách = máy Samsung còn lại (không cần SIM).
 Cách nối mặc định từ bản 5.7: **Điểm phát di động** của máy chủ (xem mục 0b).
-Gặp lỗi: trên **cả hai máy** bấm nút 🐞 **Gửi nhật ký lỗi** (màn hình đầu, hoặc Chẩn đoán → "Gửi nhật ký lỗi
+Gặp lỗi: trên **cả hai máy** bấm **Gửi nhật ký lỗi** (màn hình đầu → ⋮, hoặc Chẩn đoán → "Gửi nhật ký lỗi
 (một file)") → ghi lỗi gì, lúc mấy giờ → **Gửi…** (Zalo / Gmail / KakaoTalk / Quick Share sang máy tính) hoặc
 **Lưu vào Tải về**. Mỗi máy ra MỘT file `kovi_nhat_ky_<máy>_<giờ>.txt` – gửi file đó là đủ (xem mục 5).
 
@@ -12,7 +12,7 @@ Phần lớn lỗi "tự nhiên ngừng dịch" trên Samsung là do các cài �
 
 | Cài đặt | Làm gì | Vì sao |
 |---|---|---|
-| Cài đặt → Ứng dụng → KoVi Talk → Pin | **Không hạn chế** | Samsung cho app chạy nền lâu "ngủ" → mất micro / mất kết nối khi khóa màn hình. Màn hình đầu của app có thẻ cam để bấm nhanh. |
+| Cài đặt → Ứng dụng → KoVi Talk → Pin | **Không hạn chế** | Samsung cho app chạy nền lâu "ngủ" → mất micro / mất kết nối khi khóa màn hình. Màn hình chuẩn bị Máy chủ / Máy khách có mục Chạy nền để bấm nhanh. |
 | Cài đặt → Pin → Giới hạn sử dụng nền | Thêm KoVi Talk vào **Ứng dụng không bao giờ ngủ** | Như trên |
 | Máy khách: Wi-Fi | Bật Wi-Fi; **quên** các Wi-Fi khác đã lưu ở những nơi hay dùng app (nhà, quán) | Android có thể tự nối vào mạng đó thay vì mạng của máy chủ |
 | Máy chủ: internet | Dùng **4G/5G** (máy có SIM làm máy chủ) | |
@@ -37,7 +37,7 @@ Phần lớn lỗi "tự nhiên ngừng dịch" trên Samsung là do các cài �
 | 1.1 | Máy chủ bắt đầu, máy khách quét mã, bấm "Kết nối" trên hộp thoại Android | Cả hai báo **Đã kết nối** trong ~10 giây |
 | 1.2 | Mỗi người nói 5 câu | Câu hiện và được đọc vào đúng tai nghe, đúng ngôn ngữ |
 | 1.3 | Bấm ⏹ Kết thúc, rồi **ngay lập tức** bắt đầu phiên mới (cả hai máy) | Phiên mới chạy bình thường (bản cũ: phiên mới bị mất micro / điểm phát) |
-| 1.4 | Bấm "Kết nối" lần 2–3 liên tiếp ở màn hình đầu | Chỉ mở một phiên |
+| 1.4 | Bấm "Tạo mã QR" / "Quét mã QR" 2–3 lần liên tiếp | Chỉ mở một phiên |
 | 1.5 | Bắt đầu Máy chủ khi Điểm phát di động **đang tắt** | Báo "Điểm phát di động đang tắt", nút **Bật điểm phát** mở đúng trang cài đặt; bật lên là chuyển sang "Đang chờ máy khách" |
 | 1.6 | Máy khách: ở hộp thoại "Lưu mạng Wi-Fi" bấm **Hủy** | Hiện nút **Lưu Wi-Fi** / **Cài đặt Wi-Fi**; bấm Lưu Wi-Fi là nối được |
 | 1.7 | Nhập sai mật khẩu Điểm phát trong Cài đặt app | Máy khách sau ~20 giây báo chưa vào được Wi-Fi; sửa mật khẩu, bắt đầu lại, bấm Lưu Wi-Fi |
@@ -45,6 +45,14 @@ Phần lớn lỗi "tự nhiên ngừng dịch" trên Samsung là do các cài �
 | 1.9 | (5.29) Máy chủ: Cài đặt → "Thử nhanh model đã chọn" | Không dòng nào LỖI. "Suy nghĩ: Tắt" có số ms chữ đầu thấp hơn rõ; câu "깨워줄게" ra "em… anh"; câu "거기 말고…" nói tới quán, không phải "đừng đến đó" |
 | 1.10 | (5.29) Nói chuyện 5 phút với suy nghĩ Tắt, rồi 5 phút với "Theo mặc định của model" | So hai dòng "Độ trễ CẢ PHIÊN" trong nhật ký; bản dịch không kém đi thì để Tắt |
 | 1.11 | (5.29) Nói các câu một từ: "Ừ", "응", "왜", "진짜", "배고파" | Bản dịch hiện trong ~2 giây, không câu nào đứng 4 giây |
+| 1.12 | (5.30) Một máy, không tai nghe: hai người lần lượt bấm nút và nói 5 câu mỗi bên | Dịch đúng chiều, đọc ra **loa ngoài** đúng giọng Việt / Hàn, đủ to ở khoảng cách 1 mét |
+| 1.13 | (5.30) Như 1.12 nhưng đang nối Galaxy Buds | Tiếng vẫn ra loa ngoài, micro điện thoại vẫn nghe rõ |
+| 1.14 | (5.30) Vừa kết thúc phiên hai máy thì mở "Một điện thoại", và ngược lại | Micro chạy bình thường ở cả hai chế độ, tai nghe được dùng lại ở phiên hai máy |
+| 1.15 | (5.31) Một điện thoại → Tự động + Đọc ra loa, phòng yên tĩnh: hai người nói qua lại 5 câu mỗi bên | Nhận đúng ngôn ngữ, câu nằm đúng phía, đọc sau khi ngừng nói ~1 giây, **không dịch lại tiếng loa của chính nó** |
+| 1.16 | (5.31) Như 1.15, trả lời ngay khi máy vừa đọc xong | Không mất chữ đầu câu. Hay mất thì báo lại để giảm thời gian chờ |
+| 1.17 | (5.31) Tự động + Chỉ hiện chữ, nói liền nhau không nghỉ | Chữ hiện liên tục, không có lúc ngừng nghe |
+| 1.18 | (5.31) Tự động ở quán có người nói chuyện xung quanh | Xem có dịch nhầm tiếng bàn bên không; có thì dùng Bấm nút để nói |
+| 1.19 | (5.31) Chọn 한국어 rồi Cả hai, đi hết các màn hình và Cài đặt; nhờ người Hàn đọc | Không còn chữ tiếng Việt khi chọn 한국어, câu tiếng Hàn tự nhiên |
 
 ## 2. Từ phía app / người dùng
 
@@ -129,7 +137,7 @@ Phần lớn lỗi "tự nhiên ngừng dịch" trên Samsung là do các cài �
 
 ## 5. Khi gặp lỗi: gửi nhật ký (bản 5.11)
 
-1. Trên **từng máy**: nút 🐞 trên màn hình đầu (hoặc Chẩn đoán → **Gửi nhật ký lỗi (một file)** – bấm lúc phiên
+1. Trên **từng máy**: màn hình đầu → ⋮ → Gửi nhật ký lỗi (hoặc Chẩn đoán → **Gửi nhật ký lỗi (một file)** – bấm lúc phiên
    còn chạy thì file có thêm trạng thái phiên lúc đó).
 2. Ghi ngắn: lỗi gì, khoảng mấy giờ, đang làm gì. Lỗi dịch sai / nhận dạng sai thì bật "Kèm câu nói và bản dịch".
 3. **Gửi…** → chọn Zalo / Gmail / KakaoTalk / Quick Share; hoặc **Lưu vào Tải về** (app "File của bạn" →

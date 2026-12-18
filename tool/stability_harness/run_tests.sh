@@ -16,7 +16,7 @@ cp -r "$P/lib/." "$W/lib/"
 rm -rf "$W/lib/screens" "$W/lib/ui" "$W/lib/main.dart"
 for f in "$P"/test/*.dart; do
   b=$(basename "$f")
-  [ "$b" = "widget_test.dart" ] && continue
+  case "$b" in widget_test.dart|solo_screen_test.dart) continue ;; esac # test giao diện: cần Flutter thật
   sed 's#package:flutter_test/flutter_test.dart#package:test/test.dart#' "$f" > "$W/test/$b"
 done
 cp "$H"/sim_test/*.dart "$W/test/"

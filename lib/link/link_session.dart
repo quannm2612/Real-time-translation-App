@@ -11,6 +11,7 @@ import 'package:translator_core/translator_core.dart' show Glossary, loadGlossar
 
 import '../audio/audio_tools.dart';
 import '../diagnostics/session_logs.dart';
+import '../l10n/l10n.dart';
 import '../native/native_bridge.dart';
 import '../pipeline/caption.dart';
 import '../pipeline/host_pipeline.dart';
@@ -56,6 +57,9 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
   /// Phiên trước đang dọn dẹp (tắt điểm phát, micro…). Phiên mới phải chờ xong, nếu không lệnh tắt
   /// của phiên cũ chạy SAU lệnh bật của phiên mới và tắt mất micro / điểm phát của phiên mới.
   static Future<void>? _previousStop;
+
+  /// Việc dọn dẹp của phiên hai máy vừa kết thúc (null = đã xong) – chế độ một máy phải chờ trước khi mở micro.
+  static Future<void>? get pendingStop => _previousStop;
 
   /// Phiên đang chạy của mỗi vai (mỗi lúc chỉ một phiên máy chủ / một phiên máy khách trên một máy).
   static LinkSession? _activeHost;
@@ -591,9 +595,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     } catch (e) {
       if (!_audioFailed) _logEvent('Không mở được micro: $e');
       _audioFailed = true;
-      localStatus['audio'] = isHost
-          ? 'Không mở được micro (app khác đang dùng micro?) – đang thử lại…'
-          : '마이크를 열 수 없어요. 다시 시도하는 중…';
+      localStatus['audio'] = 'Không mở được micro (app khác đang dùng micro?) – đang thử lại…';
     }
     notifyListeners();
   }
@@ -643,7 +645,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     unawaited(_openEventLog());
     unawaited(_prepareTts());
     final serviceOk = await _safe(
-            () => NativeBridge.serviceStart(isHost ? 'Máy chủ – đang dịch hội thoại' : '통역 중', wifiScan: _guestScans),
+            () => NativeBridge.serviceStart(_serviceText, wifiScan: _guestScans, stopLabel: _stopLabel),
             'bật chạy nền') ??
         false;
     _serviceWanted = true;
@@ -651,7 +653,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
       _logEvent('Không bật được dịch vụ chạy nền');
       localStatus['service'] = isHost
           ? 'Không bật được chạy nền – khóa màn hình có thể làm dừng dịch. Mở app lên màn hình rồi bắt đầu lại.'
-          : '백그라운드 실행을 켜지 못했어요. 화면을 끄지 마세요.';
+          : 'Không bật được chạy nền – đừng tắt màn hình.';
     } else {
       unawaited(_checkServiceMode());
     }
@@ -687,7 +689,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     } else if (mode == 'connected_device') {
       localStatus['service'] = isHost
           ? 'Android không cho chạy nền kiểu "micro" – đừng khóa màn hình, hoặc kết thúc và bắt đầu lại khi app đang mở.'
-          : '화면을 끄면 마이크가 멈출 수 있어요.';
+          : 'Tắt màn hình thì micro có thể ngừng.';
       notifyListeners();
     }
   }
@@ -863,7 +865,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
       glossary: glossary,
       sttFactory: debugSttFactory,
       routerOverride: debugRouterFactory?.call(),
-      onStatus: (key, text) => _send(jsonPacket(PacketType.notice, _nowMs(), {'key': key, 'text': text})),
+      onStatus: (key, text) => _send(jsonPacket(PacketType.notice, _nowMs(), _guestNotice(key, text))),
       onCaption: (c) {
         _noteTranslated(c);
         _send(jsonPacket(PacketType.caption, _nowMs(), _captionJson(c)));
@@ -882,7 +884,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     pipeline = p;
     p.start();
     if (p.warnings.isNotEmpty) {
-      _send(jsonPacket(PacketType.notice, _nowMs(), {'key': 'setup', 'text': '통역 기기 설정이 완료되지 않았어요.'}));
+      _send(jsonPacket(PacketType.notice, _nowMs(), _guestNotice('setup', 'Máy chủ chưa cài đặt xong phần dịch.')));
     }
   }
 
@@ -916,7 +918,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
       'ok' => null,
       'missing_data' => 'Máy chưa tải giọng đọc $langName: Cài đặt → Quản lý chung → Chuyển văn bản thành giọng nói '
           '→ chọn Google → tải dữ liệu giọng nói $langName.',
-      'not_supported' => 'Bộ đọc của máy không có $langName. Cài "Dịch vụ lời nói của Google" (Speech Services by Google) từ Play Store.',
+      'not_supported' => 'Bộ đọc của máy không có $langName. Cài "Dịch vụ lời nói của Google" từ Play Store.',
       _ => 'Không mở được bộ đọc văn bản của máy. Cài "Dịch vụ lời nói của Google" từ Play Store.',
     };
     notifyListeners();
@@ -966,31 +968,30 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     }
     if (event.startsWith('audio_failed')) {
       _nativeRetrying = true;
-      localStatus['audio'] = isHost
-          ? 'Micro bị lỗi, đang thử mở lại… (tắt app ghi âm / gọi video khác nếu có)'
-          : '마이크 오류 – 다시 여는 중…';
+      localStatus['audio'] = 'Micro bị lỗi, đang thử mở lại… (tắt app ghi âm / gọi video khác nếu có)';
       notifyListeners();
       return;
     }
     switch (event) {
       case 'phone_call':
-        localStatus['call'] = isHost ? 'Đang có cuộc gọi – tạm dừng dịch' : '통화 중이라 번역이 잠시 멈췄어요';
-        _send(jsonPacket(PacketType.notice, _nowMs(), {
-          'key': 'peer_call',
-          'text': isHost ? '상대방 휴대폰에 전화가 와서 잠시 멈췄어요' : 'Máy khách đang có cuộc gọi – tạm dừng',
-        }));
+        localStatus['call'] = 'Đang có cuộc gọi – tạm dừng dịch';
+        _send(jsonPacket(
+            PacketType.notice,
+            _nowMs(),
+            isHost
+                ? _guestNotice('peer_call', 'Máy kia đang có cuộc gọi – tạm dừng')
+                : {'key': 'peer_call', 'text': 'Máy khách đang có cuộc gọi – tạm dừng'}));
       case 'resumed':
         localStatus.remove('call');
         _send(jsonPacket(PacketType.notice, _nowMs(), {'key': 'peer_call', 'text': null}));
       case 'mic_silenced':
-        localStatus['mic'] = isHost ? 'Micro đang bị app khác dùng – tắt app đó để dịch tiếp' : '다른 앱이 마이크를 사용하고 있어요';
+        localStatus['mic'] = 'Micro đang bị app khác dùng – tắt app đó để dịch tiếp';
       case 'mic_ok':
         localStatus.remove('mic');
       case 'headset_stuck':
-        localStatus['headset'] = isHost
-            ? 'Tai nghe Bluetooth không nhận âm thanh (đã thử mở lại 2 lần) – cất tai nghe vào hộp rồi lấy ra, '
-                'hoặc tắt/bật Bluetooth, rồi bấm dòng "Chưa dùng được tai nghe" để tìm lại'
-            : '블루투스 이어폰이 소리를 받지 않아요 – 이어폰을 케이스에 넣었다 빼거나 블루투스를 껐다 켜 주세요';
+        localStatus['headset'] =
+            'Tai nghe Bluetooth không nhận âm thanh (đã thử mở lại 2 lần) – cất tai nghe vào hộp rồi lấy ra, '
+            'hoặc tắt/bật Bluetooth, rồi bấm dòng "Chưa dùng được tai nghe" để tìm lại';
     }
     notifyListeners();
   }
@@ -1204,12 +1205,12 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
       _audioFailed = false;
       localStatus.remove('audio');
       await _safe(() => NativeBridge.keepScreenOn(false), 'cho màn hình tắt');
-      await _safe(() => NativeBridge.serviceStart('Máy chủ – đang tạm dừng dịch'), 'đổi thông báo');
+      await _safe(() => NativeBridge.serviceStart(_serviceText, stopLabel: _stopLabel), 'đổi thông báo');
     } else {
       await _startAudio();
       pipeline?.resume();
       await _safe(() => NativeBridge.keepScreenOn(settings?.keepScreenOn ?? true), 'giữ màn hình sáng');
-      await _safe(() => NativeBridge.serviceStart('Máy chủ – đang dịch hội thoại'), 'đổi thông báo');
+      await _safe(() => NativeBridge.serviceStart(_serviceText, stopLabel: _stopLabel), 'đổi thông báo');
     }
     route = await _safe(NativeBridge.audioRoute) ?? route;
   }
@@ -1218,10 +1219,11 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
   void _sendPauseState() {
     if (!isHost) return;
     _send(jsonPacket(PacketType.control, _nowMs(), {'paused': paused}));
-    _send(jsonPacket(PacketType.notice, _nowMs(), {
-      'key': 'paused',
-      'text': paused ? '통역이 잠시 멈췄어요. 상대방이 다시 시작하면 자동으로 이어져요.' : null,
-    }));
+    _send(jsonPacket(
+        PacketType.notice,
+        _nowMs(),
+        _guestNotice(
+            'paused', paused ? 'Máy chủ đang tạm dừng dịch. Khi máy chủ tiếp tục, phần dịch tự chạy lại.' : null)));
   }
 
   /// Máy khách: máy chủ vừa tạm dừng / tiếp tục. Hai lệnh đến sát nhau (máy chủ bấm Tạm dừng rồi Tiếp tục ngay)
@@ -1645,15 +1647,13 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
       if (_serviceRestarts >= 3) return;
       _serviceRestarts++;
       _logEvent('Khôi phục chạy nền (lần $_serviceRestarts, kiểu ${mode ?? "chưa chạy"})');
-      final text = isHost
-          ? (paused ? 'Máy chủ – đang tạm dừng dịch' : 'Máy chủ – đang dịch hội thoại')
-          : '통역 중';
-      final ok = await _safe(() => NativeBridge.serviceStart(text, wifiScan: _guestScans), 'bật lại chạy nền') ?? false;
+      final ok = await _safe(
+              () => NativeBridge.serviceStart(_serviceText, wifiScan: _guestScans, stopLabel: _stopLabel),
+              'bật lại chạy nền') ??
+          false;
       if (_stopped) return;
       if (!ok) {
-        localStatus['service'] = isHost
-            ? 'Chưa bật được chạy nền. Mở lại app để thử lại.'
-            : '백그라운드 실행을 위해 앱을 다시 열어 주세요.';
+        localStatus['service'] = 'Chưa bật được chạy nền. Mở lại app để thử lại.';
         _logEvent('Không bật lại được dịch vụ chạy nền');
         notifyListeners();
         return;
@@ -1675,7 +1675,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
           '${health.hot ? ' – NÓNG' : ' – đã nguội'}');
     }
     if (!changed) return;
-    final own = isHost ? health.ownVi() : health.ownKo();
+    final own = isHost ? health.ownOnHost() : health.ownOnGuest();
     if (own == null) {
       localStatus.remove('battery');
     } else {
@@ -1688,14 +1688,25 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
-  /// Máy chủ → máy khách: thông báo tiếng Hàn. Máy khách → máy chủ: gói thông báo tiếng Việt
+  /// Gói thông báo gửi sang máy khách: chữ tiếng Việt (máy khách tự đổi sang ngôn ngữ nó đang hiển thị) và chữ tiếng
+  /// Hàn ở 'text' cho máy khách bản cũ (≤ 5.29), vốn chỉ hiện đúng chữ nhận được.
+  static Map<String, Object?> _guestNotice(String key, String? vi) =>
+      {'key': key, 'text': vi == null ? null : koreanOf(vi), 'vi': vi};
+
+  /// Dòng chữ và nút trên thông báo của Android (theo ngôn ngữ hiển thị đang chọn).
+  String get _serviceText => loc(isHost
+      ? (paused ? 'Máy chủ – đang tạm dừng dịch' : 'Máy chủ – đang dịch hội thoại')
+      : 'Máy khách – đang dịch hội thoại');
+  static String get _stopLabel => tr('Kết thúc', '끝내기');
+
+  /// Máy chủ → máy khách: xem [_guestNotice]. Máy khách → máy chủ: gói thông báo tiếng Việt
   /// (máy chủ bản cũ cũng hiện được, không cần sửa gì bên đó).
   void _sendHealth() {
     if (!connected) return;
     if (isHost) {
-      _send(jsonPacket(PacketType.notice, _nowMs(), {'key': 'host_device', 'text': health.hostForGuestKo()}));
+      _send(jsonPacket(PacketType.notice, _nowMs(), _guestNotice('host_device', health.hostForGuest())));
     } else {
-      _send(jsonPacket(PacketType.notice, _nowMs(), {'key': 'guest_device', 'text': health.guestForHostVi()}));
+      _send(jsonPacket(PacketType.notice, _nowMs(), {'key': 'guest_device', 'text': health.guestForHost()}));
     }
   }
 
@@ -1836,7 +1847,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
         _sendPauseState();
         // Thông báo đang có hiệu lực (mất internet, đang tự nghỉ…)
         for (final e in (pipeline?.guestNotices ?? const <String, String>{}).entries) {
-          _send(jsonPacket(PacketType.notice, _nowMs(), {'key': e.key, 'text': e.value}));
+          _send(jsonPacket(PacketType.notice, _nowMs(), _guestNotice(e.key, e.value)));
         }
       } else if (pushToTalk) {
         _send(jsonPacket(PacketType.control, _nowMs(), {'ptt': true, 'pressed': false}));
@@ -1960,7 +1971,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
       case PacketType.notice:
         final noticeJson = packetJson(packet);
         final key = '${noticeJson?['key'] ?? 'general'}';
-        final text = noticeJson?['text'];
+        final text = noticeJson?['vi'] ?? noticeJson?['text'];
         if (text is String && text.isNotEmpty) {
           notices[key] = text;
         } else {

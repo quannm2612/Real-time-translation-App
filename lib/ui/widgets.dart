@@ -89,9 +89,8 @@ class Notice extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title,
+                    LimitedText(title,
                         maxLines: maxLines,
-                        overflow: maxLines == null ? null : TextOverflow.ellipsis,
                         style: TextStyle(color: fg, fontWeight: FontWeight.w700, fontSize: 15, height: 1.3)),
                     if (body != null && body!.isNotEmpty)
                       Padding(
@@ -172,6 +171,29 @@ class SectionHeader extends StatelessWidget {
 }
 
 /// Nhãn trạng thái dạng viên thuốc: chấm màu + chữ.
+/// Chữ có giới hạn số dòng, tính RIÊNG cho từng tiếng: hiện cả Việt lẫn Hàn (mỗi tiếng một dòng) mà câu tiếng Việt dài
+/// thì chỉ câu đó bị rút gọn, không che mất câu tiếng Hàn phía dưới.
+class LimitedText extends StatelessWidget {
+  final String text;
+  final int? maxLines;
+  final TextStyle style;
+
+  const LimitedText(this.text, {super.key, required this.maxLines, required this.style});
+
+  @override
+  Widget build(BuildContext context) {
+    if (maxLines == null) return Text(text, style: style);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final line in text.split('\n'))
+          Text(line, maxLines: maxLines, overflow: TextOverflow.ellipsis, style: style),
+      ],
+    );
+  }
+}
+
 class StatusPill extends StatelessWidget {
   final NoticeLevel level;
   final String text;
@@ -195,11 +217,133 @@ class StatusPill extends StatelessWidget {
           ),
           const SizedBox(width: Gap.sm),
           Flexible(
-            child: Text(text,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+            child: LimitedText(text,
+                maxLines: text.contains('\n') ? 1 : 2,
                 style: TextStyle(color: fg, fontSize: 14, fontWeight: FontWeight.w600)),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Thẻ lựa chọn. [large]: thẻ điều hướng (có mũi tên); ngược lại là lựa chọn một trong nhiều ([selected]).
+class ChoiceCard extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+
+  /// Dòng phụ in đậm (ví dụ người cầm máy nói tiếng gì).
+  final String? note;
+  final bool selected;
+  final bool large;
+  final VoidCallback onTap;
+
+  const ChoiceCard({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    this.note,
+    this.selected = false,
+    this.large = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final fg = selected ? cs.onPrimaryContainer : cs.onSurface;
+    final sub = selected ? cs.onPrimaryContainer : cs.onSurfaceVariant;
+    return Semantics(
+      button: true,
+      inMutuallyExclusiveGroup: large ? null : true,
+      checked: large ? null : selected,
+      child: Material(
+        color: selected ? cs.primaryContainer : cs.surfaceContainerLow,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(large ? Radii.xl : Radii.lg),
+          side: BorderSide(color: selected ? cs.primary : cs.outlineVariant, width: selected ? 2 : 1),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: Gap.lg, vertical: large ? Gap.xl : Gap.md),
+            child: Row(
+              children: [
+                ExcludeSemantics(child: Icon(icon, size: large ? 34 : 26, color: cs.primary)),
+                const SizedBox(width: Gap.lg),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title,
+                          style: TextStyle(fontSize: large ? 19 : 16.5, fontWeight: FontWeight.w700, color: fg)),
+                      const SizedBox(height: 2),
+                      Text(subtitle, style: TextStyle(fontSize: 14, height: 1.4, color: sub)),
+                      if (note != null) ...[
+                        const SizedBox(height: Gap.xs),
+                        Text(note!,
+                            style: TextStyle(fontSize: 14, height: 1.4, fontWeight: FontWeight.w600, color: fg)),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(width: Gap.sm),
+                ExcludeSemantics(
+                  child: large
+                      ? Icon(Icons.chevron_right_rounded, color: cs.onSurfaceVariant)
+                      : Icon(selected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+                          color: selected ? cs.primary : cs.outline),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Một việc cần chuẩn bị mà app tự kiểm tra được: xong (xanh) / chưa (vàng, bấm để làm).
+class CheckRow extends StatelessWidget {
+  final bool done;
+  final String title;
+  final String detail;
+  final VoidCallback? onTap;
+
+  const CheckRow({super.key, required this.done, required this.title, required this.detail, this.onTap});
+
+  @override
+  Widget build(BuildContext context) => Notice(
+        level: done ? NoticeLevel.success : NoticeLevel.warning,
+        title: title,
+        body: detail,
+        onTap: onTap,
+      );
+}
+
+/// Việc app không kiểm tra được: chỉ nhắc, kèm nút mở đúng chỗ (nếu có).
+class ReminderRow extends StatelessWidget {
+  final IconData icon;
+  final String text;
+  final String? action;
+  final VoidCallback? onAction;
+
+  const ReminderRow({super.key, required this.icon, required this.text, this.action, this.onAction});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 48),
+      child: Row(
+        children: [
+          ExcludeSemantics(child: Icon(icon, size: 24, color: cs.primary)),
+          const SizedBox(width: Gap.md),
+          Expanded(child: Text(text, style: const TextStyle(fontSize: 16, height: 1.4))),
+          if (action != null) TextButton(onPressed: onAction, child: Text(action!)),
         ],
       ),
     );

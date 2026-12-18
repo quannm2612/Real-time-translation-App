@@ -85,14 +85,23 @@ class HostPipeline {
   /// File từ khóa (glossary.csv): dùng cho nhận dạng (Soniox context) và bản dịch (bảng từ khóa trong prompt)
   final Glossary? glossary;
 
-  /// Báo trạng thái cần hiện trên máy khách: (khóa, chữ tiếng Hàn) – chữ null = xóa
-  final void Function(String key, String? koreanText)? onStatus;
+  /// Báo trạng thái cần hiện trên máy khách: (khóa, chữ tiếng Việt – máy khách tự đổi ngôn ngữ) – chữ null = xóa
+  final void Function(String key, String? text)? onStatus;
 
   /// Có mạng mà không vào được internet: nhờ Android kiểm tra lại mạng (để tự chuyển sang 4G)
   final void Function()? onBadNetwork;
 
   /// Ghi một dòng vào nhật ký sự kiện của phiên (sóng yếu, chuyển âm thanh nhẹ…)
   final void Function(String line)? onEvent;
+
+  /// Hai người dùng chung một máy, nói lần lượt (bấm nút mới nghe, micro không mở lúc đang đọc bản dịch): không có
+  /// tiếng vọng hay tiếng người kia lọt vào, nên bỏ các quy tắc đó. Giữ lại thì câu chào đáp lại bị mất: "Xin chào" →
+  /// "안녕하세요", người kia đáp "안녕하세요" giống hệt bản dịch vừa đọc → bị coi là tiếng vọng.
+  final bool sharedPhone;
+
+  /// Một micro cho CẢ HAI người (chế độ một máy, tự động): chỉ mở một luồng nhận dạng, câu tiếng Việt là của 'host',
+  /// câu tiếng Hàn là của 'guest'.
+  final bool autoLanguage;
 
   HostPipeline({
     required this.settings,
@@ -106,6 +115,8 @@ class HostPipeline {
     this.onStatus,
     this.onBadNetwork,
     this.onEvent,
+    this.sharedPhone = false,
+    this.autoLanguage = false,
   });
 
   static const int maxConcurrentTranslations = 3;
@@ -118,7 +129,7 @@ class HostPipeline {
   /// Thông báo trạng thái đang có hiệu lực (khóa → chữ), tự xóa khi hết
   final Map<String, String> status = {};
 
-  /// Thông báo đang gửi cho máy khách (tiếng Hàn) – gửi lại khi máy khách nối lại.
+  /// Thông báo đang gửi cho máy khách – gửi lại khi máy khách nối lại.
   final Map<String, String> guestNotices = {};
 
   void _notifyGuest(String key, String? text) {
@@ -181,7 +192,7 @@ class HostPipeline {
     }
     _router = routerOverride ?? _buildRouter();
     _host = _buildStream('host', 'vi')..start();
-    _guest = _buildStream('guest', 'ko')..start();
+    if (!autoLanguage) _guest = _buildStream('guest', 'ko')..start();
     _openLogs();
     _lastActivityMs = _nowMs();
     _sleepTimer = Timer.periodic(sleepCheckEvery, (_) {
@@ -215,7 +226,7 @@ class HostPipeline {
     final other = own == 'vi' ? 'ko' : 'vi';
     // Chỉ gợi ý ngôn ngữ của người nói (+ tiếng Anh): gợi ý cả ngôn ngữ của người kia làm Soniox dễ nghe nhầm.
     // Tiếng của người kia lọt vào micro vẫn được nhận diện đúng ngôn ngữ nhờ tự nhận diện ngôn ngữ.
-    final hints = [own, if (settings.recognizeEnglish) 'en'];
+    final hints = [own, if (autoLanguage) other, if (settings.recognizeEnglish) 'en'];
     final ladder = buildSonioxRequestLadder(
       languageHints: hints,
       endpointPreset: settings.endpointPreset,
@@ -237,10 +248,12 @@ class HostPipeline {
     return SpeakerStream(
       speaker: speaker,
       ownLanguage: own,
-      acceptedLanguages: _accepted(speaker),
+      otherOwnLanguage: autoLanguage ? other : null,
+      acceptedLanguages: autoLanguage ? {own, other} : _accepted(speaker),
       stt: stt,
       onSentence: (s) => _onSentence(s, speaker, own),
       onLive: (text) {
+        if (autoLanguage) return _onAutoLive(text);
         // Chỉ tính khi chữ đổi (chữ cũ được hiện lại liên tục không phải là có người đang nói)
         if (text.isNotEmpty && text != live[speaker]) _lastActivityMs = _nowMs();
         live[speaker] = text;
@@ -254,6 +267,26 @@ class HostPipeline {
       },
     );
   }
+
+  /// Chữ đang nghe của micro chung: hiện ở phía người nói ngôn ngữ đó (chưa rõ ngôn ngữ thì giữ phía đang hiện).
+  void _onAutoLive(String text) {
+    final lang = _host?.liveLanguage;
+    final speaker = lang == 'vi' ? 'host' : (lang == 'ko' ? 'guest' : (live['guest']!.isNotEmpty ? 'guest' : 'host'));
+    final other = speaker == 'host' ? 'guest' : 'host';
+    if (live[speaker] == text && live[other]!.isEmpty) return;
+    if (text.isNotEmpty) _lastActivityMs = _nowMs();
+    live[speaker] = text;
+    live[other] = '';
+    onLive(speaker, text);
+    onChanged();
+  }
+
+  /// Một máy, tự động: ngừng / lại gửi micro cho nhận dạng (lúc loa đang đọc bản dịch). Ngừng thì chốt luôn câu đang
+  /// nghe dở – không còn âm thanh nên Soniox sẽ không tự báo hết câu.
+  void setMuted(bool on) => _host?.setMuted(on);
+
+  /// Micro đang thu tiếng nói (to hơn tiếng ồn nền) ngay lúc này – biết sớm hơn chữ của Soniox khoảng nửa giây.
+  bool get voiceNow => _isVoice('host');
 
   void addHostAudio(Uint8List pcm) {
     _recordLevel('host', pcm);
@@ -355,7 +388,10 @@ class HostPipeline {
     // Câu không có chữ / số nào (chỉ còn ký tự lỗi, dấu câu, "<end>" sót lại…): không gửi đi dịch ra "[?]"
     final core = s.text.replaceAll(RegExp(r'<(end|fin)>'), '');
     if (!RegExp(r'[\p{L}\p{N}]', unicode: true).hasMatch(core)) return 'noise';
+    // Micro chung: câu hoàn toàn bằng tiếng Anh không biết là của ai nên không dịch
+    if (autoLanguage && s.language == 'en') return 'other_language';
     if (!_accepted(speaker).contains(s.language)) return 'other_language';
+    if (sharedPhone) return null;
     // Quy tắc 2: câu gần giống bản dịch vừa đọc vào tai chính người này
     final now = _nowMs();
     for (final c in captions.items.reversed) {
@@ -392,6 +428,7 @@ class HostPipeline {
 
   void _onSentence(CompletedSentence s, String speaker, String own) {
     if (_stopped) return;
+    if (autoLanguage) speaker = s.language == 'ko' ? 'guest' : 'host';
     _lastActivityMs = _nowMs();
     final caption = Caption(
       id: s.sentenceId,
@@ -517,7 +554,7 @@ class HostPipeline {
     _sttDownSinceMs = null;
     if (!ok) {
       status['internet'] = 'Máy chủ mất internet – chưa nhận dạng và dịch được. Có mạng lại sẽ tự chạy tiếp.';
-      _notifyGuest('internet', '인터넷 연결이 끊겨 번역이 잠시 멈췄어요. 연결되면 자동으로 다시 시작해요.');
+      _notifyGuest('internet', 'Mất internet nên tạm ngừng dịch. Có mạng lại sẽ tự chạy tiếp.');
     } else {
       status.remove('internet');
       _notifyGuest('internet', null);
@@ -581,7 +618,7 @@ class HostPipeline {
       noInternetSeen = true;
       status['internet'] = 'Máy chủ có mạng nhưng không vào được internet (Wi-Fi không có internet / sóng Wi-Fi quá yếu?) '
           '– đang thử lại. Nếu lâu không được: tắt Wi-Fi để dùng 4G.';
-      _notifyGuest('internet', '인터넷 연결이 끊겨 번역이 잠시 멈췄어요. 연결되면 자동으로 다시 시작해요.');
+      _notifyGuest('internet', 'Mất internet nên tạm ngừng dịch. Có mạng lại sẽ tự chạy tiếp.');
       onChanged();
     }
     // Nhờ Android kiểm tra lại mạng ngay (mạng hỏng → Android chuyển sang 4G), lặp lại mỗi 20 giây khi vẫn chưa được
@@ -657,7 +694,7 @@ class HostPipeline {
         _weakSinceMs = now;
         onEvent?.call('Mạng gửi lên chậm: ${slowWho.isEmpty ? 'vừa chuyển âm thanh nhẹ' : slowWho.join(', ')}'
             ' · đang gửi $kbps KB/s (hai micro cần ~64 KB/s, âm thanh nhẹ ~16 KB/s)');
-        _notifyGuest('weak', '신호가 약해서 번역이 조금 늦을 수 있어요.');
+        _notifyGuest('weak', 'Sóng yếu nên bản dịch có thể hơi chậm.');
         changed = true;
       }
     } else if (weakSignal) {
@@ -717,7 +754,7 @@ class HostPipeline {
       final minutes = ((autoSleepAfter?.inSeconds ?? 0) / 60).ceil();
       status['sleep'] = 'Không ai nói $minutes phút – tạm nghỉ nhận dạng cho đỡ tốn pin và dữ liệu. '
           'Cứ nói là tự chạy lại (câu đầu chậm hơn 1–2 giây).';
-      _notifyGuest('sleep', '한동안 대화가 없어서 통역이 쉬고 있어요. 말씀하시면 자동으로 다시 시작해요.');
+      _notifyGuest('sleep', 'Lâu không ai nói nên phần dịch đang nghỉ. Cứ nói là tự chạy lại.');
     }
     final streams = [_host, _guest];
     _hostPtt = _host?.pushToTalk ?? false;
@@ -759,9 +796,11 @@ class HostPipeline {
     _host = _buildStream('host', 'vi')
       ..setPushToTalk(_hostPtt)
       ..start();
-    _guest = _buildStream('guest', 'ko')
-      ..setPushToTalk(_guestPtt)
-      ..start();
+    if (!autoLanguage) {
+      _guest = _buildStream('guest', 'ko')
+        ..setPushToTalk(_guestPtt)
+        ..start();
+    }
     if (wasSleeping) {
       // Tiếng nói vừa đánh thức (khoảng 1 giây trước) được gửi bù – không mất chữ đầu câu
       for (final chunk in preroll['host']!) {

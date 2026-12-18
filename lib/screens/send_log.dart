@@ -4,9 +4,22 @@ import 'package:flutter/material.dart';
 
 import '../diagnostics/log_bundle.dart';
 import '../diagnostics/session_logs.dart';
+import '../l10n/l10n.dart';
 import '../link/link_session.dart';
 import '../native/native_bridge.dart';
 import '../settings/app_settings.dart';
+
+/// "24/11 13:58 · máy chủ · 42 phút" theo ngôn ngữ đang hiển thị.
+String _sessionLabel(SessionLog x) {
+  if (!uiHasKo) return x.label;
+  final ko = x.label
+      .replaceFirst('một máy', '한 대')
+      .replaceFirst('máy chủ', '호스트')
+      .replaceFirst('máy khách', '게스트')
+      .replaceFirst('dưới 1 phút', '1분 미만')
+      .replaceFirst(' phút', '분');
+  return tr(x.label, ko);
+}
 
 /// Hộp thoại "Gửi nhật ký lỗi": gộp mọi nhật ký thành một file rồi gửi (Zalo, Gmail, KakaoTalk…) hoặc lưu vào Tải về.
 Future<void> showSendLogDialog(BuildContext context, {LinkSession? session, String? reason}) async {
@@ -73,22 +86,26 @@ Future<void> showSendLogDialog(BuildContext context, {LinkSession? session, Stri
         Future<void> run(bool share) async {
           update(() {
             busy = true;
-            status = 'Đang gộp nhật ký…';
+            status = tr('Đang gộp nhật ký…', '기록을 모으는 중…');
           });
           try {
             final path = await build();
             if (path == null) throw Exception('không tạo được file');
             if (share) {
-              final ok = await NativeBridge.shareFile(path, 'Nhật ký KoVi Talk');
-              update(() => status = ok ? 'Đã mở bảng chia sẻ – chọn Zalo / Gmail / KakaoTalk…' : 'Không mở được bảng chia sẻ');
+              final ok = await NativeBridge.shareFile(path, tr('Gửi nhật ký KoVi Talk', 'KoVi Talk 기록 보내기'));
+              update(() => status = ok
+                  ? tr('Đã mở bảng chia sẻ – chọn Zalo / Gmail / KakaoTalk…', '공유 창을 열었어요. KakaoTalk / Gmail 등을 선택하세요.')
+                  : tr('Không mở được bảng chia sẻ', '공유 창을 열지 못했어요'));
             } else {
               final where = await NativeBridge.saveToDownloads(path).timeout(const Duration(seconds: 15));
               update(() => status = where == null
-                  ? 'Máy này không lưu vào Tải về được (Android 9 trở xuống) – dùng "Gửi…"'
-                  : 'Đã lưu: $where\n(Mở app "File của bạn" → Tải về → KoVi Talk)');
+                  ? tr('Máy này không lưu vào Tải về được (Android 9 trở xuống) – dùng "Gửi…"',
+                      '이 휴대폰은 다운로드에 저장할 수 없어요 (Android 9 이하). "보내기…"를 사용하세요.')
+                  : tr('Đã lưu: $where\n(Mở app "File của bạn" → Tải về → KoVi Talk)',
+                      '저장했어요: $where\n("내 파일" 앱 → 다운로드 → KoVi Talk)'));
             }
           } catch (e) {
-            update(() => status = 'Lỗi: $e');
+            update(() => status = '${tr('Lỗi', '오류')}: ${loc('$e'.replaceFirst('Exception: ', ''))}');
           } finally {
             update(() => busy = false);
           }
@@ -98,23 +115,27 @@ Future<void> showSendLogDialog(BuildContext context, {LinkSession? session, Stri
         return PopScope(
           canPop: !busy,
           child: AlertDialog(
-          title: const Text('Gửi nhật ký lỗi'),
+          title: Text(tr('Gửi nhật ký lỗi', '오류 기록 보내기')),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Gộp nhật ký của MỘT phiên trên máy NÀY thành một file để gửi cho người hỗ trợ. '
-                    'Không có API key, mật khẩu. Nếu lỗi liên quan hai máy, gửi từ cả hai máy.'),
+                Text(tr(
+                    'Gộp nhật ký của MỘT phiên trên máy NÀY thành một file để gửi cho người hỗ trợ. '
+                        'Không có API key, mật khẩu. Nếu lỗi liên quan hai máy, gửi từ cả hai máy.',
+                    '이 휴대폰에 저장된 통역 한 건의 기록을 파일 하나로 모아 보내요. API 키와 비밀번호는 들어가지 않아요. '
+                        '두 대와 관련된 오류라면 양쪽에서 보내 주세요. (기록 내용은 베트남어예요.)')),
                 const SizedBox(height: 8),
                 if (sessions.isNotEmpty) ...[
-                  Text('Phiên cần gửi (máy giữ ${sessions.length}/$maxSessions phiên gần nhất):'),
+                  Text(tr('Phiên cần gửi (máy giữ ${sessions.length}/$maxSessions phiên gần nhất):',
+                      '보낼 통역 (최근 ${sessions.length}/$maxSessions건 보관):')),
                   DropdownButton<String>(
                     value: chosen,
                     isExpanded: true,
                     items: [
                       for (final x in sessions)
-                        DropdownMenuItem(value: x.name, child: Text(x.label, overflow: TextOverflow.ellipsis)),
+                        DropdownMenuItem(value: x.name, child: Text(_sessionLabel(x), overflow: TextOverflow.ellipsis)),
                     ],
                     onChanged: busy ? null : (v) => setState(() => chosen = v),
                   ),
@@ -123,29 +144,30 @@ Future<void> showSendLogDialog(BuildContext context, {LinkSession? session, Stri
                 TextField(
                   controller: note,
                   maxLines: 3,
-                  decoration: const InputDecoration(
-                    border: OutlineInputBorder(),
-                    labelText: 'Lỗi gì, lúc mấy giờ? (không bắt buộc)',
+                  decoration: InputDecoration(
+                    border: const OutlineInputBorder(),
+                    labelText: tr('Lỗi gì, lúc mấy giờ? (không bắt buộc)', '어떤 오류가 몇 시에 있었나요? (선택)'),
                   ),
                 ),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   value: withConversation,
                   onChanged: busy ? null : (v) => setState(() => withConversation = v),
-                  title: const Text('Kèm câu nói và bản dịch của phiên này'),
-                  subtitle: const Text('Chỉ bật khi lỗi là dịch sai / nhận dạng sai (có nội dung riêng tư).'),
+                  title: Text(tr('Kèm câu nói và bản dịch của phiên này', '이 통역의 대화와 번역도 포함')),
+                  subtitle: Text(tr('Chỉ bật khi lỗi là dịch sai / nhận dạng sai (có nội dung riêng tư).',
+                      '번역이나 인식이 틀렸을 때만 켜세요 (사적인 내용이 포함돼요).')),
                 ),
                 if (status != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(status!)),
               ],
             ),
           ),
           actions: [
-            TextButton(onPressed: busy ? null : () => Navigator.of(ctx).pop(), child: const Text('Đóng')),
-            OutlinedButton(onPressed: busy ? null : () => run(false), child: const Text('Lưu vào Tải về')),
+            TextButton(onPressed: busy ? null : () => Navigator.of(ctx).pop(), child: Text(tr('Đóng', '닫기'))),
+            OutlinedButton(onPressed: busy ? null : () => run(false), child: Text(tr('Lưu vào Tải về', '다운로드에 저장'))),
             FilledButton.icon(
               onPressed: busy ? null : () => run(true),
               icon: const Icon(Icons.send),
-              label: const Text('Gửi…'),
+              label: Text(tr('Gửi…', '보내기…')),
             ),
           ],
           ),

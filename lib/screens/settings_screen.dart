@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:translator_core/translator_core.dart';
 
+import '../l10n/l10n.dart';
 import '../native/native_bridge.dart';
 import '../settings/app_settings.dart';
 import '../translation/conversation_prompt.dart';
@@ -15,10 +16,15 @@ import '../ui/kovi_theme.dart';
 import '../ui/widgets.dart';
 
 /// Cài đặt máy chủ: API key, model dịch chính / dự phòng, tốc độ chốt câu, văn phong tiếng Hàn.
+enum SettingsSection { link, keys }
+
 class SettingsScreen extends StatefulWidget {
   final AppSettings settings;
 
-  const SettingsScreen({super.key, required this.settings});
+  /// Mở thẳng tới mục này.
+  final SettingsSection? section;
+
+  const SettingsScreen({super.key, required this.settings, this.section});
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -53,7 +59,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void initState() {
     super.initState();
     _loadGlossaryInfo();
+    if (widget.section != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final target = _sectionKeys[widget.section]!.currentContext;
+        if (target != null) Scrollable.ensureVisible(target);
+      });
+    }
   }
+
+  final Map<SettingsSection, GlobalKey> _sectionKeys = {for (final s in SettingsSection.values) s: GlobalKey()};
 
   Future<void> _loadGlossaryInfo() async {
     try {
@@ -96,7 +110,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _glossaryWarnings = warnings;
       });
     } catch (e) {
-      if (mounted) setState(() => _glossaryWarnings = ['Lỗi: $e']);
+      if (mounted) setState(() => _glossaryWarnings = ['${tr('Lỗi', '오류')}: $e']);
     }
   }
 
@@ -115,25 +129,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   static const Map<String, String> _providers = {'anthropic': 'Claude (Anthropic)', 'openai': 'GPT (OpenAI)'};
-  static const Map<String, String> _presets = {
-    'fast': 'Nhanh',
-    'balanced': 'Cân bằng',
-    'accurate': 'Chính xác',
+  static Map<String, String> get _presets => {
+    'fast': tr('Nhanh', '빠름', stack: true),
+    'balanced': tr('Cân bằng', '균형', stack: true),
+    'accurate': tr('Chính xác', '정확', stack: true),
   };
-  static const Map<String, String> _presetHints = {
-    'fast': 'Chốt câu sớm – dịch nhanh nhất nhưng có thể cắt ngang câu.',
-    'balanced': 'Khuyên dùng – cân bằng giữa tốc độ và trọn câu.',
-    'accurate': 'Chờ người nói ngừng lâu hơn – câu trọn vẹn, dịch chậm hơn.',
+  static Map<String, String> get _presetHints => {
+    'fast': tr('Chốt câu sớm – dịch nhanh nhất nhưng có thể cắt ngang câu.', '문장을 빨리 끊어요. 가장 빠르지만 문장이 중간에 잘릴 수 있어요.'),
+    'balanced': tr('Khuyên dùng – cân bằng giữa tốc độ và trọn câu.', '추천 – 속도와 문장 완성도의 균형.'),
+    'accurate': tr('Chờ người nói ngừng lâu hơn – câu trọn vẹn, dịch chậm hơn.', '말이 끝나기를 더 기다려요. 문장은 온전하지만 번역이 늦어요.'),
   };
-  static const Map<String, String> _registers = {
-    'haeyo': 'Lịch sự thông thường (해요체)',
-    'hamnida': 'Trang trọng (합니다체)',
-    'banmal': 'Thân mật (반말)',
+  static Map<String, String> get _registers => {
+    'haeyo': tr('Lịch sự thông thường (해요체)', '일반 존댓말 (해요체)'),
+    'hamnida': tr('Trang trọng (합니다체)', '격식체 (합니다체)'),
+    'banmal': tr('Thân mật (반말)', '반말'),
   };
-  static const Map<String, String> _thinkingModes = {
-    'off': 'Tắt – dịch nhanh nhất',
-    'low': 'Ít',
-    'default': 'Theo mặc định của model',
+  static Map<String, String> get _thinkingModes => {
+    'off': tr('Tắt – dịch nhanh nhất', '끄기 – 가장 빨라요'),
+    'low': tr('Ít', '조금'),
+    'default': tr('Theo mặc định của model', '모델 기본값'),
   };
 
   @override
@@ -155,10 +169,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ..tetherPassword = _tetherPassword.text;
   }
 
-  static const Map<String, String> _securities = {
-    'wpa2': 'WPA2 hoặc WPA2/WPA3 (thường gặp)',
-    'wpa3': 'Chỉ WPA3',
-    'open': 'Không mật khẩu (không nên)',
+  static Map<String, String> get _securities => {
+    'wpa2': tr('WPA2 hoặc WPA2/WPA3 (thường gặp)', 'WPA2 또는 WPA2/WPA3 (일반적)'),
+    'wpa3': tr('Chỉ WPA3', 'WPA3만'),
+    'open': tr('Không mật khẩu (không nên)', '비밀번호 없음 (권장하지 않음)'),
   };
 
   Future<void> _save() async {
@@ -168,13 +182,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
     } catch (e) {
       // Kho khóa mã hóa của Android lỗi (hiếm): báo rõ thay vì im lặng như đã lưu
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Không lưu được cài đặt: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Không lưu được cài đặt: $e', '설정을 저장하지 못했어요: $e'))));
       }
       return;
     }
     if (!mounted) return;
     setState(() => _dirty = false);
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã lưu cài đặt')));
+    // Mở từ màn hình chuẩn bị: dấu ✓ ở đó đã cho thấy là đã lưu, còn thông báo này sẽ che mất nút chính
+    if (widget.section == null) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Đã lưu cài đặt', '설정을 저장했어요'))));
     Navigator.of(context).pop();
   }
 
@@ -182,7 +197,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _collect();
     final key = s.keyFor(provider);
     if (key.isEmpty) {
-      setState(() => _modelErrors[provider] = 'Nhập API key trước');
+      setState(() => _modelErrors[provider] = tr('Nhập API key trước', 'API 키를 먼저 입력하세요'));
       return;
     }
     setState(() => _modelErrors.remove(provider));
@@ -231,7 +246,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (!mounted) break;
       final translator = createTranslator(provider, s.keyFor(provider), model, thinkingMode: thinking);
       final name = provider == 'anthropic' && claude
-          ? '${translator.displayName} (suy nghĩ: ${_thinkingModes[thinking] ?? thinking})'
+          ? tr('${translator.displayName} (suy nghĩ: ${_thinkingModes[thinking] ?? thinking})', '${translator.displayName} (생각: ${_thinkingModes[thinking] ?? thinking})')
           : translator.displayName;
       final router = TranslationRouter(primary: translator, firstTokenTimeout: const Duration(seconds: 10));
       try {
@@ -247,10 +262,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
             final r = await router.translate(msg,
                 validate: (t) => suspiciousTranslation(text, t, tgt, withContext: context.isNotEmpty));
             final check = checkNumbersSpoken(text, src, r.text, tgt);
-            _testResults.add('$name: ${r.firstTokenMs} ms chữ đầu, ${r.totalMs} ms xong'
-                '${check.ok ? '' : ' ⚠ số không khớp'}\n  $text\n  → ${r.text}');
+            _testResults.add('$name: ${tr('${r.firstTokenMs} ms chữ đầu, ${r.totalMs} ms xong', '첫 글자 ${r.firstTokenMs} ms, 완료 ${r.totalMs} ms')}'
+                '${check.ok ? '' : ' ⚠ ${tr('số không khớp', '숫자 불일치')}'}\n  $text\n  → ${r.text}');
           } on TranslationError catch (e) {
-            _testResults.add('$name: LỖI – ${e.message}');
+            _testResults.add('$name: ${tr('LỖI', '오류')} – ${loc(e.message)}');
             if (e.fatal) break;
           }
           if (mounted) setState(() {});
@@ -279,12 +294,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final choice = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Lưu thay đổi?'),
-        content: const Text('Bạn đã sửa cài đặt nhưng chưa lưu.'),
+        title: Text(tr('Lưu thay đổi?', '변경 사항을 저장할까요?')),
+        content: Text(tr('Bạn đã sửa cài đặt nhưng chưa lưu.', '설정을 바꿨지만 저장하지 않았어요.')),
         actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop('discard'), child: const Text('Bỏ thay đổi')),
-          TextButton(onPressed: () => Navigator.of(ctx).pop('stay'), child: const Text('Ở lại')),
-          FilledButton(onPressed: () => Navigator.of(ctx).pop('save'), child: const Text('Lưu')),
+          TextButton(onPressed: () => Navigator.of(ctx).pop('discard'), child: Text(tr('Bỏ thay đổi', '변경 취소'))),
+          TextButton(onPressed: () => Navigator.of(ctx).pop('stay'), child: Text(tr('Ở lại', '계속 편집'))),
+          FilledButton(onPressed: () => Navigator.of(ctx).pop('save'), child: Text(tr('Lưu', '저장'))),
         ],
       ),
     );
@@ -321,33 +336,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
           value: 'tether',
           groupValue: s.linkMode,
           onChanged: (v) => _set(() => s.linkMode = v ?? 'tether'),
-          title: const Text('Điểm phát di động của máy này (khuyên dùng)'),
-          subtitle: const Text('Tên mạng cố định: máy khách tự nối lại khi mất sóng, không phải quét lại mã, '
-              'không bị Samsung kéo sang mạng khác. Máy khách dùng chung internet của máy này.'),
+          title: Text(tr('Điểm phát di động của máy này (khuyên dùng)', '이 휴대폰의 모바일 핫스팟 (추천)')),
+          subtitle: Text(tr('Tên mạng cố định: máy khách tự nối lại khi mất sóng, không phải quét lại mã, '
+              'không bị Samsung kéo sang mạng khác. Máy khách dùng chung internet của máy này.', '네트워크 이름이 고정돼요. 신호가 끊겨도 게스트가 자동으로 다시 연결되고 다시 스캔할 필요가 없어요. 게스트는 이 휴대폰의 인터넷을 함께 써요.')),
         ),
         RadioListTile<String>(
           contentPadding: EdgeInsets.zero,
           value: 'local',
           groupValue: s.linkMode,
           onChanged: (v) => _set(() => s.linkMode = v ?? 'local'),
-          title: const Text('Điểm phát riêng của app (cách cũ)'),
-          subtitle: const Text('Không cần nhập gì, nhưng tên mạng đổi mỗi lần và dễ rớt hơn.'),
+          title: Text(tr('Điểm phát riêng của app (cách cũ)', '앱 자체 핫스팟 (이전 방식)')),
+          subtitle: Text(tr('Không cần nhập gì, nhưng tên mạng đổi mỗi lần và dễ rớt hơn.', '입력할 것은 없지만 이름이 매번 바뀌고 더 잘 끊겨요.')),
         ),
         if (s.linkMode == 'tether') ...[
           const Divider(height: Gap.xl),
-          const Notice(
+          Notice(
             level: NoticeLevel.info,
             dense: true,
-            title: 'Nhập GIỐNG HỆT trong Cài đặt của điện thoại',
-            body: 'Cài đặt → Kết nối → Điểm truy cập di động (app không tự đọc được). '
-                'Trong đó nên chỉnh "Tự tắt khi không dùng" = Không bao giờ.',
+            title: tr('Nhập GIỐNG HỆT trong Cài đặt của điện thoại', '휴대폰 설정과 똑같이 입력하세요'),
+            body: tr('Cài đặt → Kết nối → Điểm truy cập di động (app không tự đọc được). '
+                'Trong đó nên chỉnh "Tự tắt khi không dùng" = Không bao giờ.', '설정 → 연결 → 모바일 핫스팟 (앱이 직접 읽을 수 없어요). "사용하지 않을 때 자동으로 끄기"는 "안 함"으로 두는 게 좋아요.'),
           ),
           const SizedBox(height: Gap.lg),
           TextField(
             controller: _tetherSsid,
             autocorrect: false,
             onChanged: (_) => _touch(),
-            decoration: const InputDecoration(labelText: 'Tên mạng', prefixIcon: Icon(Icons.wifi_tethering)),
+            decoration: InputDecoration(labelText: tr('Tên mạng', '네트워크 이름'), prefixIcon: Icon(Icons.wifi_tethering)),
           ),
           const SizedBox(height: Gap.md),
           TextField(
@@ -357,11 +372,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
             enableSuggestions: false,
             onChanged: (_) => _touch(),
             decoration: InputDecoration(
-              labelText: 'Mật khẩu',
-              helperText: 'Ít nhất 8 ký tự',
+              labelText: tr('Mật khẩu', '비밀번호'),
+              helperText: tr('Ít nhất 8 ký tự', '8자 이상'),
               prefixIcon: const Icon(Icons.lock_outline),
               suffixIcon: IconButton(
-                tooltip: _showTetherPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu',
+                tooltip: _showTetherPassword ? tr('Ẩn mật khẩu', '비밀번호 숨기기') : tr('Hiện mật khẩu', '비밀번호 보기'),
                 icon: Icon(_showTetherPassword ? Icons.visibility_off : Icons.visibility),
                 onPressed: () => setState(() => _showTetherPassword = !_showTetherPassword),
               ),
@@ -369,9 +384,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           const SizedBox(height: Gap.md),
           DropdownButtonFormField<String>(
+            itemHeight: null,
             initialValue: s.tetherSecurity,
             isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Kiểu bảo mật', prefixIcon: Icon(Icons.shield_outlined)),
+            decoration: InputDecoration(labelText: tr('Kiểu bảo mật', '보안 방식'), prefixIcon: Icon(Icons.shield_outlined)),
             items: [for (final e in _securities.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
             onChanged: (v) => _set(() => s.tetherSecurity = v ?? 'wpa2'),
           ),
@@ -381,7 +397,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: TextButton.icon(
               onPressed: () => NativeBridge.openTetherSettings(),
               icon: const Icon(Icons.open_in_new),
-              label: const Text('Mở cài đặt Điểm phát di động'),
+              label: Text(tr('Mở cài đặt Điểm phát di động', '모바일 핫스팟 설정 열기')),
             ),
           ),
         ],
@@ -413,9 +429,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _label(title),
         DropdownButtonFormField<String>(
           key: ValueKey('$title-$provider'),
+          itemHeight: null,
           initialValue: provider,
           isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Hãng'),
+          decoration: InputDecoration(labelText: tr('Hãng', '회사')),
           items: [for (final e in _providers.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
           onChanged: (v) {
             if (v == null) return;
@@ -429,9 +446,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         TextField(
           controller: model,
           onChanged: (_) => _touch(),
-          decoration: const InputDecoration(
-            labelText: 'Tên model',
-            helperText: 'Chọn từ danh sách bên dưới hoặc gõ tay',
+          decoration: InputDecoration(
+            helperMaxLines: 3,
+            labelText: tr('Tên model', '모델 이름'),
+            helperText: tr('Chọn từ danh sách bên dưới hoặc gõ tay', '아래 목록에서 고르거나 직접 입력하세요'),
           ),
         ),
         const SizedBox(height: Gap.sm),
@@ -440,13 +458,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
           child: OutlinedButton.icon(
             onPressed: () => _loadModels(provider),
             icon: const Icon(Icons.download),
-            label: const Text('Tải danh sách model'),
+            label: Text(tr('Tải danh sách model', '모델 목록 불러오기')),
           ),
         ),
         if (_modelErrors[provider] != null)
           Padding(
             padding: const EdgeInsets.only(top: Gap.sm),
-            child: Text(_modelErrors[provider]!, style: TextStyle(color: cs.error)),
+            child: Text(loc(_modelErrors[provider]!), style: TextStyle(color: cs.error)),
           ),
         if (list != null) ...[
           const SizedBox(height: Gap.sm),
@@ -463,7 +481,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
             ],
           ),
-          _help('Biểu tượng tia sét = model nhanh, nên dùng để dịch trực tiếp'),
+          _help(tr('Biểu tượng tia sét = model nhanh, nên dùng để dịch trực tiếp', '번개 아이콘 = 빠른 모델, 실시간 통역에 추천')),
         ],
       ],
     );
@@ -479,9 +497,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       },
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Cài đặt'),
+          title: Text(tr('Cài đặt', '설정')),
           actions: [
-            TextButton(onPressed: _save, child: const Text('Lưu')),
+            TextButton(onPressed: _save, child: Text(tr('Lưu', '저장'))),
             const SizedBox(width: Gap.sm),
           ],
         ),
@@ -495,7 +513,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     child: FilledButton.icon(
                       onPressed: _save,
                       icon: const Icon(Icons.check),
-                      label: const Text('Lưu cài đặt'),
+                      label: Text(tr('Lưu cài đặt', '설정 저장')),
                     ),
                   ),
                 ),
@@ -504,36 +522,39 @@ class _SettingsScreenState extends State<SettingsScreen> {
         body: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 640),
-            child: ListView(
+            // Không dùng ListView: cần dựng sẵn mọi mục để cuộn thẳng tới mục được yêu cầu
+            child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.sm, Gap.lg, Gap.xxl),
-              children: [
-                const Notice(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Notice(
                   level: NoticeLevel.info,
                   dense: true,
                   icon: Icons.smartphone,
-                  title: 'Chỉ máy của bạn (máy chủ) cần cài đặt',
-                  body: 'Máy đối tác chỉ cần bấm "Tham gia" và quét mã QR.',
+                  title: tr('Chỉ máy của bạn (máy chủ) cần cài đặt', '호스트에서만 설정하면 돼요'),
+                  body: tr('Máy đối tác chỉ cần bấm "Tham gia" và quét mã QR.', '게스트는 QR 코드만 스캔하면 돼요.'),
                 ),
                 // ---------------- kết nối
-                const SectionHeader(
+                SectionHeader(
+                  key: _sectionKeys[SettingsSection.link],
                   icon: Icons.wifi_tethering,
-                  title: 'Kết nối hai máy',
-                  subtitle: 'Cách máy đối tác nối vào máy của bạn',
+                  title: tr('Kết nối hai máy', '두 기기 연결'),
+                  subtitle: tr('Cách máy khách nối vào máy này', '게스트가 이 휴대폰에 연결하는 방법'),
                 ),
                 _linkSection(),
                 // ---------------- API key + model
-                const SectionHeader(
+                SectionHeader(
+                  key: _sectionKeys[SettingsSection.keys],
                   icon: Icons.translate,
-                  title: 'Nhận dạng & dịch',
-                  subtitle: 'API key chỉ lưu trên máy này, đã mã hóa',
+                  title: tr('Nhận dạng & dịch', '음성 인식과 번역'),
+                  subtitle: tr('API key chỉ lưu trên máy này, đã mã hóa', 'API 키는 암호화해서 이 휴대폰에만 저장해요'),
                 ),
                 _group([
-                  _keyField('Soniox (nhận dạng giọng nói)', _soniox, Icons.mic_none),
+                  _keyField(tr('Soniox (nhận dạng giọng nói)', 'Soniox (음성 인식)'), _soniox, Icons.mic_none),
                   _keyField('Anthropic (Claude)', _anthropic, Icons.key),
                   _keyField('OpenAI (GPT)', _openai, Icons.key),
                   const Divider(height: Gap.xxl),
                   _modelPicker(
-                    title: 'Model dịch chính',
+                    title: tr('Model dịch chính', '기본 번역 모델'),
                     provider: s.primaryProvider,
                     onProvider: (v) => s.primaryProvider = v,
                     model: _primaryModel,
@@ -546,9 +567,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
                     child: ExpansionTile(
                       leading: Icon(Icons.tune, color: cs.primary),
-                      title: const Text('Model dự phòng & nâng cao', style: TextStyle(fontWeight: FontWeight.w600)),
+                      title: Text(tr('Model dự phòng & nâng cao', '예비 모델과 고급 설정'), style: TextStyle(fontWeight: FontWeight.w600)),
                       subtitle: Text(
-                        s.fallbackEnabled ? 'Dự phòng: đang bật' : 'Dự phòng: đang tắt',
+                        s.fallbackEnabled ? tr('Dự phòng: đang bật', '예비 모델: 켜짐') : tr('Dự phòng: đang tắt', '예비 모델: 꺼짐'),
                         style: TextStyle(color: cs.onSurfaceVariant),
                       ),
                       childrenPadding: const EdgeInsets.fromLTRB(Gap.lg, 0, Gap.lg, Gap.lg),
@@ -556,38 +577,40 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       children: [
                         SwitchListTile(
                           contentPadding: EdgeInsets.zero,
-                          title: const Text('Dùng model dự phòng'),
-                          subtitle: const Text('Model chính lỗi hoặc chậm thì tự chuyển sang model này'),
+                          title: Text(tr('Dùng model dự phòng', '예비 모델 사용')),
+                          subtitle: Text(tr('Model chính lỗi hoặc chậm thì tự chuyển sang model này', '기본 모델이 오류가 나거나 느리면 자동으로 바꿔요')),
                           value: s.fallbackEnabled,
                           onChanged: (v) => _set(() => s.fallbackEnabled = v),
                         ),
                         if (s.fallbackEnabled) ...[
                           _modelPicker(
-                            title: 'Model dự phòng (nên chọn hãng còn lại)',
+                            title: tr('Model dự phòng (nên chọn hãng còn lại)', '예비 모델 (다른 회사를 추천)'),
                             provider: s.fallbackProvider,
                             onProvider: (v) => s.fallbackProvider = v,
                             model: _fallbackModel,
                           ),
                           const SizedBox(height: Gap.lg),
                           DropdownButtonFormField<int>(
+                            itemHeight: null,
                             initialValue: s.firstTokenTimeoutS,
-                            decoration: const InputDecoration(
-                              labelText: 'Chuyển sang dự phòng nếu chưa có chữ sau',
+                            decoration: InputDecoration(
+                              labelText: tr('Chuyển sang dự phòng nếu chưa có chữ sau', '이 시간 안에 응답이 없으면 예비 모델로'),
                             ),
                             items: [
-                              for (final v in [2, 3, 4, 6, 8]) DropdownMenuItem(value: v, child: Text('$v giây')),
+                              for (final v in [2, 3, 4, 6, 8]) DropdownMenuItem(value: v, child: Text(tr('$v giây', '$v초'))),
                             ],
                             onChanged: (v) => _set(() => s.firstTokenTimeoutS = v ?? 4),
                           ),
                         ],
                         const SizedBox(height: Gap.lg),
                         DropdownButtonFormField<String>(
+                          itemHeight: null,
                           initialValue: _thinkingModes.containsKey(s.thinkingMode) ? s.thinkingMode : 'default',
                           isExpanded: true,
-                          decoration: const InputDecoration(
-                            labelText: 'Claude suy nghĩ trước khi dịch',
-                            helperText: 'Suy nghĩ làm mỗi câu chậm hơn. Bấm "Thử nhanh" ở cuối trang để so hai mức.',
-                            helperMaxLines: 2,
+                          decoration: InputDecoration(
+                            labelText: tr('Claude suy nghĩ trước khi dịch', '번역 전 Claude의 생각'),
+                            helperText: tr('Suy nghĩ làm mỗi câu chậm hơn. Bấm "Thử nhanh" ở cuối trang để so hai mức.', '생각을 켜면 문장마다 느려져요. 맨 아래 "빠른 테스트"로 비교해 보세요.'),
+                            helperMaxLines: 6,
                           ),
                           items: [
                             for (final e in _thinkingModes.entries) DropdownMenuItem(value: e.key, child: Text(e.value)),
@@ -596,10 +619,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                         SwitchListTile(
                           contentPadding: EdgeInsets.zero,
-                          title: const Text('Dịch cả câu nói hoàn toàn bằng tiếng Anh'),
-                          subtitle: const Text('Từ tiếng Anh chêm vào câu tiếng Việt/Hàn luôn được dịch. Bật để '
+                          title: Text(tr('Dịch cả câu nói hoàn toàn bằng tiếng Anh', '영어로만 말한 문장도 번역')),
+                          subtitle: Text(tr('Từ tiếng Anh chêm vào câu tiếng Việt/Hàn luôn được dịch. Bật để '
                               'nhận đúng từ tiếng Anh (nên bật nếu hay chêm tiếng Anh); tắt nếu gần như không nói '
-                              'tiếng Anh.'),
+                              'tiếng Anh.', '베트남어·한국어 문장에 섞인 영어 단어는 항상 번역돼요. 영어를 자주 섞어 쓰면 켜고, 거의 쓰지 않으면 끄세요. (한 대로 대화할 때는 영어만 있는 문장을 번역하지 않아요.)')),
                           value: s.recognizeEnglish,
                           onChanged: (v) => _set(() => s.recognizeEnglish = v),
                         ),
@@ -608,12 +631,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ),
                 // ---------------- hội thoại
-                const SectionHeader(
+                SectionHeader(
                   icon: Icons.record_voice_over_outlined,
-                  title: 'Hội thoại & giọng đọc',
+                  title: tr('Hội thoại & giọng đọc', '대화와 음성'),
                 ),
                 _group([
-                  _label('Chốt câu'),
+                  _label(tr('Chốt câu', '문장 끊기')),
                   SegmentedButton<String>(
                     showSelectedIcon: false,
                     segments: [
@@ -625,39 +648,41 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   _help(_presetHints[s.endpointPreset] ?? ''),
                   const SizedBox(height: Gap.lg),
                   DropdownButtonFormField<String>(
+                    itemHeight: null,
                     initialValue: s.koreanRegister,
                     isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Văn phong khi dịch sang tiếng Hàn'),
+                    decoration: InputDecoration(labelText: tr('Văn phong khi dịch sang tiếng Hàn', '한국어 번역 말투')),
                     items: [for (final e in _registers.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
                     onChanged: (v) => _set(() => s.koreanRegister = v ?? 'haeyo'),
                   ),
                   const SizedBox(height: Gap.lg),
                   DropdownButtonFormField<String>(
+                    itemHeight: null,
                     initialValue: vietnameseAddressLabels.containsKey(s.vietnameseAddress) ? s.vietnameseAddress : 'auto',
                     isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Xưng hô khi dịch sang tiếng Việt'),
+                    decoration: InputDecoration(labelText: tr('Xưng hô khi dịch sang tiếng Việt', '베트남어 번역 호칭')),
                     items: [
                       for (final e in vietnameseAddressLabels.entries)
-                        DropdownMenuItem(value: e.key, child: Text(e.value)),
+                        DropdownMenuItem(value: e.key, child: Text(tr(e.value, vietnameseAddressLabelsKo[e.key] ?? e.value))),
                     ],
                     onChanged: (v) => _set(() => s.vietnameseAddress = v ?? 'anh_em'),
                   ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('Dịch theo ngữ cảnh'),
-                    subtitle: const Text('Gửi kèm tối đa 4 câu vừa nói (trong 60 giây) để dịch đúng "cái đó", "chỗ đó", '
-                        'ai làm gì.'),
+                    title: Text(tr('Dịch theo ngữ cảnh', '문맥을 보고 번역')),
+                    subtitle: Text(tr('Gửi kèm tối đa 4 câu vừa nói (trong 60 giây) để dịch đúng "cái đó", "chỗ đó", '
+                        'ai làm gì.', '"그거", "거기" 같은 말을 바르게 번역하도록 최근 60초 안의 문장을 최대 4개 함께 보내요.')),
                     value: s.useContext,
                     onChanged: (v) => _set(() => s.useContext = v),
                   ),
-                  _label('Tốc độ đọc bản dịch'),
+                  _label(tr('Tốc độ đọc bản dịch', '번역 읽기 속도')),
                   Wrap(
                     spacing: Gap.sm,
                     runSpacing: Gap.xs,
                     children: [
                       for (final v in const [0.9, 1.0, 1.1, 1.2, 1.3, 1.5])
                         ChoiceChip(
-                          label: Text(v == 1.0 ? '1.0× (thường)' : '$v×'),
+                          label: Text(v == 1.0 ? tr('1.0× (thường)', '1.0× (보통)') : '$v×'),
                           selected: s.ttsRate == v,
                           onSelected: (_) => _set(() => s.ttsRate = v),
                         ),
@@ -665,41 +690,43 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                   const SizedBox(height: Gap.lg),
                   DropdownButtonFormField<int>(
+                    itemHeight: null,
                     initialValue: const [0, 2, 5, 10, 20].contains(s.autoSleepMin) ? s.autoSleepMin : 5,
                     isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Tự nghỉ khi không ai nói',
-                      helperText: 'Ngừng gửi âm thanh lên Soniox (đỡ tốn pin, dữ liệu, tiền). Micro vẫn nghe: '
-                          'có người nói là tự chạy lại, câu đầu chậm hơn 1–2 giây.',
+                    decoration: InputDecoration(
+                      helperMaxLines: 8,
+                      labelText: tr('Tự nghỉ khi không ai nói', '말이 없으면 자동으로 쉬기'),
+                      helperText: tr('Ngừng gửi âm thanh lên Soniox (đỡ tốn pin, dữ liệu, tiền). Micro vẫn nghe: '
+                          'có người nói là tự chạy lại, câu đầu chậm hơn 1–2 giây.', 'Soniox로 음성을 보내지 않아 배터리, 데이터, 요금을 아껴요. 말하면 자동으로 다시 시작하고 첫 문장만 1~2초 늦어요.'),
                     ),
                     items: [
                       for (final v in const [0, 2, 5, 10, 20])
-                        DropdownMenuItem(value: v, child: Text(v == 0 ? 'Không tự nghỉ' : 'Sau $v phút im lặng')),
+                        DropdownMenuItem(value: v, child: Text(v == 0 ? tr('Không tự nghỉ', '쉬지 않음') : tr('Sau $v phút im lặng', '$v분 동안 말이 없으면'))),
                     ],
                     onChanged: (v) => _set(() => s.autoSleepMin = v ?? 5),
                   ),
                   const SizedBox(height: Gap.sm),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('Giữ màn hình sáng khi dịch'),
-                    subtitle: const Text('Tắt đi thì app vẫn dịch khi khóa màn hình (tiết kiệm pin hơn)'),
+                    title: Text(tr('Giữ màn hình sáng khi dịch', '통역 중 화면 켜 두기')),
+                    subtitle: Text(tr('Tắt đi thì app vẫn dịch khi khóa màn hình (tiết kiệm pin hơn)', '꺼도 화면을 잠근 채 통역돼요 (배터리 절약). 한 대로 대화할 때는 화면이 켜져 있어야 해요.')),
                     value: s.keepScreenOn,
                     onChanged: (v) => _set(() => s.keepScreenOn = v),
                   ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('Đọc ra loa điện thoại khi không có tai nghe'),
-                    subtitle: const Text('Mặc định tắt: tránh đọc to giữa đường và tránh tiếng vọng'),
+                    title: Text(tr('Đọc ra loa điện thoại khi không có tai nghe', '이어폰이 없으면 스피커로 읽기')),
+                    subtitle: Text(tr('Mặc định tắt: tránh đọc to giữa đường và tránh tiếng vọng', '기본은 꺼짐: 밖에서 크게 읽거나 소리가 울리는 것을 막아요. (두 대로 대화할 때만)')),
                     value: s.speakWithoutHeadset,
                     onChanged: (v) => _set(() => s.speakWithoutHeadset = v),
                   ),
                 ]),
                 // ---------------- từ khóa
-                const SectionHeader(
+                SectionHeader(
                   icon: Icons.menu_book_outlined,
-                  title: 'Từ khóa (glossary.csv)',
-                  subtitle: 'Cùng định dạng với bản Windows: cột ko, vi, ghi_chu. Giúp nhận dạng và dịch đúng '
-                      'thuật ngữ.',
+                  title: tr('Từ khóa (glossary.csv)', '용어 (glossary.csv)'),
+                  subtitle: tr('Cùng định dạng với bản Windows: cột ko, vi, ghi_chu. Giúp nhận dạng và dịch đúng '
+                      'thuật ngữ.', 'Windows 버전과 같은 형식: ko, vi, ghi_chu 열. 용어를 바르게 인식하고 번역해요.'),
                 ),
                 _group([
                   Row(
@@ -708,7 +735,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           color: _glossaryCount == 0 ? cs.onSurfaceVariant : KoviColors.of(context).success),
                       const SizedBox(width: Gap.sm),
                       Expanded(
-                        child: Text(_glossaryCount == 0 ? 'Chưa có từ khóa' : 'Đang dùng $_glossaryCount từ khóa',
+                        child: Text(_glossaryCount == 0 ? tr('Chưa có từ khóa', '용어 없음') : tr('Đang dùng $_glossaryCount từ khóa', '용어 $_glossaryCount개 사용 중'),
                             style: const TextStyle(fontWeight: FontWeight.w600)),
                       ),
                     ],
@@ -716,7 +743,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   for (final w in _glossaryWarnings.take(5))
                     Padding(
                       padding: const EdgeInsets.only(top: Gap.xs),
-                      child: Text('• $w', style: TextStyle(color: KoviColors.of(context).warning, fontSize: 13)),
+                      child: Text('• ${loc(w)}', style: TextStyle(color: KoviColors.of(context).warning, fontSize: 13)),
                     ),
                   const SizedBox(height: Gap.md),
                   Wrap(
@@ -725,22 +752,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       OutlinedButton.icon(
                         onPressed: _pickGlossary,
                         icon: const Icon(Icons.upload_file),
-                        label: Text(_glossaryCount == 0 ? 'Chọn file' : 'Đổi file'),
+                        label: Text(_glossaryCount == 0 ? tr('Chọn file', '파일 선택') : tr('Đổi file', '파일 변경')),
                       ),
                       if (_glossaryCount > 0)
                         TextButton(
                           style: TextButton.styleFrom(foregroundColor: cs.error),
                           onPressed: _clearGlossary,
-                          child: const Text('Xóa từ khóa'),
+                          child: Text(tr('Xóa từ khóa', '용어 삭제')),
                         ),
                     ],
                   ),
                 ]),
                 // ---------------- thử
-                const SectionHeader(
+                SectionHeader(
                   icon: Icons.speed,
-                  title: 'Thử nhanh',
-                  subtitle: 'Dịch 4 câu mẫu bằng model đã chọn để xem tốc độ và chất lượng',
+                  title: tr('Thử nhanh', '빠른 테스트'),
+                  subtitle: tr('Dịch 4 câu mẫu bằng model đã chọn để xem tốc độ và chất lượng', '고른 모델로 예문 4개를 번역해 속도와 품질을 확인해요'),
                 ),
                 _group([
                   FilledButton.tonalIcon(
@@ -748,7 +775,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     icon: _testing
                         ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                         : const Icon(Icons.play_arrow),
-                    label: Text(_testing ? 'Đang thử…' : 'Thử nhanh model đã chọn'),
+                    label: Text(_testing ? tr('Đang thử…', '테스트 중…') : tr('Thử nhanh model đã chọn', '고른 모델 테스트')),
                   ),
                   for (final r in _testResults)
                     Padding(
@@ -756,7 +783,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       child: Text(r, style: const TextStyle(fontSize: 13.5, height: 1.4)),
                     ),
                 ]),
-              ],
+              ]),
             ),
           ),
         ),

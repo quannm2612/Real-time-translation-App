@@ -26,6 +26,11 @@ class SpeakerStream {
   /// Ngôn ngữ người này nói ('vi' hoặc 'ko')
   final String ownLanguage;
 
+  /// Một micro cho hai người (một máy, tự động): ngôn ngữ của người thứ hai. null = micro của một người.
+  final String? otherOwnLanguage;
+
+  bool _isOwn(String? lang) => lang != null && (lang == ownLanguage || lang == otherOwnLanguage);
+
   /// Ngôn ngữ micro này được dịch (dòng chữ đang nghe chỉ hiện các ngôn ngữ này)
   final Set<String> acceptedLanguages;
   final SttSource stt;
@@ -39,6 +44,7 @@ class SpeakerStream {
   SpeakerStream({
     required this.speaker,
     required this.ownLanguage,
+    this.otherOwnLanguage,
     Set<String>? acceptedLanguages,
     required this.stt,
     required this.onSentence,
@@ -106,7 +112,19 @@ class SpeakerStream {
   }
 
   void addAudio(Uint8List pcm) {
+    if (_muted) return;
     if (!_pushToTalk || _pressed || _inTail) stt.sendAudio(pcm);
+  }
+
+  bool _muted = false;
+
+  /// Ngừng gửi âm thanh và chốt câu đang nói dở (Soniox trả "<fin>"), hoặc gửi lại.
+  void setMuted(bool on) {
+    if (_muted == on) return;
+    _muted = on;
+    if (!on) return;
+    _awaitingFin = true;
+    stt.finalize();
   }
 
   void setPushToTalk(bool on) {
@@ -158,9 +176,9 @@ class SpeakerStream {
     }
     if (!token.isEndpoint && token.language == 'en') {
       final bufferLang = _segments.currentText.isEmpty ? null : _segments.currentLanguage();
-      if (_pendingEn.isEmpty && (bufferLang == ownLanguage || bufferLang == 'en')) {
+      if (_pendingEn.isEmpty && (_isOwn(bufferLang) || bufferLang == 'en')) {
         // Từ tiếng Anh trong câu đang nói (hoặc câu tiếng Anh đang tiếp tục)
-        _feed(bufferLang == ownLanguage ? _relabel(token, ownLanguage) : token, now);
+        _feed(_isOwn(bufferLang) ? _relabel(token, bufferLang!) : token, now);
       } else {
         _pendingEn.add(token);
         if (_pendingWords() >= englishSentenceMinWords) _flushPendingEnglish('en', now);
@@ -169,8 +187,8 @@ class SpeakerStream {
       return;
     }
     if (_pendingEn.isNotEmpty && !token.isEndpoint) {
-      final mergeIntoOwn = token.language == ownLanguage && _pendingWords() < englishSentenceMinWords;
-      _flushPendingEnglish(mergeIntoOwn ? ownLanguage : 'en', now);
+      final mergeIntoOwn = _isOwn(token.language) && _pendingWords() < englishSentenceMinWords;
+      _flushPendingEnglish(mergeIntoOwn ? token.language! : 'en', now);
     }
     _feed(token, now);
     _publishLive();
@@ -221,6 +239,11 @@ class SpeakerStream {
     onSentence(s);
     _publishLive();
   }
+
+  /// Ngôn ngữ của chữ đang nghe ('unknown' / null = chưa rõ).
+  String? get liveLanguage => _partial.trim().isNotEmpty && _isOwn(_partialLanguage)
+      ? _partialLanguage
+      : (_segments.currentText.isEmpty ? _partialLanguage : _segments.currentLanguage());
 
   void _publishLive() {
     // Chỉ hiện chữ thuộc ngôn ngữ micro này được dịch: tiếng người kia lọt vào micro không hiện

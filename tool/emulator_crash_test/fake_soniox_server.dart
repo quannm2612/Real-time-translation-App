@@ -53,12 +53,14 @@ Future<void> main(List<String> args) async {
     var mulaw = false;
     // Ngôn ngữ của micro này (gợi ý đầu tiên trong gói cấu hình) – trả chữ đúng ngôn ngữ để app dịch
     var lang = 'vi';
+    var both = false; // một máy, tự động: một luồng cho cả hai người → trả lần lượt câu Việt, câu Hàn
     ws.listen((m) {
       if (m is String && m.isNotEmpty) {
         try {
           final c = jsonDecode(m);
           if (c is Map && c['language_hints'] is List && (c['language_hints'] as List).isNotEmpty) {
             lang = '${(c['language_hints'] as List).first}';
+            both = (c['language_hints'] as List).toSet().containsAll(['vi', 'ko']);
           }
           if (c is Map && c.containsKey('audio_format')) {
             mulaw = c['audio_format'] == 'mulaw';
@@ -92,6 +94,7 @@ Future<void> main(List<String> args) async {
         }
         if (myChunks % 20 == 0) {
           // Một câu ngắn mỗi 2 giây âm thanh: chữ tạm → chữ chốt → hết câu
+          if (both) lang = lang == 'vi' ? 'ko' : 'vi';
           final words = lang == 'ko' ? ['안녕', ' 하세요', ' 반가워요'] : ['xin', ' chào', ' anh'];
           ws.add(jsonEncode({'tokens': [{'text': words.first, 'is_final': false, 'language': lang}]}));
           ws.add(jsonEncode({

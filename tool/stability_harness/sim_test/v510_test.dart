@@ -234,7 +234,7 @@ void main() {
       h.update({'level': 50, 'temp_c': 0.0, 'thermal': 3});
       expect(h.hot, isTrue, reason: 'Android báo nóng nặng');
       expect(h.tempC, isNull);
-      expect(h.ownVi(), isNull, reason: 'từ 5.22 nóng máy chỉ ghi nhật ký, không cảnh báo');
+      expect(h.ownOnHost(), isNull, reason: 'từ 5.22 nóng máy chỉ ghi nhật ký, không cảnh báo');
       h.update({'level': null, 'temp_c': 'x', 'thermal': null});
       expect(h.hot, isFalse);
       expect(h.level, 50, reason: 'thiếu số liệu thì giữ số cũ');
