@@ -348,6 +348,26 @@ không phải lúc đọc.
   câu 1, 5, 6; câu chờ quá hạn bị bỏ; tạm dừng bỏ câu chờ; bộ đọc không báo gì vẫn không kẹt) – tổng 201/201 (dart analyze không lỗi).
 - Chưa thử trên máy thật: mục 2.24 trong KIEM_THU_THIET_BI.md.
 
+## Bản 5.33 – không đọc con số sai hoặc câu bị cắt vào tai nghe
+- **Vì sao:** rà soát 5.32 (đoạn trao đổi về giao tiếp hằng ngày) chạy thử bộ kiểm tra số: "2명" → "Có hai mươi người",
+  "5년" → "Một năm", "5개" → "Năm nay cần 8 cái" đều được cho qua. Câu có cờ con số lệch hoặc bị cắt (`truncated`) vẫn
+  được đọc vào tai nghe – màn hình có nhãn nhưng người đang nghe không nhìn màn hình.
+- **Kiểm tra số đọc trọn cụm số** (lib/translation/number_words.dart, `spokenNumbers`): "hai mươi" là 20 chứ không phải 2,
+  "hai trăm" không khớp với 2, "스물다섯" là 25 chứ không phải 20; "năm" sau một con số ("một năm", "1 năm", "hai mươi năm")
+  hoặc trước nay / sau / ngoái… ("năm nay") là danh từ, không phải số 5; mỗi số viết bằng chữ chỉ khớp một con số ở câu gốc.
+  Các câu báo nhầm đã sửa ở 5.29 (nhật ký 29/11) vẫn không báo.
+- **Dịch lại một lần trước khi đọc** (TranslationRouter `recheck`): bản dịch bị cắt hoặc con số lệch → model dự phòng dịch
+  lại (không có dự phòng → model chính thử lại một lần). Soniox dịch thẳng mà con số lệch → model dự phòng dịch lại (nếu bật).
+  Lần cuối vẫn lệch thì GIỮ bản dịch để hiện chữ (không báo lỗi), gắn cờ như cũ. Nhật ký: "Dịch lại một câu (…)".
+- **Còn đáng ngờ thì không đọc nội dung:** tai nghe / loa đọc "Câu này có thể chưa đúng, xem trên màn hình" (máy khách:
+  "이 문장은 틀릴 수 있어요. 화면을 확인해 주세요.") thay cho bản dịch – cả hai máy và một máy (`Caption.spokenText`).
+  Màn hình thêm nhãn "Bản dịch có thể bị thiếu" cho câu bị cắt (trước chỉ có nhãn con số). Bộ lọc tiếng vọng so với chữ
+  thật sự đã đọc (câu báo), để tiếng câu báo lọt vào micro không bị dịch. Nhật ký: "TTS queued id=… notice=number_mismatch".
+- Cần cập nhật **cả hai máy**: máy khách bản cũ vẫn đọc nội dung bản dịch đáng ngờ.
+- Test: test/number_words_test.dart (4), test/translation_request_test.dart (+4), sim_test/v533_test.dart (5),
+  sim_test/solo_test.dart (+1). `flutter test` 114/114, translator_core 52/52.
+- Chưa thử trên máy thật: mục 1.24 trong KIEM_THU_THIET_BI.md.
+
 ## Bản 5.32 – bốn lựa chọn dịch: Soniox dịch thẳng, Claude, ChatGPT, Gemini
 - **Gemini** (GeminiTranslator trong model_translators.dart): gọi thẳng REST `v1beta/models/<model>:streamGenerateContent?alt=sse`,
   key ở header `x-goog-api-key`, cùng prompt và thẻ `<dich>` như Claude / GPT. Bỏ phần "suy nghĩ" (parts có thought: true).

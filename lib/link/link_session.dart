@@ -945,10 +945,11 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     final now = _nowMs();
     // Lúc người kia nói xong, theo đồng hồ máy này (đồng hồ hai máy có thể lệch nhau)
     final speechEnd = now - (speechAgeMs ?? ageMs);
-    _logEvent('TTS queued id=${c.id}');
+    _logEvent('TTS queued id=${c.id}${c.doubtful ? ' notice=${c.flags.join(',')}' : ''}');
     _speech.add(SpeechItem(
       id: c.id,
-      text: c.translatedText,
+      // Còn đáng ngờ sau khi dịch lại: chỉ đọc câu báo xem màn hình (5.33)
+      text: c.spokenText,
       rate: rate,
       speechEndMs: speechEnd,
       deadlineMs: speechEnd + maxQueuedSpeechAgeMs,

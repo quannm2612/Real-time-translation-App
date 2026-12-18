@@ -1,6 +1,12 @@
 /// Một dòng phụ đề trong cuộc hội thoại, gửi từ máy chủ sang máy khách dạng JSON.
 library;
 
+/// Câu tai nghe đọc thay bản dịch còn đáng ngờ (5.33), theo ngôn ngữ người nghe.
+const Map<String, String> doubtNotice = {
+  'vi': 'Câu này có thể chưa đúng, xem trên màn hình.',
+  'ko': '이 문장은 틀릴 수 있어요. 화면을 확인해 주세요.',
+};
+
 class Caption {
   /// Mã câu (duy nhất trong phiên)
   final String id;
@@ -63,6 +69,12 @@ class Caption {
   })  : flags = flags ?? <String>[],
         sourceHighlights = sourceHighlights ?? <List<int>>[],
         targetHighlights = targetHighlights ?? <List<int>>[];
+
+  /// Bản dịch vẫn đáng ngờ sau khi đã dịch lại (con số lệch, bị cắt): tai nghe không đọc nội dung, chỉ đọc câu báo.
+  bool get doubtful => flags.contains('number_mismatch') || flags.contains('truncated');
+
+  /// Chữ tai nghe đọc cho câu này.
+  String get spokenText => doubtful ? (doubtNotice[targetLang] ?? translatedText) : translatedText;
 
   /// Từ lúc người nói dừng tới khi dịch xong (mili giây).
   int? get totalLatencyMs => translatedMs == null ? null : translatedMs! - speechEndMs;

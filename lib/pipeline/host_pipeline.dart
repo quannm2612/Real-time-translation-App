@@ -393,7 +393,7 @@ class HostPipeline {
       if (captionId != null) {
         for (final c in captions.items.reversed) {
           if (c.id == captionId) {
-            text = c.translatedText;
+            text = c.spokenText;
             break;
           }
         }
@@ -430,13 +430,13 @@ class HostPipeline {
     if (autoLanguage && s.language == 'en') return 'other_language';
     if (!_accepted(speaker).contains(s.language)) return 'other_language';
     if (sharedPhone) return null;
-    // Quy tắc 2: câu gần giống bản dịch vừa đọc vào tai chính người này
+    // Quy tắc 2: câu gần giống bản dịch vừa đọc vào tai chính người này (câu đáng ngờ: câu báo đã đọc thay – 5.33)
     final now = _nowMs();
     for (final c in captions.items.reversed) {
       if (c.speaker == speaker || !c.isFinal || c.ignored || c.translatedMs == null) continue;
-      final windowMs = 6000 + 120 * c.translatedText.length;
+      final windowMs = 6000 + 120 * c.spokenText.length;
       if (now - c.translatedMs! > windowMs) continue;
-      if (textSimilarity(s.text, c.translatedText) >= echoSimilarity) return 'echo';
+      if (textSimilarity(s.text, c.spokenText) >= echoSimilarity) return 'echo';
     }
     // Quy tắc 2b: câu RẤT NGẮN nói đúng lúc máy này đang đọc bản dịch vào tai nghe → gần như chắc là tiếng đọc lọt
     // vào micro bị nghe nhầm (máy thật: sau mỗi câu "Đừng lo lắng" đọc vào Galaxy Buds lại hiện "Hi." → "안녕").
@@ -550,7 +550,11 @@ class HostPipeline {
       text = await claim;
     } catch (_) {}
     if (_stopped) return true;
-    final problem = text == null ? 'Soniox không trả bản dịch' : suspiciousTranslation(c.sourceText, text, c.targetLang!);
+    var problem = text == null ? 'Soniox không trả bản dịch' : suspiciousTranslation(c.sourceText, text, c.targetLang!);
+    // Con số lệch mà có model dự phòng → để model dịch lại (5.33); không có thì giữ bản của Soniox, gắn cờ
+    if (problem == null && _router != null && !checkNumbersSpoken(c.sourceText, c.sourceLang, text!, c.targetLang!).ok) {
+      problem = 'con số không khớp';
+    }
     if (problem == null) {
       c
         ..translatedText = text!
@@ -615,6 +619,14 @@ class HostPipeline {
         },
         validate: (text) =>
             suspiciousTranslation(c.sourceText, text, c.targetLang!, withContext: context.isNotEmpty),
+        // Bị cắt / con số lệch: dịch lại một lần (model dự phòng nếu có) trước khi đọc (5.33)
+        recheck: (out) {
+          final doubt = out.truncated
+              ? 'bản dịch bị cắt'
+              : (checkNumbersSpoken(c.sourceText, c.sourceLang, out.text, c.targetLang!).ok ? null : 'con số không khớp');
+          if (doubt != null) onEvent?.call('Dịch lại một câu ($doubt)');
+          return doubt;
+        },
       );
       c
         ..translatedText = r.text

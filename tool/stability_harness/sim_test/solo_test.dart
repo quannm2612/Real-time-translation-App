@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import 'package:kovi_talk/diagnostics/session_logs.dart';
 import 'package:kovi_talk/link/link_session.dart';
 import 'package:kovi_talk/link/solo_session.dart';
+import 'package:kovi_talk/pipeline/caption.dart';
 import 'package:kovi_talk/settings/app_settings.dart';
 import 'package:kovi_talk/stt/stt_source.dart';
 import 'package:kovi_talk/translation/model_translators.dart';
@@ -50,6 +51,7 @@ class TableTranslator implements ModelTranslator {
     'Bạn khỏe không': '잘 지내세요',
     '안녕하세요': 'Xin chào bạn',
     '네 잘 지내요': 'Vâng tôi khỏe',
+    'Có 2 người': '20명이에요', // con số sai (5.33)
   };
   Duration delay = Duration.zero;
 
@@ -157,6 +159,14 @@ void main() {
     await waitFor(() => spoken.length == 2);
     expect(spoken, [('ko', '안녕하세요'), ('vi', 'Xin chào bạn')]);
     expect(s.captions.length, 2);
+  });
+
+  test('con số vẫn lệch sau khi dịch lại → hiện chữ, chỉ đọc câu báo (5.33)', () async {
+    await turn('host', 'Có 2 người');
+    await waitFor(() => spoken.length == 1);
+    expect(spoken, [('ko', doubtNotice['ko'])]);
+    expect(s.captions.single.translatedText, '20명이에요');
+    expect(s.captions.single.flags, contains('number_mismatch'));
   });
 
   test('câu dịch xong giữa lượt nói được giữ lại, buông nút mới đọc', () async {

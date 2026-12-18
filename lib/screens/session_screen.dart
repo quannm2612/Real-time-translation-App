@@ -686,6 +686,9 @@ class _SessionScreenState extends State<SessionScreen> {
                 _flag(Icons.error_outline, '${tr('Chưa dịch được', '번역 실패')}: ${loc(c.error ?? '')}', cs.error),
               if (numberWarn)
                 _flag(Icons.pin_outlined, tr('Con số có thể không khớp – kiểm tra lại', '숫자를 확인하세요'), k.warning),
+              if (c.flags.contains('truncated'))
+                _flag(Icons.content_cut, tr('Bản dịch có thể bị thiếu – xem câu gốc', '번역이 잘렸을 수 있어요 – 원문을 확인하세요'),
+                    k.warning),
               if (c.flags.contains('incomplete'))
                 _flag(Icons.more_horiz, tr('Chưa trọn câu', '문장 미완성'), muted),
               if (s.isHost && c.isFinal && latency != null)

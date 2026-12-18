@@ -578,7 +578,8 @@ class SoloSession extends ChangeNotifier with WidgetsBindingObserver {
     if (now - c.speechEndMs > maxSpeechAgeMs || !_spoken.add(c.id)) return;
     final item = SpeechItem(
       id: c.id,
-      text: c.translatedText,
+      // Còn đáng ngờ sau khi dịch lại: chỉ đọc câu báo xem màn hình (5.33)
+      text: c.spokenText,
       rate: settings.ttsRate,
       speechEndMs: c.speechEndMs,
       // Hạn rộng: câu đầu của một lượt nói dài phải chờ hết lượt mới tới lúc đọc
