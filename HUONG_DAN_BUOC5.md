@@ -365,7 +365,7 @@ không phải lúc đọc.
   thật sự đã đọc (câu báo), để tiếng câu báo lọt vào micro không bị dịch. Nhật ký: "TTS queued id=… notice=number_mismatch".
 - Cần cập nhật **cả hai máy**: máy khách bản cũ vẫn đọc nội dung bản dịch đáng ngờ.
 - Test: test/number_words_test.dart (4), test/translation_request_test.dart (+4), sim_test/v533_test.dart (5),
-  sim_test/solo_test.dart (+1). `flutter test` 114/114, translator_core 52/52.
+  sim_test/solo_test.dart (+1). `flutter test` 114/114, translator_core 52/52, bộ test ổn định 351/351 (`dart analyze` sạch).
 - Chưa thử trên máy thật: mục 1.24 trong KIEM_THU_THIET_BI.md.
 
 ## Bản 5.32 – bốn lựa chọn dịch: Soniox dịch thẳng, Claude, ChatGPT, Gemini
