@@ -1,4 +1,4 @@
-# Kiểm thử KoVi Talk trên máy thật (bản 5.32)
+# Kiểm thử KoVi Talk trên máy thật (bản 5.33)
 
 Máy chủ = điện thoại Samsung có SIM (của bạn). Máy khách = máy Samsung còn lại (không cần SIM).
 Cách nối mặc định từ bản 5.7: **Điểm phát di động** của máy chủ (xem mục 0b).
@@ -57,6 +57,10 @@ Phần lớn lỗi "tự nhiên ngừng dịch" trên Samsung là do các cài �
 | 1.21 | (5.32) Model chính **Soniox – dịch thẳng**, bật dự phòng; hai máy nói chuyện 5 phút | Câu nào cũng có bản dịch; dòng nhỏ dưới câu ghi Soniox, thỉnh thoảng ghi model dự phòng; bản dịch không lệch sang câu khác |
 | 1.22 | (5.32) Như 1.21, nói một hơi hai câu liền ("Xin chào. Anh khỏe không?") | Mỗi câu nhận đúng phần dịch của nó, không câu nào ôm cả hai |
 | 1.23 | (5.32) Một máy, tự động, model chính Soniox | Câu Việt ra tiếng Hàn, câu Hàn ra tiếng Việt, không câu nào hiện bản dịch cùng ngôn ngữ với câu gốc. Gửi nhật ký để so độ trễ với Claude |
+| 1.24 | (5.33) Cài 5.33 lên CẢ HAI máy, quét mã, nói 1 phút, Kết thúc. Mở lại: máy chủ bấm Máy chủ, máy khách bấm "Nối với máy chủ đã ghép đôi" → Nối lại | Nối được mà không quét mã. Nhật ký không có dòng "không chứng minh được khóa" |
+| 1.25 | (5.33) Máy chủ → Cài đặt → Đổi mã ghép đôi, rồi máy khách bấm Nối lại | Máy khách KHÔNG nối được (nhật ký: "không chứng minh được khóa ghép đôi"); quét mã mới thì nối được |
+| 1.26 | (5.33) Một máy 5.33, máy kia bản cũ | Không nối được; nhật ký máy chủ 5.33 ghi "Máy khách dùng bản app cũ" |
+| 1.27 | (5.33) Máy chủ đi 4G yếu (tầng hầm, thang máy) đến khi có dòng "Chuyển sang âm thanh nhẹ" | Nhật ký có "âm thanh nhẹ dùng Opus 16 kHz" và KHÔNG có "không nhận âm thanh Opus"; câu nói trong lúc đó vẫn ra chữ. Gửi nhật ký |
 
 ## 2. Từ phía app / người dùng
 

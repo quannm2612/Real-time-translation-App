@@ -21,6 +21,7 @@ import '../translation/translation_router.dart';
 import '../version.dart';
 import 'device_health.dart';
 import 'error_alert.dart';
+import 'host_pairing.dart';
 import 'latency_stats.dart';
 import 'protocol.dart';
 import 'guest_recovery.dart';
@@ -75,6 +76,14 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
   LinkSession._(this.isHost, this.code, this.secret, this.pairing, this.settings)
       : sendMic = !isHost,
         playIncoming = false;
+
+  TcpHostLink _newHostLink() => TcpHostLink(secret: secret)..onAuthProblem = _logEvent;
+
+  TcpGuestLink _newGuestLink(PairingInfo info) => TcpGuestLink(
+        secret: secret,
+        port: info.port,
+        candidates: [if (info.hostIp != null) info.hostIp!],
+      )..onAuthProblem = _logEvent;
 
   factory LinkSession.host(AppSettings settings) {
     final (code, secret) = newSessionKeys();
@@ -724,7 +733,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
       // Không có IP trong mã QR: máy khách vẫn dùng được địa chỉ cổng mạng (gateway) của Wi-Fi
       _logEvent('Chưa lấy được IP của điểm phát – máy khách sẽ dùng địa chỉ cổng mạng');
     }
-    final host = TcpHostLink(secret: secret);
+    final host = _newHostLink();
     try {
       await host.start();
     } catch (e) {
@@ -761,9 +770,24 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
       return;
     }
     _logEvent('Chế độ Điểm phát di động: ${s.tetherSsid}');
-    final host = TcpHostLink(secret: secret);
+    // Ghép đôi cố định: mã + khóa + cổng giữ nguyên giữa các phiên → máy khách đã quét mã thì nối lại thẳng.
     try {
-      await host.start();
+      final (c, k) = await HostPairing.loadOrCreate().timeout(const Duration(seconds: 3));
+      code = c;
+      secret = k;
+    } catch (e) {
+      _logEvent('Không đọc được mã ghép đôi đã lưu ($e) – dùng mã mới cho phiên này, máy khách phải quét lại');
+    }
+    if (_stopped) return;
+    final host = _newHostLink();
+    try {
+      try {
+        await host.start(port: HostPairing.tetherPort);
+      } on SocketException catch (e) {
+        _logEvent('Cổng ${HostPairing.tetherPort} đang bận (${e.osError?.message ?? e.message}) – dùng cổng khác, '
+            'máy khách phải quét lại mã QR');
+        await host.start();
+      }
     } catch (e) {
       _setState('error', 'Không mở được cổng kết nối: $e');
       return;
@@ -1319,11 +1343,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     // Có giới hạn thời gian: phần Android không trả lời thì vẫn xin vào Wi-Fi bình thường (không kẹt ở đây)
     otherWifiWarning = await _safe(NativeBridge.otherWifiWithInternet) ?? false;
     if (otherWifiWarning) _logEvent('Máy khách đang nối Wi-Fi khác có internet – có thể bị kéo ra');
-    final guest = TcpGuestLink(
-      secret: secret,
-      port: info.port,
-      candidates: [if (info.hostIp != null) info.hostIp!],
-    );
+    final guest = _newGuestLink(info);
     _guest = guest;
     _subs.add(guest.states.listen(_onLinkState));
     _subs.add(guest.packets.listen(_onPacket));
@@ -1339,11 +1359,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     otherWifiWarning = false;
     wifiSettingsHint = false;
     _guestStartMs = _nowMs();
-    final guest = TcpGuestLink(
-      secret: secret,
-      port: info.port,
-      candidates: [if (info.hostIp != null) info.hostIp!],
-    );
+    final guest = _newGuestLink(info);
     _guest = guest;
     _subs.add(guest.states.listen(_onLinkState));
     _subs.add(guest.packets.listen(_onPacket));
@@ -1435,7 +1451,8 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     _logSessionLatency();
     _logEvent(endedByPeer ? 'Kết thúc phiên (máy kia đã kết thúc)' : 'Kết thúc phiên');
     _stopped = true;
-    final forget = _updateRecovery(clear: true);
+    // Ghép đôi cố định (Điểm phát di động): giữ thông tin máy chủ để lần sau nối lại thẳng, khỏi quét mã.
+    final forget = pairing?.isTether == true ? Future<void>.value() : _updateRecovery(clear: true);
     if (identical(_activeHost, this)) _activeHost = null;
     if (identical(_activeGuest, this)) _activeGuest = null;
     _rejoinTimer?.cancel();
@@ -1992,6 +2009,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
         }
       case PacketType.auth:
       case PacketType.authOk:
+      case PacketType.authProof:
         break; // đã xử lý ở tầng TCP
     }
   }

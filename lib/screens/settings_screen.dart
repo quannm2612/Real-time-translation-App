@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:translator_core/translator_core.dart';
 
 import '../l10n/l10n.dart';
+import '../link/host_pairing.dart';
 import '../native/native_bridge.dart';
 import '../settings/app_settings.dart';
 import '../translation/conversation_prompt.dart';
@@ -419,8 +420,47 @@ class _SettingsScreenState extends State<SettingsScreen> {
               label: Text(tr('Mở cài đặt Điểm phát di động', '모바일 핫스팟 설정 열기')),
             ),
           ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: _resetPairing,
+              icon: const Icon(Icons.key_off_outlined),
+              label: Text(tr('Đổi mã ghép đôi', '페어링 코드 바꾸기')),
+            ),
+          ),
         ],
       ]);
+
+  /// Máy khách đã ghép đôi (nhớ mã của máy chủ) sẽ không nối được nữa, phải quét mã QR mới.
+  Future<void> _resetPairing() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('Đổi mã ghép đôi?', '페어링 코드를 바꿀까요?')),
+        content: Text(tr(
+            'Máy khách đã ghép đôi sẽ không tự nối được nữa và phải quét mã QR mới. Dùng khi đổi máy khách hoặc nghi '
+                'có người lạ biết mã.',
+            '이미 페어링된 게스트는 더 이상 자동으로 연결되지 않고 새 QR 코드를 스캔해야 해요. 게스트 기기를 바꾸거나 '
+                '다른 사람이 코드를 알게 된 것 같을 때 사용하세요.')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Thôi', '취소'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Đổi mã', '코드 바꾸기'))),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      final (code, _) = await HostPairing.reset();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(tr('Đã đổi mã ghép đôi ($code). Phiên sau máy khách quét mã QR mới.',
+              '페어링 코드를 바꿨어요 ($code). 다음 통역에서 게스트가 새 QR 코드를 스캔해야 해요.'))));
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(tr('Không đổi được mã ghép đôi: $e', '페어링 코드를 바꾸지 못했어요: $e'))));
+    }
+  }
 
   Widget _keyField(String label, TextEditingController c, IconData icon) => Padding(
         padding: const EdgeInsets.only(top: Gap.md),

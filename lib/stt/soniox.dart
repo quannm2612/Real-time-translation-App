@@ -15,6 +15,7 @@ import 'dart:typed_data';
 
 import 'package:translator_core/translator_core.dart';
 
+import 'ogg_opus.dart';
 import 'stt_source.dart';
 
 const String sonioxUrl = 'wss://stt-rt.soniox.com/transcribe-websocket';
@@ -155,12 +156,67 @@ SonioxMessage parseSonioxMessage(Map<String, dynamic> data) {
 }
 
 /// Chế độ tiết kiệm (sóng yếu): đổi gói cấu hình sang âm thanh 8 kHz nén mu-law (64 kbps thay vì 256 kbps).
-Map<String, Object?> lowBandwidthRequest(Map<String, Object?> request) => {
-      ...request,
-      'audio_format': 'mulaw',
-      'sample_rate': 8000,
-      'num_channels': 1,
-    };
+/// [opus]: Opus 16 kHz trong vỏ Ogg (~32 kbps, 5.33) – Soniox tự nhận dạng ("auto"), không khai báo tần số mẫu.
+Map<String, Object?> lowBandwidthRequest(Map<String, Object?> request, {bool opus = false}) => opus
+    ? ({...request, 'audio_format': 'auto'}
+      ..remove('sample_rate')
+      ..remove('num_channels'))
+    : {
+        ...request,
+        'audio_format': 'mulaw',
+        'sample_rate': 8000,
+        'num_channels': 1,
+      };
+
+/// Gửi một phiên Soniox ở dạng Ogg/Opus: mã hóa bất đồng bộ (bộ mã hóa của Android) nên mọi thứ gửi vào phiên này –
+/// âm thanh lẫn lệnh văn bản ("chốt câu", kết thúc) – đi qua một hàng đợi, giữ đúng thứ tự.
+class _OpusSink {
+  final WebSocket ws;
+  final Future<OpusEncoder?> encoder;
+  final OggOpusWriter ogg = OggOpusWriter();
+  final void Function(int bytes) onSent;
+  final void Function(String why) onFail;
+  Future<void> _tail = Future<void>.value();
+  bool _failed = false;
+  bool _closed = false;
+
+  _OpusSink(this.ws, this.encoder, {required this.onSent, required this.onFail});
+
+  void addPcm(Uint8List pcm) => _then(() async {
+        if (_failed) return;
+        final enc = await encoder;
+        if (enc == null) return _fail('không mở được bộ mã hóa Opus');
+        final packets = await enc.encode(pcm);
+        if (packets == null) return _fail('bộ mã hóa Opus báo lỗi');
+        if (_closed) return;
+        final out = BytesBuilder(copy: false);
+        if (!ogg.headerSent) out.add(ogg.header());
+        out.add(ogg.pages(packets));
+        if (out.isEmpty) return;
+        final bytes = out.takeBytes();
+        ws.add(bytes);
+        onSent(bytes.length);
+      });
+
+  void addText(String text) => _then(() async {
+        if (!_closed) ws.add(text);
+      });
+
+  void _then(Future<void> Function() step) {
+    _tail = _tail.then((_) => step()).catchError((Object _) {});
+  }
+
+  void _fail(String why) {
+    if (_failed) return;
+    _failed = true;
+    onFail(why);
+  }
+
+  void close() {
+    _closed = true;
+    unawaited(encoder.then((e) => e?.close(), onError: (Object _) {}));
+  }
+}
 
 /// Mã hóa mu-law (G.711) một mẫu 16 bit.
 int linearToMulaw(int sample) {
@@ -458,6 +514,55 @@ class SonioxStream implements SttSource, SttTranslationSource {
 
   /// Soniox không nhận âm thanh nén (lỗi khi đang ở chế độ tiết kiệm) → không dùng nữa
   bool lowBandwidthDisabled = false;
+
+  /// Bộ mã hóa Opus của máy (5.33). null = không có (máy tính chạy test, hoặc app chưa gán) → âm thanh nhẹ là mu-law.
+  static Future<OpusEncoder?> Function()? opusFactory;
+
+  /// Đã thử: máy mã hóa được Opus
+  bool _opusReady = false;
+
+  /// Opus bị Soniox từ chối / bộ mã hóa hỏng → âm thanh nhẹ dùng mu-law 8 kHz như bản cũ
+  bool opusDisabled = false;
+  bool _opusLogged = false;
+  final Map<WebSocket, _OpusSink> _opusSinks = {};
+
+  bool get _useOpus => _opusReady && !opusDisabled && opusFactory != null;
+
+  /// Phiên hiện tại gửi Opus
+  bool get opusNow {
+    final ws = _ws;
+    return ws != null && _opusSinks.containsKey(ws);
+  }
+
+  Future<void> _probeOpus() async {
+    final f = opusFactory;
+    if (f == null) return;
+    try {
+      final enc = await f().timeout(const Duration(seconds: 3));
+      if (enc == null) {
+        onEvent?.call('Máy không mã hóa được Opus – âm thanh nhẹ dùng 8 kHz');
+        return;
+      }
+      final ok = await enc.encode(Uint8List(3200)).timeout(const Duration(seconds: 3));
+      enc.close();
+      _opusReady = ok != null;
+      if (!_opusReady) onEvent?.call('Bộ mã hóa Opus báo lỗi – âm thanh nhẹ dùng 8 kHz');
+    } catch (e) {
+      onEvent?.call('Không thử được bộ mã hóa Opus ($e) – âm thanh nhẹ dùng 8 kHz');
+    }
+  }
+
+  void _dropOpusSink(WebSocket ws) => _opusSinks.remove(ws)?.close();
+
+  /// Gửi chữ vào một phiên (qua hàng đợi Opus nếu phiên đó gửi Opus).
+  void _wsText(WebSocket ws, String text) {
+    final sink = _opusSinks[ws];
+    if (sink != null) {
+      sink.addText(text);
+    } else {
+      ws.add(text);
+    }
+  }
   int lowBandwidthSwitches = 0;
   final MulawDownsampler _down = MulawDownsampler();
 
@@ -567,7 +672,8 @@ class SonioxStream implements SttSource, SttTranslationSource {
 
   static int _nowMs() => DateTime.now().millisecondsSinceEpoch;
 
-  Map<String, Object?> get _request => _lowWanted && !lowBandwidthDisabled ? lowBandwidthRequest(_base) : _base;
+  Map<String, Object?> get _request =>
+      _lowWanted && !lowBandwidthDisabled ? lowBandwidthRequest(_base, opus: _useOpus) : _base;
 
   /// Sóng yếu: gói kiểm tra kết nối (ping) đi chung đường với âm thanh nên tới chậm – cho thêm thời gian (15 giây
   /// thay vì 5) để không đóng nhầm một kết nối chỉ đang chậm. Mất mạng hẳn vẫn được nhận ra (chậm hơn chút).
@@ -577,6 +683,26 @@ class SonioxStream implements SttSource, SttTranslationSource {
     if (_lowWanted && !lowBandwidthDisabled) {
       _lowSockets.add(ws);
       ws.pingInterval = pingEvery > lowPingInterval ? pingEvery : lowPingInterval;
+      if (_useOpus) {
+        _opusSinks[ws] = _OpusSink(
+          ws,
+          opusFactory!(),
+          onSent: (n) {
+            bytesSent += n;
+            _lastSent = DateTime.now();
+          },
+          onFail: (why) {
+            // Bộ mã hóa hỏng giữa chừng: thôi Opus, đóng phiên này → nối lại bằng mu-law 8 kHz
+            opusDisabled = true;
+            onEvent?.call('Soniox (${_who()}): $why – âm thanh nhẹ chuyển về 8 kHz');
+            unawaited(_closeHard(ws));
+          },
+        );
+        if (!_opusLogged) {
+          _opusLogged = true;
+          onEvent?.call('Soniox (${_who()}): âm thanh nhẹ dùng Opus 16 kHz (~32 kbps)');
+        }
+      }
     } else {
       _lowSockets.remove(ws);
       ws.pingInterval = pingEvery;
@@ -629,6 +755,7 @@ class SonioxStream implements SttSource, SttTranslationSource {
       }
     });
     _quality = Timer.periodic(const Duration(seconds: 1), (_) => _checkQuality());
+    unawaited(_probeOpus());
     unawaited(_loop());
   }
 
@@ -741,6 +868,7 @@ class SonioxStream implements SttSource, SttTranslationSource {
         // Lỗi của phiên cũ không tính.
         _lowSockets.remove(current);
         _lowAnswered.remove(current);
+        _dropOpusSink(current);
         _draining = false;
         current = next;
         if (_pendingHandover) {
@@ -755,10 +883,19 @@ class SonioxStream implements SttSource, SttTranslationSource {
     final lastErrorIsSoniox = lastError?.contains('Soniox báo lỗi') ?? false;
     final wasLow = _lowSockets.remove(current);
     final answered = _lowAnswered.remove(current);
+    final wasOpus = _opusSinks.containsKey(current);
+    _dropOpusSink(current);
     // Phiên nén bị đóng mà chưa trả lời gì: có thể Soniox từ chối định dạng mà không nói rõ – hai lần liền thì thôi
     if (wasLow && !answered && !lastErrorIsSoniox) _lowRejects++;
     if (wasLow && answered) _lowRejects = 0;
-    if (wasLow && (lastErrorIsSoniox || _lowRejects >= 2)) {
+    if (wasOpus && !opusDisabled && (lastErrorIsSoniox || _lowRejects >= 2)) {
+      // Soniox không nhận Opus → vẫn ở chế độ tiết kiệm nhưng bằng mu-law 8 kHz (cách cũ)
+      opusDisabled = true;
+      _lowRejects = 0;
+      final e = lastError ?? 'Soniox đóng phiên';
+      lastError = '${e.startsWith('fatal: ') ? e.substring(7) : e} (Soniox không nhận Opus – dùng 8 kHz)';
+      onEvent?.call('Soniox (${_who()}) không nhận âm thanh Opus → âm thanh nhẹ dùng 8 kHz');
+    } else if (wasLow && (lastErrorIsSoniox || _lowRejects >= 2)) {
       // Soniox không nhận âm thanh nén (lỗi cấu hình) → quay về âm thanh thường, KHÔNG dừng nhận dạng
       lowBandwidthDisabled = true;
       _lowWanted = false;
@@ -959,7 +1096,7 @@ class SonioxStream implements SttSource, SttTranslationSource {
       handovers++;
       // Kết thúc phiên cũ: Soniox chốt nốt chữ đã nghe rồi đóng; quá lâu thì tự đóng
       try {
-        old.add('');
+        _wsText(old, '');
       } catch (_) {}
       // Hết giờ chờ: cắt hẳn phiên cũ (âm thanh cũ còn chờ gửi không được chiếm đường truyền của phiên mới)
       final since = Stopwatch()..start();
@@ -1114,10 +1251,15 @@ class SonioxStream implements SttSource, SttTranslationSource {
 
   void _addAudio(WebSocket ws, Uint8List pcm) {
     try {
+      _sessionSentMs += pcm.length ~/ 32; // 16 kHz × 2 byte = 32 byte mỗi mili giây
+      final sink = _opusSinks[ws];
+      if (sink != null) {
+        sink.addPcm(pcm); // byte gửi đi được tính khi mã hóa xong
+        return;
+      }
       final data = _lowSockets.contains(ws) ? _down.convert(pcm) : pcm;
       ws.add(data);
       bytesSent += data.length;
-      _sessionSentMs += pcm.length ~/ 32; // 16 kHz × 2 byte = 32 byte mỗi mili giây
       _lastSent = DateTime.now();
     } catch (_) {}
   }
@@ -1145,7 +1287,7 @@ class SonioxStream implements SttSource, SttTranslationSource {
     final ws = _ws;
     if (!_connected || ws == null) return;
     try {
-      ws.add(text);
+      _wsText(ws, text);
       _lastSent = DateTime.now();
     } catch (_) {}
   }
@@ -1162,10 +1304,14 @@ class SonioxStream implements SttSource, SttTranslationSource {
     final ws = _ws;
     if (ws != null) {
       try {
-        ws.add('');
+        _wsText(ws, '');
       } catch (_) {}
       await _closeHard(ws, wait: const Duration(seconds: 2));
     }
+    for (final s in _opusSinks.values) {
+      s.close();
+    }
+    _opusSinks.clear();
     _connected = false;
     _ws = null;
     await _tokens.close();

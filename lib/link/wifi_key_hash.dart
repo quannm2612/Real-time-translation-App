@@ -3,7 +3,12 @@ import 'dart:typed_data';
 
 /// SHA-256 (FIPS 180-4) gọn, đủ cho việc so "đã lưu mạng Wi-Fi này chưa" mà không giữ mật khẩu dạng chữ thường
 /// trong SharedPreferences (DE_XUAT_SUA_LOI_V523 mục 3). Dự án không có gói `crypto` nên tự viết.
-String sha256Hex(String text) {
+String sha256Hex(String text) => _hex(sha256Bytes(utf8.encode(text)));
+
+String _hex(List<int> b) => b.map((x) => x.toRadixString(16).padLeft(2, '0')).join();
+
+/// SHA-256 của một dãy byte (32 byte).
+Uint8List sha256Bytes(List<int> msg) {
   const k = <int>[
     0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, //
     0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, //
@@ -17,7 +22,6 @@ String sha256Hex(String text) {
   const mask = 0xffffffff;
   int rotr(int x, int n) => ((x >> n) | (x << (32 - n))) & mask;
 
-  final msg = utf8.encode(text);
   final bitLen = msg.length * 8;
   final padded = BytesBuilder()
     ..add(msg)
@@ -66,5 +70,29 @@ String sha256Hex(String text) {
     h[6] = (h[6] + g) & mask;
     h[7] = (h[7] + hh) & mask;
   }
-  return h.map((x) => x.toRadixString(16).padLeft(8, '0')).join();
+  final out = ByteData(32);
+  for (var i = 0; i < 8; i++) {
+    out.setUint32(i * 4, h[i]);
+  }
+  return out.buffer.asUint8List();
+}
+
+/// HMAC-SHA256 (RFC 2104) dạng hex – dùng cho bắt tay hai chiều giữa hai máy (xem tcp_link.dart).
+String hmacSha256Hex(String key, String message) {
+  var k = utf8.encode(key);
+  if (k.length > 64) k = sha256Bytes(k);
+  final block = Uint8List(64)..setRange(0, k.length, k);
+  final inner = [for (final b in block) b ^ 0x36, ...utf8.encode(message)];
+  final outer = [for (final b in block) b ^ 0x5c, ...sha256Bytes(inner)];
+  return _hex(sha256Bytes(outer));
+}
+
+/// So hai chuỗi mà thời gian không phụ thuộc vị trí khác nhau đầu tiên.
+bool constantTimeEquals(String a, String b) {
+  if (a.length != b.length) return false;
+  var diff = 0;
+  for (var i = 0; i < a.length; i++) {
+    diff |= a.codeUnitAt(i) ^ b.codeUnitAt(i);
+  }
+  return diff == 0;
 }

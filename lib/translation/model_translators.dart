@@ -673,8 +673,17 @@ class GeminiTranslator extends _HttpTranslator {
       case 404:
         return TranslationError('Sai tên model Gemini "$_id" – chọn lại trong Cài đặt', fatal: true);
       case 429:
-        if (lower.contains('limit: 0') || lower.contains('billing')) {
+        // Lời báo 429 nào của Google cũng có câu "check your plan and billing details", nên không dựa vào chữ
+        // "billing". Hết hẳn hạn mức (limit: 0) hoặc hạn mức trong ngày → bỏ model này; giới hạn mỗi phút của gói
+        // miễn phí (15 câu / phút với flash-lite, nhật ký 19/12) → tạm thời, câu sau gọi lại được.
+        if (lower.contains('limit: 0')) {
           return TranslationError('Tài khoản Google hết hạn mức dùng Gemini (quota)', fatal: true);
+        }
+        if (lower.contains('perday') || lower.contains('per day')) {
+          return TranslationError('Tài khoản Google hết hạn mức dùng Gemini trong ngày (quota)', fatal: true);
+        }
+        if (lower.contains('perminute') || lower.contains('per minute')) {
+          return TranslationError('Gemini quá số câu mỗi phút của gói miễn phí (429) – bật thanh toán để dịch nhanh liên tục');
         }
         return TranslationError('Gemini quá tải (429): $msg');
       default:

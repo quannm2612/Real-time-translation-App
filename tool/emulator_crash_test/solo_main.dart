@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:kovi_talk/l10n/l10n.dart';
 import 'package:kovi_talk/link/solo_session.dart';
 import 'package:kovi_talk/main.dart' show KoviApp;
+import 'package:kovi_talk/native/native_bridge.dart';
 import 'package:kovi_talk/screens/solo_screen.dart';
 import 'package:kovi_talk/settings/app_settings.dart';
 import 'package:kovi_talk/stt/soniox.dart';
@@ -94,6 +95,16 @@ class _Home extends StatelessWidget {
         FilledButton(onPressed: () => _open(context, auto: true, speak: false), child: const Text('TU DONG CHU')),
         FilledButton(onPressed: () => _open(context, auto: false), child: const Text('BAM NUT')),
         FilledButton(onPressed: () => _open(context, auto: true, soniox: true), child: const Text('SONIOX DICH')),
+        FilledButton(
+          // Ép chế độ âm thanh nhẹ bằng Opus (bộ mã hóa MediaCodec thật); Soniox giả lưu Ogg ra file để giải mã thử
+          onPressed: () {
+            SonioxStream.opusFactory = NativeOpusEncoder.create;
+            SonioxStream.weakLagMs = -1;
+            SonioxStream.normalRetryAfter = const Duration(hours: 1);
+            _open(context, auto: true, speak: false);
+          },
+          child: const Text('OPUS'),
+        ),
         FilledButton(onPressed: () => runApp(const KoviApp()), child: const Text('APP THAT')),
       ])));
 }

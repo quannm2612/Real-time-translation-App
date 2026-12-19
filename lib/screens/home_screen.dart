@@ -30,6 +30,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// Máy khách còn phiên đang dở để nối lại.
   bool _canResume = false;
+  PairingInfo? _resumeInfo;
 
   /// Đang mở một phiên (chặn bấm hai lần liên tiếp tạo hai phiên chồng nhau).
   bool _busy = false;
@@ -60,7 +61,12 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
       info = await GuestRecovery.load().timeout(const Duration(seconds: 2));
     } catch (_) {}
-    if (mounted) setState(() => _canResume = info != null);
+    if (mounted) {
+      setState(() {
+        _canResume = info != null;
+        _resumeInfo = info;
+      });
+    }
     return info;
   }
 
@@ -156,9 +162,16 @@ class _HomeScreenState extends State<HomeScreen> {
             Notice(
               level: NoticeLevel.info,
               icon: Icons.restore,
-              title: tr('Nối lại phiên máy khách', '이전 통역에 다시 연결'),
-              body: tr('Chỉ nối lại khi đang ở gần máy chủ cũ. Nối lại thì micro sẽ bật.',
-                  '이전 호스트가 가까이 있을 때만 연결하세요. 연결되면 마이크가 켜져요.'),
+              title: _resumeInfo?.isTether == true
+                  ? tr('Nối với máy chủ đã ghép đôi', '페어링된 호스트에 연결')
+                  : tr('Nối lại phiên máy khách', '이전 통역에 다시 연결'),
+              body: _resumeInfo?.isTether == true
+                  ? tr('Điểm phát "${_resumeInfo!.ssid}", mã ${_resumeInfo!.code}. Khỏi quét lại mã QR – bật Điểm phát '
+                          'trên máy chủ rồi bấm Nối lại. Nối lại thì micro sẽ bật.',
+                      '핫스팟 "${_resumeInfo!.ssid}", 코드 ${_resumeInfo!.code}. QR 코드를 다시 스캔할 필요 없어요 – 호스트에서 '
+                          '핫스팟을 켜고 다시 연결을 누르세요. 연결되면 마이크가 켜져요.')
+                  : tr('Chỉ nối lại khi đang ở gần máy chủ cũ. Nối lại thì micro sẽ bật.',
+                      '이전 호스트가 가까이 있을 때만 연결하세요. 연결되면 마이크가 켜져요.'),
               actions: [
                 NoticeAction(tr('Xóa', '삭제'), _forgetRecovery),
                 NoticeAction(tr('Nối lại', '다시 연결'), _resume, primary: true),

@@ -26,7 +26,9 @@ enum PacketType {
   /// Chào hỏi khi vừa nối: nội dung là JSON {role, protocol}
   hello(4),
 
-  /// Máy khách gửi khóa phiên ngay khi nối TCP; máy chủ trả authOk nếu đúng
+  /// Bắt tay hai chiều (5.33, xem [LinkAuth] trong tcp_link.dart): máy khách gửi số ngẫu nhiên, máy chủ trả số của
+  /// mình + bằng chứng biết khóa (authOk), máy khách kiểm rồi gửi bằng chứng của mình (authProof). Khóa không đi qua
+  /// mạng. Bản cũ gửi nguyên khóa trong gói auth: máy chủ 5.33 không nhận.
   auth(5),
   authOk(6),
 
@@ -40,7 +42,10 @@ enum PacketType {
   control(9),
 
   /// Máy chủ → máy khách: thông báo trạng thái {text}
-  notice(10);
+  notice(10),
+
+  /// Máy khách → máy chủ: bằng chứng biết khóa (bước 3 của bắt tay hai chiều)
+  authProof(11);
 
   const PacketType(this.code);
   final int code;

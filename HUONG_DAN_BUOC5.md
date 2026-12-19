@@ -348,6 +348,44 @@ không phải lúc đọc.
   câu 1, 5, 6; câu chờ quá hạn bị bỏ; tạm dừng bỏ câu chờ; bộ đọc không báo gì vẫn không kẹt) – tổng 201/201 (dart analyze không lỗi).
 - Chưa thử trên máy thật: mục 2.24 trong KIEM_THU_THIET_BI.md.
 
+## Bản 5.33 – âm thanh nhẹ bằng Opus, bắt tay hai chiều, ghép đôi cố định, sửa lỗi Gemini 429
+- **Âm thanh nhẹ bằng Opus** (mục 1 đề xuất 19/12). Mạng gửi lên Soniox chậm (máy chủ đi 4G yếu): bản cũ hạ xuống 8 kHz
+  mu-law (64 kbps) – nhật ký 29/11 có 26 lần, tiếng Hàn nhận dạng kém hẳn. Giờ: Opus 16 kHz ~32 kbps (nhẹ gấp đôi mu-law mà
+  giữ 16 kHz) bằng bộ mã hóa của Android (OpusEncoders.kt, MediaCodec, Android 10+), đóng gói Ogg trong Dart
+  (lib/stt/ogg_opus.dart), gửi Soniox với audio_format "auto" (Soniox tự nhận dạng vỏ Ogg).
+  - Mã hóa bất đồng bộ nên mỗi phiên Soniox gửi Opus có một hàng đợi (_OpusSink): âm thanh, "chốt câu", lệnh kết thúc đi
+    đúng thứ tự.
+  - Lùi nấc: máy không có bộ mã hóa Opus → mu-law như cũ; Soniox không nhận Opus (lỗi / đóng phiên không trả lời hai lần)
+    hoặc bộ mã hóa hỏng giữa chừng → mu-law; mu-law cũng bị từ chối → âm thanh thường (như cũ).
+  - Máy ảo: bộ mã hóa thật c2.android.opus.encoder chạy, Soniox giả lưu Ogg nhận được, FFmpeg (PyAV) giải mã đủ 32,7 giây,
+    34,7 kbps. Ogg do app đóng gói cũng giải mã đúng với gói Opus của libopus (3,01 giây / 151 gói).
+  - **Chưa thử với Soniox thật**: tài liệu Soniox liệt kê "ogg" trong định dạng tự nhận dạng nhưng không nói rõ Opus gửi
+    dần theo thời gian thực. Nếu Soniox không nhận, app tự về 8 kHz (nhật ký ghi "Soniox (…) không nhận âm thanh Opus").
+- **Bắt tay hai chiều** (mục 5). Bản cũ: máy khách gửi nguyên khóa phiên cho máy chủ, máy chủ trả "OK" suông → máy lạ đặt
+  điểm phát trùng tên đọc được khóa, máy khách không biết mình nối đúng máy chủ. Giờ (tcp_link.dart, LinkAuth): hai bên đổi
+  số ngẫu nhiên, mỗi bên chứng minh biết khóa bằng HMAC-SHA256 (tự viết trong wifi_key_hash.dart, khớp chuẩn RFC 4231);
+  khóa không đi qua mạng, không dùng lại được bằng chứng cũ. Gói mới authProof(11).
+  - Hai máy phải cùng bản 5.33: máy khách bản cũ → máy chủ đóng kết nối, nhật ký máy chủ ghi "Máy khách dùng bản app cũ";
+    máy chủ bản cũ / máy lạ → máy khách không nối, nhật ký ghi "không chứng minh được khóa ghép đôi".
+- **Ghép đôi cố định** (mục 5, chế độ Điểm phát di động). Máy chủ giữ mã + khóa trong kho bảo mật (host_pairing.dart) và cổng
+  cố định 47320 (bận thì cổng khác, ghi nhật ký). Máy khách nhớ máy chủ lâu dài (trước: 15 phút): màn hình đầu hiện "Nối với
+  máy chủ đã ghép đôi", khỏi quét mã. Cài đặt → Điểm phát → **Đổi mã ghép đôi** để thu hồi máy khách cũ. Điểm phát riêng của
+  app (tên đổi mỗi phiên) vẫn 15 phút.
+- **Mục 3 đề xuất (chặng nào chậm khi dịch máy khách → máy chủ):** không cần sửa code – app đã ghi từng chặng mỗi 5 phút và cả
+  phiên ("Độ trễ … phút qua", "Độ trễ CẢ PHIÊN"). Cần nhật ký một phiên dùng thật 15–20 phút.
+- Sửa sau khi thử key Gemini thật (19/12): gói miễn phí của Google chỉ cho 15 câu / phút, lời báo 429 luôn có chữ
+  "billing" nên app tưởng là hết tiền và bỏ Gemini cả phiên. Giờ: quá giới hạn mỗi phút → lỗi tạm thời (câu đó chuyển
+  dự phòng, câu sau gọi Gemini lại); chỉ "limit: 0" hoặc hết hạn mức trong ngày mới bỏ Gemini.
+- Benchmark dịch: `dart run tool/benchmark/benchmark.dart --provider anthropic|openai|gemini` (key trong
+  tool/benchmark/keys.env, không lên git; Gemini gói miễn phí thêm `--rpm 14`). Chấm 162 câu có nhãn từ nhật ký 29/11,
+  cùng prompt và code gọi model của app. Kết quả 19/12 (xưng hô anh/em, 반말, có ngữ cảnh): bản dịch trong nhật ký 5.20
+  104/162; claude-haiku-5-5 158; gpt-6-luna 157; gemini-3.5-flash-lite 150 (nhanh nhất, chữ đầu ~0,4 giây so với
+  ~0,6 giây, nhưng 6 câu dịch "em" thành 나/내).
+- Benchmark: nới 5 nhãn quá chặt (bản dịch đúng mà bị tính sai) → claude-haiku-5-5 159, gpt-6-luna 160,
+  gemini-3.5-flash-lite 152; bản dịch trong nhật ký 5.20 vẫn 104. `--rescore` chấm lại kết quả đã lưu khi đổi nhãn.
+- Test: sim_test/v533_test.dart (14). Bộ đầy đủ 351/351, `flutter test` 106/106, translator_core 52/52.
+- **Chưa thử trên hai điện thoại thật:** mục 1.24–1.27 trong KIEM_THU_THIET_BI.md.
+
 ## Bản 5.32 – bốn lựa chọn dịch: Soniox dịch thẳng, Claude, ChatGPT, Gemini
 - **Gemini** (GeminiTranslator trong model_translators.dart): gọi thẳng REST `v1beta/models/<model>:streamGenerateContent?alt=sse`,
   key ở header `x-goog-api-key`, cùng prompt và thẻ `<dich>` như Claude / GPT. Bỏ phần "suy nghĩ" (parts có thought: true).

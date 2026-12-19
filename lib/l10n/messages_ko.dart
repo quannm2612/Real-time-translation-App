@@ -190,6 +190,9 @@ const Map<String, String> koreanMessages = {
   'Gemini không dịch câu này ({0})': 'Gemini가 이 문장을 번역하지 않았어요 ({0})',
   'Tài khoản Google chưa dùng được Gemini (thanh toán / khu vực): {0}': 'Google 계정에서 아직 Gemini를 사용할 수 없어요 (결제 / 지역): {0}',
   'Tài khoản Google hết hạn mức dùng Gemini (quota)': 'Google 계정의 Gemini 사용 한도를 다 썼어요',
+  'Tài khoản Google hết hạn mức dùng Gemini trong ngày (quota)': 'Google 계정의 오늘 Gemini 사용 한도를 다 썼어요',
+  'Gemini quá số câu mỗi phút của gói miễn phí (429) – bật thanh toán để dịch nhanh liên tục':
+      'Gemini 무료 요금제의 분당 요청 한도를 넘었어요 (429) – 계속 빠르게 번역하려면 결제를 켜 주세요',
   'Gemini quá tải (429): {0}': 'Gemini 사용량이 많아요 (429): {0}',
   'Soniox không trả bản dịch': 'Soniox가 번역을 보내지 않았어요',
   '{0}. Bật model dự phòng trong Cài đặt để dịch bù những câu này.': '{0}. 설정에서 예비 모델을 켜면 이런 문장도 번역해요.',

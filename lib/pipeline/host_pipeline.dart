@@ -794,7 +794,7 @@ class HostPipeline {
         weakSignal = true;
         _weakSinceMs = now;
         onEvent?.call('Mạng gửi lên chậm: ${slowWho.isEmpty ? 'vừa chuyển âm thanh nhẹ' : slowWho.join(', ')}'
-            ' · đang gửi $kbps KB/s (hai micro cần ~64 KB/s, âm thanh nhẹ ~16 KB/s)');
+            ' · đang gửi $kbps KB/s (hai micro cần ~64 KB/s, âm thanh nhẹ ~8–16 KB/s)');
         _notifyGuest('weak', 'Sóng yếu nên bản dịch có thể hơi chậm.');
         changed = true;
       }

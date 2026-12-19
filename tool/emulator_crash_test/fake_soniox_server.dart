@@ -51,6 +51,7 @@ Future<void> main(List<String> args) async {
     var myChunks = 0;
     var myBytes = 0;
     var mulaw = false;
+    var opus = false; // âm thanh nhẹ 5.33: Ogg/Opus ("auto") – lưu ra file để kiểm tra bằng bộ giải mã thật
     // Ngôn ngữ của micro này (gợi ý đầu tiên trong gói cấu hình) – trả chữ đúng ngôn ngữ để app dịch
     var lang = 'vi';
     var both = false; // một máy, tự động: một luồng cho cả hai người → trả lần lượt câu Việt, câu Hàn
@@ -66,7 +67,8 @@ Future<void> main(List<String> args) async {
           if (c is Map && c['translation'] is Map) translate = true;
           if (c is Map && c.containsKey('audio_format')) {
             mulaw = c['audio_format'] == 'mulaw';
-            if (mulaw) lowOpen++;
+            opus = c['audio_format'] == 'auto';
+            if (mulaw || opus) lowOpen++;
             print('${ts()} CFG|phiên $i: ${c['audio_format']} ${c['sample_rate']} Hz');
           }
           if (c is Map && c['type'] == 'finalize') {
@@ -90,7 +92,12 @@ Future<void> main(List<String> args) async {
         myChunks++;
         myBytes += m.length;
         // Giống Soniox thật: mỗi tin nhắn ghi đã xử lý tới mili giây âm thanh thứ mấy (app đo độ trễ bằng số này)
-        final procMs = mulaw ? myBytes ~/ 8 : myBytes ~/ 32;
+        if (opus) {
+          final dir = Platform.environment['FAKE_SONIOX_DUMP'] ?? Directory.systemTemp.path;
+          File('$dir/opus_$i.ogg').writeAsBytesSync(m, mode: FileMode.append);
+        }
+        // Opus ~32 kbps ≈ 4 byte mỗi mili giây (chỉ để app đo độ trễ, không cần chính xác)
+        final procMs = opus ? myBytes ~/ 4 : (mulaw ? myBytes ~/ 8 : myBytes ~/ 32);
         if (myChunks % 20 != 0) {
           ws.add(jsonEncode({'tokens': [], 'total_audio_proc_ms': procMs}));
         }

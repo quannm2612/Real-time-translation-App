@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 
+import '../stt/ogg_opus.dart';
+
 /// Thiết bị đang dùng để thu/phát, do phần Kotlin báo về.
 class AudioRoute {
   final bool running;
@@ -63,6 +65,35 @@ class AudioRoute {
   }
 }
 
+/// Bộ mã hóa Opus của Android (OpusEncoders.kt). Mỗi đối tượng một số hiệu riêng.
+class NativeOpusEncoder implements OpusEncoder {
+  static int _next = 1;
+  final int id;
+  NativeOpusEncoder._(this.id);
+
+  /// null = máy không có bộ mã hóa Opus.
+  static Future<OpusEncoder?> create() async {
+    final e = NativeOpusEncoder._(_next++);
+    try {
+      return await NativeBridge.opusOpen(e.id) ? e : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<List<Uint8List>?> encode(Uint8List pcm) async {
+    try {
+      return await NativeBridge.opusEncode(id, pcm);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  void close() => unawaited(NativeBridge.opusClose(id).catchError((Object _) {}));
+}
+
 /// Gọi phần Kotlin: âm thanh (AudioEngine.kt) và Wi-Fi (WifiLink.kt).
 class NativeBridge {
   NativeBridge._();
@@ -89,6 +120,19 @@ class NativeBridge {
   /// Trạng thái âm thanh: phone_call | resumed | mic_silenced | mic_ok
   static Stream<String> get audioEvents =>
       _audioEventStream ??= _audioEvents.receiveBroadcastStream().map((e) => '$e');
+
+  // ---- Opus (chế độ âm thanh nhẹ gửi Soniox, 5.33 – OpusEncoders.kt)
+  /// Mở bộ mã hóa Opus 16 kHz số [id]; false = máy không có (Android < 10).
+  static Future<bool> opusOpen(int id, {int bitrate = 32000}) async =>
+      (await _method.invokeMethod<bool>('opusOpen', {'id': id, 'bitrate': bitrate})) ?? false;
+
+  /// PCM 16 kHz → các gói Opus; null = lỗi.
+  static Future<List<Uint8List>?> opusEncode(int id, Uint8List pcm) async {
+    final r = await _method.invokeMethod<List<Object?>>('opusEncode', {'id': id, 'pcm': pcm});
+    return r?.whereType<Uint8List>().toList();
+  }
+
+  static Future<void> opusClose(int id) => _method.invokeMethod<void>('opusClose', {'id': id});
 
   /// Bật dịch vụ chạy nền (thông báo thường trực, giữ CPU và Wi-Fi).
   /// [wifiScan]: máy khách dùng Điểm phát di động – cho phép dò lại Wi-Fi cả khi tắt màn hình.

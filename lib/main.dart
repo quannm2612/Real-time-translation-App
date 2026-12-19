@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'l10n/ui_lang_store.dart';
 import 'native/native_bridge.dart';
 import 'screens/home_screen.dart';
+import 'stt/soniox.dart';
 import 'ui/kovi_theme.dart';
 
 /// Lỗi Dart không bắt được (không làm tắt app, nhưng có thể làm một nút / màn hình đứng) được ghi vào
@@ -37,6 +38,7 @@ void main() {
       return true;
     };
     await loadUiLang(PlatformDispatcher.instance.locale.languageCode);
+    SonioxStream.opusFactory = NativeOpusEncoder.create; // âm thanh nhẹ bằng Opus 16 kHz (5.33)
     runApp(const KoviApp());
   }, (error, stack) => unawaited(_recordError('zone', error, stack)));
 }
