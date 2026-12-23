@@ -172,7 +172,7 @@ abstract class _HttpTranslator implements ModelTranslator {
         final parser = SseParser();
         final out = StringBuffer();
         var truncated = false;
-        // Đọc bằng StreamSubscription để abort() hủy được ngay (DE_XUAT_SUA_LOI_V523 mục 2.5): request.abort() không
+        // Đọc bằng StreamSubscription để abort() hủy được ngay (bản 5.26): request.abort() không
         // ngắt phản hồi đang stream dở – bài thử v526 thấy kết nối vẫn mở > 5 giây sau khi hủy.
         final streamDone = Completer<void>();
         late final StreamSubscription<String> sub;
@@ -185,7 +185,7 @@ abstract class _HttpTranslator implements ModelTranslator {
                 if (piece != null && piece.isNotEmpty) {
                   out.write(piece);
                   // Model đã trả chữ → còn sống (bản cũ chỉ tính khi thấy thẻ <dich>: model quên thẻ mà dịch lâu hơn
-                  // firstTokenTimeout thì bị hủy oan, chuyển model dự phòng – DE_XUAT_SUA_LOI_V523 mục 1.6)
+                  // firstTokenTimeout thì bị hủy oan, chuyển model dự phòng – bản 5.25)
                   if (!first.isCompleted) first.complete();
                   // Chỉ hiện phần nằm trong thẻ <dich>: lời "suy nghĩ" của model (nếu có) không bao giờ hiện ra
                   final raw = out.toString();

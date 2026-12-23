@@ -50,7 +50,7 @@ class TtsEngine(context: Context, private val onEvent: (Map<String, Any?>) -> Un
     private fun create(engine: String?) {
         initDone = false
         // Tùy phiên bản Android, OnInitListener có thể chạy trên luồng khác; mọi trạng thái (waiting, ready, tts…)
-        // chỉ được đụng tới trên luồng chính (DE_XUAT_SUA_LOI_V523 mục 1.1)
+        // chỉ được đụng tới trên luồng chính (bản 5.25)
         val listener = TextToSpeech.OnInitListener { status -> main.post { onInit(status) } }
         tts = try {
             if (engine == null) TextToSpeech(appContext, listener) else TextToSpeech(appContext, listener, engine)
@@ -111,7 +111,7 @@ class TtsEngine(context: Context, private val onEvent: (Map<String, Any?>) -> Un
         ready = false
         triedDefault = false
         // Khôi phục ngôn ngữ / giọng TRƯỚC khi đọc lại câu đang chờ. Bản cũ thêm [then] trước → câu đó bị đọc bằng
-        // ngôn ngữ mặc định của máy (thường là tiếng Anh) (DE_XUAT_SUA_LOI_V523 mục 1.1)
+        // ngôn ngữ mặc định của máy (thường là tiếng Anh) (bản 5.25)
         waiting.add { ok -> if (ok) restoreLanguageAndVoice() }
         then?.let { waiting.add(it) }
         create(GOOGLE_ENGINE)

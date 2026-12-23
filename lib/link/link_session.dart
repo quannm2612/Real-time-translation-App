@@ -92,7 +92,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   /// [settings]: Cài đặt của chính máy khách (tốc độ đọc, đọc ra loa khi không tai nghe, giữ màn hình sáng). Bản cũ
-  /// luôn truyền null → người dùng máy khách đổi các mục này mà không có tác dụng (DE_XUAT_SUA_LOI_V523 mục 1.4).
+  /// luôn truyền null → người dùng máy khách đổi các mục này mà không có tác dụng (bản 5.25).
   factory LinkSession.guest(PairingInfo info, [AppSettings? settings]) =>
       LinkSession._(false, info.code, info.secret, info, settings);
 
@@ -1058,7 +1058,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
       if (isHost && id != null) _noteReadStart(id);
       _speech.onStart(id);
     } else if (st == 'done' || st == 'error' || st == 'stopped') {
-      // Đọc lỗi giữa chừng: không dùng thời gian đó để học tốc độ đọc (DE_XUAT_SUA_LOI_V523 mục 2.4)
+      // Đọc lỗi giữa chừng: không dùng thời gian đó để học tốc độ đọc (bản 5.25)
       _speech.onFinished(id, completed: st == 'done');
     }
     if (st == 'start') {
@@ -1390,7 +1390,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
 
   static String _plainWifiKey(PairingInfo info) => '${info.ssid}\n${info.passphrase ?? ''}\n${info.security}';
 
-  /// Chuỗi lưu trong SharedPreferences: bản băm, không còn mật khẩu dạng chữ thường (DE_XUAT_SUA_LOI_V523 mục 3).
+  /// Chuỗi lưu trong SharedPreferences: bản băm, không còn mật khẩu dạng chữ thường (bản 5.26).
   static String savedWifiKey(PairingInfo info) => 'sha256:${sha256Hex(_plainWifiKey(info))}';
 
   /// Đã lưu mạng này chưa. Bản cũ (≤ 5.25) lưu chữ thường: khớp thì đổi sang bản băm, khỏi hỏi lưu lại.

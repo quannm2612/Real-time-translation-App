@@ -961,7 +961,7 @@ class SonioxStream implements SttSource, SttTranslationSource {
     _connected = true;
     lastError = null;
     _emitStatus('connected');
-    // Phần còn giữ từ phiên trước (DE_XUAT_SUA_LOI_V523 mục 2.1): rớt ngắn thì gửi tiếp âm thanh (không mất lời nói),
+    // Phần còn giữ từ phiên trước (bản 5.25): rớt ngắn thì gửi tiếp âm thanh (không mất lời nói),
     // rớt lâu thì bỏ (âm thanh cũ hàng chục giây không còn ích, chỉ làm Soniox ra chữ của câu đã qua). Lệnh văn bản
     // cũ (giữ kết nối…) bỏ hết; riêng lệnh "chốt câu" (Giữ để nói) của lần rớt ngắn thì giữ MỘT, đặt sau âm thanh.
     final pendingFinalize = _cleanHeldAfterDrop();

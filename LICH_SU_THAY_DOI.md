@@ -1,4 +1,8 @@
-# Bước 5 – Độ ổn định khi dùng ngoài đường
+# KoVi Talk – Lịch sử thay đổi
+
+Thứ tự: bản 5.1 → 5.17 từ cũ đến mới, sau đó bản 5.35 → 5.18 từ mới nhất về cũ.
+
+## Bước 5 – độ ổn định khi dùng ngoài đường
 
 - Chạy nền (SessionService.kt): thông báo thường trực, giữ CPU + Wi-Fi độ trễ thấp; khóa màn hình vẫn dịch.
 - Âm thanh (AudioEngine.kt): kiểm tra mỗi 2 giây – cuộc gọi (tạm dừng / tự chạy lại), mất chế độ đàm thoại
@@ -578,7 +582,7 @@ Số liệu dưới đây lấy từ 1.063 câu của 5 phiên máy chủ trong 
   đọc lại được sau khi dừng.
 - **Chưa thử với tai nghe Bluetooth thật** (máy ảo không có Bluetooth): mục 4.2f và 4.2i trong KIEM_THU_THIET_BI.md.
 
-## Bản 5.26 – đợt 3 trong DE_XUAT_SUA_LOI_V523.md: dọn các lỗi nhỏ còn lại
+## Bản 5.26 – đợt 3 theo đề xuất sửa lỗi ngày 09/12: dọn các lỗi nhỏ còn lại
 - **Hủy bản dịch đang trả dở (mục 2.5).** Bài thử viết trước xác nhận lỗi: sau `abort()` kết nối HTTP tới model vẫn mở
   hơn 5 giây (tới khi máy chủ tự đóng). Giờ đọc phản hồi bằng `StreamSubscription` và hủy nó ngay khi `abort()`:
   kết nối đóng trong vòng 1 giây. Áp dụng cho cả lúc hết giờ, lúc model trả lời lan man và lúc kết thúc phiên.
@@ -602,7 +606,7 @@ Số liệu dưới đây lấy từ 1.063 câu của 5 phiên máy chủ trong 
 - Máy ảo (bản release): bắt đầu phiên máy chủ, Chẩn đoán, Gửi nhật ký → Lưu vào Tải về (file có logcat và dòng
   "ping nhận 0 / gửi 0"), Kết thúc: dịch vụ nền tắt, khóa giữ máy thức nhả, không crash.
 
-## Bản 5.25 – đợt 2 trong DE_XUAT_SUA_LOI_V523.md: ổn định và trải nghiệm
+## Bản 5.25 – đợt 2 theo đề xuất sửa lỗi ngày 09/12: ổn định và trải nghiệm
 - **Máy khách dùng Cài đặt của chính nó (mục 1.4).** Trước đây phiên khách không nhận Cài đặt, nên tốc độ đọc luôn 1.1,
   không đọc ra loa khi thiếu tai nghe, và luôn giữ màn hình sáng. Giờ `LinkSession.guest(info, settings)` dùng tốc độ đọc,
   "Đọc ra loa khi không có tai nghe" và "Giữ màn hình sáng" của máy khách.
@@ -625,7 +629,7 @@ Số liệu dưới đây lấy từ 1.063 câu của 5 phiên máy chủ trong 
   ngay; câu dài không thẻ không bị coi là lan man; Soniox rớt ngắn / rớt lâu). Bộ đầy đủ 235/235, `dart analyze` không lỗi.
 - Chưa thử trên máy thật.
 
-## Bản 5.24 – đợt 1 trong DE_XUAT_SUA_LOI_V523.md: dự phòng Soniox 3 nấc, hội thoại từ .jsonl, logcat qua giao thừa
+## Bản 5.24 – đợt 1 theo đề xuất sửa lỗi ngày 09/12: dự phòng Soniox 3 nấc, hội thoại từ .jsonl, logcat qua giao thừa
 - **Dự phòng Soniox 3 nấc + ghi nhật ký (mục 1.3).**
   - Lỗi của bản 5.22: khi Soniox từ chối cấu hình mới (lỗi 400), dòng "Soniox không nhận cấu hình mới" bị nuốt mất.
     Nguyên nhân: `_connectOnce()` trả `true`, nên `_failures = 0` và app phát trạng thái "connecting" thay cho dòng đó.

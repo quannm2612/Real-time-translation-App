@@ -28,4 +28,4 @@ sh tool/stability_harness/run_tests.sh
 
 - `HUONG_DAN_CAI_DAT_VA_SU_DUNG.md` – cài đặt và sử dụng
 - `KIEM_THU_THIET_BI.md` – kiểm thử trên điện thoại thật
-- `HUONG_DAN_BUOC5.md` – lịch sử thay đổi theo từng bản
+- `LICH_SU_THAY_DOI.md` – lịch sử thay đổi theo từng bản

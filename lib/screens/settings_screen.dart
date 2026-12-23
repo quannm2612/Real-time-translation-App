@@ -261,7 +261,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (claude && !soniox) (s.primaryProvider, s.primaryModel, s.thinkingMode == 'default' ? 'off' : 'default'),
       if (s.fallbackUsable) (s.fallbackProvider, s.fallbackModel, s.thinkingMode),
     ];
-    // Rời màn hình Cài đặt giữa chừng thì dừng, không gọi API cho các câu còn lại (DE_XUAT_SUA_LOI_V523 mục 3)
+    // Rời màn hình Cài đặt giữa chừng thì dừng, không gọi API cho các câu còn lại (bản 5.26)
     for (final (provider, model, thinking) in targets) {
       if (!mounted) break;
       final translator = createTranslator(provider, s.keyFor(provider), model, thinkingMode: thinking);

@@ -621,7 +621,7 @@ class KoviApp : Application() {
             pending.success(null)
             return
         }
-        // Đọc ở luồng nền, dừng ngay khi quá 5 MB (DE_XUAT_SUA_LOI_V523 mục 1.5): chọn nhầm video / file trên Drive
+        // Đọc ở luồng nền, dừng ngay khi quá 5 MB (bản 5.26): chọn nhầm video / file trên Drive
         // không còn làm treo (ANR) hay hết bộ nhớ. Trả kết quả về luồng chính.
         Thread {
             var bytes: ByteArray? = null

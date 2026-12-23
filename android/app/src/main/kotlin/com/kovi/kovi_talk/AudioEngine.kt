@@ -282,7 +282,7 @@ class AudioEngine(
         // Dừng micro / loa TRƯỚC rồi mới chờ hai luồng thoát: AudioRecord.read() / AudioTrack.write() đang chặn sẽ trả
         // về ngay. Bản cũ chờ trước (tới 2 × 0,5 giây trên luồng chính khi phần âm thanh của máy bị kẹt) rồi mới dừng,
         // và nếu luồng vẫn chưa thoát thì release() lúc luồng còn đang đọc → có thể sập ở phần mã gốc
-        // (DE_XUAT_SUA_LOI_V523 mục 2.3).
+        // (bản 5.25).
         try { record?.stop() } catch (e: Exception) { Log.w(TAG, "record.stop", e) }
         try { track?.pause(); track?.flush(); track?.stop() } catch (e: Exception) { Log.w(TAG, "track.stop", e) }
         captureThread?.join(500)

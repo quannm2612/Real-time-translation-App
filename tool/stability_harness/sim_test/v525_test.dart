@@ -1,4 +1,4 @@
-// BẢN 5.25 (đợt 2 trong DE_XUAT_SUA_LOI_V523.md):
+// BẢN 5.25 (đợt 2 theo đề xuất sửa lỗi ngày 09/12):
 // 1.4 – máy khách dùng Cài đặt của chính nó (bản cũ luôn null).
 // 1.6 – model trả chữ nhưng quên thẻ <dich> → không bị hủy oan sau firstTokenTimeout; model "suy nghĩ" lan man
 //       hơn 300 ký tự không có thẻ → chuyển model dự phòng ngay.
