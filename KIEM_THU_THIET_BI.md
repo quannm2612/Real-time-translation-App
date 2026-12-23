@@ -1,4 +1,4 @@
-# Kiểm thử KoVi Talk trên máy thật (bản 5.34)
+# Kiểm thử KoVi Talk trên máy thật (bản 5.35)
 
 Máy chủ = điện thoại Samsung có SIM (của bạn). Máy khách = máy Samsung còn lại (không cần SIM).
 Cách nối mặc định từ bản 5.7: **Điểm phát di động** của máy chủ (xem mục 0b).
@@ -64,6 +64,8 @@ Phần lớn lỗi "tự nhiên ngừng dịch" trên Samsung là do các cài �
 | 1.28 | (5.34) Đã từng làm máy chủ: mở app, màn hình đầu bấm "Mở nhanh máy chủ" → Mở. Kết thúc rồi mở lại ngay | Vào thẳng phiên; máy khách bấm Nối lại là nối được. Nhật ký không có "Cổng 47320 đang bận" |
 | 1.29 | (5.34) Nạp tu_khoa_dia_danh.csv, nói vài câu có Icheon, Daecheon, Daejeon | Chữ gốc ra đúng tên (Icheon không thành Incheon), bản dịch ra 이천, 대천, 대전 |
 | 1.30 | (5.34) Một máy, tự động, model chính Soniox, ngồi chỗ nhiều gió / ồn 5 phút | Nếu một câu bị lặp dồn dập thì nhật ký có "bị kẹt, lặp câu … → mở phiên mới" và app nghe lại bình thường. Gửi nhật ký |
+| 1.31 | (5.35) Cả hai máy 5.35. Máy khách đang nói liền một câu dài, tắt Wi-Fi máy khách 5 giây rồi bật lại, vẫn nói tiếp | Sau khi nối lại, câu nói trong lúc tắt vẫn ra chữ và được dịch (muộn vài giây), không bị lặp. Nhật ký máy khách có "Gửi bù … giây", máy chủ có "Máy khách gửi bù". Gửi nhật ký hai máy |
+| 1.32 | (5.35) Máy khách cầm máy đi xa dần / qua góc tường đến khi khựng, đứng nói một câu rồi quay lại | Như trên; nếu rớt lâu hơn 12 giây thì nhật ký ghi thêm "mất hẳn … giây đầu" |
 
 ## 2. Từ phía app / người dùng
 

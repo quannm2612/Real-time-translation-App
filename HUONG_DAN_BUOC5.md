@@ -348,6 +348,26 @@ không phải lúc đọc.
   câu 1, 5, 6; câu chờ quá hạn bị bỏ; tạm dừng bỏ câu chờ; bộ đọc không báo gì vẫn không kẹt) – tổng 201/201 (dart analyze không lỗi).
 - Chưa thử trên máy thật: mục 2.24 trong KIEM_THU_THIET_BI.md.
 
+## Bản 5.35 – gửi bù âm thanh máy khách sau khi rớt kết nối
+- **Vì sao:** Wi-Fi giữa hai máy khựng thì app chờ 5 giây không nhận được gì mới ngắt rồi nối lại. Lời người Hàn nói trong
+  khoảng đó (đã gửi vào đường truyền cũ, hoặc thu lúc chưa nối lại) mất hẳn. Khựng ngắn không ngắt kết nối thì trước giờ
+  vẫn không mất, TCP tự gửi lại.
+- **Máy khách** (lib/link/audio_resend.dart, link_session.dart): giữ 12 giây âm thanh gần nhất, mỗi gói một số thứ tự, kể cả
+  lúc đang mất kết nối. (Nhận xét 23/12 đề nghị 2,5–3 giây: không đủ, riêng thời gian chờ ngắt đã 5 giây.)
+- **Nối lại:** máy chủ báo gói cuối đã nhận trong gói hello {stream, last}; máy khách gửi tiếp từ gói sau đó rồi mới tới âm
+  thanh trực tiếp. Máy chủ bỏ gói trùng. Mất lâu hơn 12 giây thì chỉ bù phần cuối. Mở lại app máy chủ thì không bù (máy chủ
+  không còn biết đã nhận tới đâu).
+- **Giữ để nói:** câu nói trong lúc rớt được gửi bù kèm đúng trạng thái nút; phần thu lúc không bấm thì bỏ. Đang giữ nút lúc
+  nối lại thì nói tiếp được (bản cũ phải buông ra bấm lại).
+- **Phía Soniox** (SonioxStream.expectCatchUp): bản cũ chỉ giữ 3 giây âm thanh chờ nên đoạn gửi bù sẽ bị bỏ gần hết. Giờ đoạn
+  gửi bù được đổ thẳng, không bỏ, không bị coi là mạng chậm, tối đa 10 giây rồi về mức thường. Soniox thật
+  (tool/benchmark/catch_up_benchmark.dart): bù 9–10 giây, không bỏ gói nào, chữ ra đủ, theo kịp sau ~4 giây.
+- **Nhật ký:** máy khách "Gửi bù … giây âm thanh thu lúc mất kết nối" (thêm "mất hẳn … giây đầu" nếu rớt quá lâu), máy chủ
+  "Máy khách gửi bù … giây". Âm thanh gửi bù không tính vào độ trễ đường truyền.
+- **Hai máy khác bản:** 5.33 / 5.34 vẫn nối được với 5.35, chỉ là không gửi bù. Muốn có thì cài 5.35 cho cả hai máy.
+- Test: sim_test/v535_test.dart (10; tắt phần gửi bù thì bài này báo mất tiếng). Bộ đầy đủ 374/374, `flutter test` 107/107.
+- **Chưa thử trên hai điện thoại thật:** mục 1.31–1.32 trong KIEM_THU_THIET_BI.md.
+
 ## Bản 5.34 – sửa theo nhận xét 23/12, thử với Soniox thật
 **Thử với Soniox thật (23/12, tool/benchmark/stt_benchmark.dart, gửi đúng nhịp nói, cùng gói cấu hình với app):**
 - **Soniox nhận Ogg/Opus gửi dần theo thời gian thực** (audio_format "auto"): chạy trọn 163 và 256 giây, ~32–36 kbps, không

@@ -348,6 +348,12 @@ class HostPipeline {
     _guest?.addAudio(pcm);
   }
 
+  /// Sắp nhận [ms] âm thanh máy khách gửi bù dồn một lượt.
+  void expectGuestCatchUp(int ms) {
+    final stt = _guest?.stt;
+    if (stt is SonioxStream) stt.expectCatchUp(ms);
+  }
+
   void _recordLevel(String speaker, Uint8List pcm) {
     final list = _levels[speaker]!;
     final now = _nowMs();

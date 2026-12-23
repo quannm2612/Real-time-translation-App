@@ -673,9 +673,29 @@ class SonioxStream implements SttSource, SttTranslationSource {
   static int maxHeldMs = 3000;
   static int maxHeldLowMs = 1000;
 
+  /// Âm thanh gửi bù của máy khách (5.35) tới dồn một lượt: đổ thẳng cho Soniox, không bỏ bớt, không coi là mạng
+  /// chậm, cho tới khi theo kịp hoặc hết [catchUpFor] (không để câu dịch trễ mãi). Thử với Soniox thật 23/12: gửi theo
+  /// nhịp [maxInFlightMs] thì Soniox im 3 giây mới báo lại, app tưởng mạng chậm; đổ thẳng thì 9–10 giây âm thanh theo
+  /// kịp sau ~4 giây.
+  int _catchUpMs = 0;
+  int _catchUpUntil = 0;
+  bool _catchUpBehind = false;
+  static Duration catchUpFor = const Duration(seconds: 10);
+  int get _extraHeldMs => _nowMs() < _catchUpUntil ? _catchUpMs : 0;
+
+  void expectCatchUp(int ms) {
+    if (ms <= 0) return;
+    _catchUpMs = ms;
+    _catchUpUntil = _nowMs() + catchUpFor.inMilliseconds;
+    _catchUpBehind = false;
+  }
+
   /// Chờ gửi, đúng thứ tự: Uint8List (âm thanh 16 kHz) hoặc String (lệnh văn bản như "chốt câu")
   final List<Object> _held = [];
   int _heldMs = 0;
+
+  /// Âm thanh đang giữ trong app, chưa gửi được (ms)
+  int get heldMs => _heldMs;
 
   /// Âm thanh đã bỏ vì sóng quá yếu (ms)
   int droppedMs = 0;
@@ -696,7 +716,7 @@ class SonioxStream implements SttSource, SttTranslationSource {
       final item = _held.first;
       if (item is Uint8List) {
         final proc = _knownProc;
-        if (proc != null && _sessionSentMs - proc > maxInFlightMs) break;
+        if (proc != null && _sessionSentMs - proc > maxInFlightMs + _extraHeldMs) break;
         _held.removeAt(0);
         _heldMs -= item.length ~/ 32;
         _addAudio(ws, item);
@@ -705,7 +725,7 @@ class SonioxStream implements SttSource, SttTranslationSource {
         _sendTextNow(item as String);
       }
     }
-    final limit = lowBandwidth ? maxHeldLowMs : maxHeldMs;
+    final limit = (lowBandwidth ? maxHeldLowMs : maxHeldMs) + _extraHeldMs;
     while (_heldMs > limit) {
       final i = _held.indexWhere((x) => x is Uint8List);
       if (i < 0) break;
@@ -739,6 +759,11 @@ class SonioxStream implements SttSource, SttTranslationSource {
   }
 
   void _noteLag(int now) {
+    if (now < _catchUpUntil) {
+      if (lagMs > 1500) _catchUpBehind = true;
+      if (_catchUpBehind && lagMs < 1000) _catchUpUntil = 0; // đã theo kịp
+      return;
+    }
     if (now - _sessionStartMs < startGraceMs) return;
     if (lagMs > weakLagMs) {
       _highSinceMs ??= now;
@@ -1350,7 +1375,7 @@ class SonioxStream implements SttSource, SttTranslationSource {
     if (!_connected || ws == null) {
       if (_running) {
         _backlog.add(pcm);
-        while (_backlog.length > _maxBacklogChunks) {
+        while (_backlog.length > _maxBacklogChunks + _extraHeldMs ~/ 100) {
           _backlog.removeAt(0);
         }
       }
