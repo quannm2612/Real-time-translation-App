@@ -50,6 +50,7 @@ class KoviApp : Application() {
     lateinit var tts: TtsEngine
         private set
     private lateinit var errorAlert: ErrorAlert
+    private val opus = OpusEncoders()
 
     private var activityRef: WeakReference<Activity>? = null
     private var keepScreenOn = false
@@ -104,6 +105,7 @@ class KoviApp : Application() {
         for (step in listOf<() -> Unit>(
             { audio.stop() },
             { tts.stop() },
+            { opus.closeAll() },
             { wifiLink.leave() },
             { wifiLink.stopWifiWatch() },
             { wifiLink.stopHotspot() },
@@ -160,6 +162,15 @@ class KoviApp : Application() {
                 }
                 "audioPlay" -> {
                     (call.arguments as? ByteArray)?.let { audio.play(it) }
+                    result.success(null)
+                }
+                "opusOpen" -> opus.open(call.argument<Int>("id") ?: 0, call.argument<Int>("bitrate") ?: 32000) { result.success(it) }
+                "opusEncode" -> opus.encode(call.argument<Int>("id") ?: 0, call.argument<ByteArray>("pcm") ?: ByteArray(0)) {
+                    result.success(it)
+                }
+                "opusFlush" -> opus.flush(call.argument<Int>("id") ?: 0) { result.success(it) }
+                "opusClose" -> {
+                    opus.close(call.argument<Int>("id") ?: 0)
                     result.success(null)
                 }
                 "audioRoute" -> result.success(audio.route())

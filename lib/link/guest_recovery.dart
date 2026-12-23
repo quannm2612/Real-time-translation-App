@@ -35,9 +35,10 @@ class GuestRecovery {
     try {
       final entry = jsonDecode(raw) as Map<String, dynamic>;
       final age = (now ?? DateTime.now()).millisecondsSinceEpoch - (entry['saved'] as int);
-      if (age >= 0 && age < lifetime.inMilliseconds) {
-        final info = PairingInfo.fromQr(entry['qr'] as String);
-        if (info != null) return info;
+      final info = PairingInfo.fromQr(entry['qr'] as String);
+      // Điểm phát di động: ghép đôi cố định (5.33), không hết hạn. Điểm phát riêng của app: tên mạng đổi mỗi phiên.
+      if (info != null && (info.isTether || (age >= 0 && age < lifetime.inMilliseconds))) {
+        return info;
       }
     } catch (_) {
       // Malformed or incompatible records must never be used for a connection.

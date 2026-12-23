@@ -1,4 +1,4 @@
-# KoVi Talk – Hướng dẫn cài đặt và sử dụng (bản 5.33)
+# KoVi Talk – Hướng dẫn cài đặt và sử dụng (bản 5.35)
 
 KoVi Talk dịch hội thoại trực tiếp Việt ↔ Hàn. Có hai cách dùng: **một điện thoại** đặt giữa hai người (mục 5.4), hoặc
 **hai điện thoại**, mỗi người đeo **một tai nghe Bluetooth**:
@@ -41,7 +41,7 @@ Hai máy nối với nhau qua Wi-Fi (Điểm phát di động của máy chủ),
 | 2 tai nghe Bluetooth có micro | Mỗi máy một tai nghe. Tai nghe phải hỗ trợ **gọi điện** (có micro). |
 | API key **Soniox** | Nhận dạng giọng nói. Tạo tại console.soniox.com. |
 | API key **Anthropic** (Claude), **OpenAI** (ChatGPT) và/hoặc **Google** (Gemini) | Dịch. Nên có hai hãng: một làm model chính, một làm dự phòng. Tạo tại console.anthropic.com / platform.openai.com / aistudio.google.com. Chọn "Soniox dịch thẳng" thì chỉ cần key Soniox (vẫn nên có một key khác làm dự phòng). |
-| File `KoVi_Talk_5.33.apk` | Tự dựng từ mã nguồn (xem mục 2.0). File APK không nằm trong repo. |
+| File `KoVi_Talk_5.35.apk` | Tự dựng từ mã nguồn (xem mục 2.0). File APK không nằm trong repo. |
 
 ---
 
@@ -63,7 +63,7 @@ File cài nằm ở `build/app/outputs/flutter-apk/app-release.apk`. Hoặc ch�
 
 ### Cách A – không cần cáp (dễ nhất)
 
-1. Gửi file `KoVi_Talk_5.33.apk` sang điện thoại: qua Zalo ("Cloud của tôi"), Google Drive, Quick Share, hoặc cắm
+1. Gửi file `KoVi_Talk_5.35.apk` sang điện thoại: qua Zalo ("Cloud của tôi"), Google Drive, Quick Share, hoặc cắm
    cáp USB rồi chép vào thư mục **Download**.
 2. Trên điện thoại mở **My Files / File của bạn** → **Tải về (Download)** → bấm vào file APK.
 3. Android hỏi "Cài đặt ứng dụng không rõ nguồn gốc" → **Cài đặt** → bật **Cho phép từ nguồn này** → quay lại →
@@ -79,7 +79,7 @@ chạy trên máy tính:
 
 ```powershell
 # Chạy trong thư mục project
-& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r "apk\KoVi_Talk_5.33.apk"
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r "apk\KoVi_Talk_5.35.apk"
 ```
 
 ### Nếu báo "Ứng dụng chưa được cài đặt" / "xung đột với gói hiện có"
@@ -246,7 +246,7 @@ ký.
 | Giữ màn hình sáng khi dịch | Bật (mặc định) khi đặt máy trên bàn để nhìn chữ. Tắt nếu để máy trong túi – app vẫn dịch khi khóa màn hình và đỡ tốn pin hơn. |
 | Tự nghỉ khi không ai nói | **Sau 5 phút** (mặc định). Đỡ tốn pin, dữ liệu và tiền Soniox; có người nói là tự chạy lại (câu đầu chậm 1–2 giây). |
 | Đọc ra loa điện thoại khi không có tai nghe | Tắt (mặc định) – tránh đọc to giữa đường và tiếng vọng. |
-| File từ khóa (glossary.csv) | Tùy chọn: thuật ngữ chuyên ngành, tên riêng (cột `ko`, `vi`, `ghi_chu`). Giúp nhận dạng và dịch đúng. |
+| File từ khóa (glossary.csv) | Tùy chọn: thuật ngữ chuyên ngành, tên riêng (cột `ko`, `vi`, `ghi_chu`). Giúp nhận dạng và dịch đúng. Hay nói tên địa danh Hàn thì nạp file mẫu `tu_khoa_dia_danh.csv` (file mới thay file cũ). |
 
 Bấm **Lưu cài đặt**. Màn hình **Hai điện thoại → Máy chủ** có dấu ✓ xanh ở API key và Điểm phát di động là đủ.
 
@@ -263,6 +263,13 @@ Bấm **Lưu cài đặt**. Màn hình **Hai điện thoại → Máy chủ** c�
 3. **Máy khách:** bật **Wi-Fi** → mở KoVi Talk → **Hai điện thoại** → **Máy khách** → **Quét mã QR** →
    quét mã trên máy chủ.
    - Lần đầu Android hỏi **"Lưu mạng Wi-Fi này?"** → **Lưu** (hoặc "Kết nối"). Từ lần sau máy tự nối, không hỏi nữa.
+   - **Từ bản 5.33 chỉ cần quét mã một lần.** Lần sau, màn hình đầu của máy khách hiện **"Nối với máy chủ đã ghép đôi"** →
+     bấm **Nối lại** (máy chủ vẫn bấm Máy chủ như thường). Muốn thu hồi máy khách cũ: máy chủ → Cài đặt → Điểm phát di
+     động → **Đổi mã ghép đôi**, rồi máy khách quét mã mới.
+   - Máy chủ cũng mở lại bằng một chạm: màn hình đầu → **"Mở nhanh máy chủ"** → **Mở** (hiện sau lần đầu làm máy chủ).
+   - Máy nào còn bản cũ hơn 5.33 thì không nối được với bản mới; nên cài cùng một bản cho cả hai máy.
+   - Từ bản 5.35, Wi-Fi giữa hai máy khựng vài giây rồi nối lại thì lời máy khách nói trong lúc đó (tối đa 12 giây cuối) được
+     gửi bù và dịch muộn vài giây. Cần 5.35 trên cả hai máy.
 4. Trong khoảng 10 giây cả hai máy hiện **Đã kết nối**. Bắt đầu nói chuyện.
 
 ### 5.2. Trong lúc nói
@@ -280,10 +287,6 @@ Bấm **Lưu cài đặt**. Màn hình **Hai điện thoại → Máy chủ** c�
 - Đang nghe mà bạn **trả lời / chen vào** bằng một câu thật: câu đang đọc được đọc nốt, các câu cũ còn chờ của người kia
   được **bỏ** (bạn đã trả lời rồi, nghe lại chỉ gây rối – chữ vẫn hiện trên màn hình). Câu đáp ngắn kiểu "Vâng",
   "Dạ", "OK", "네" không tính là trả lời. Câu đã nói xong quá 30 giây (mạng chậm làm dồn) cũng bỏ.
-- **Tai nghe đọc "Câu này có thể chưa đúng, xem trên màn hình"** (bản 5.33; máy khách: "이 문장은 틀릴 수 있어요. 화면을
-  확인해 주세요."): bản dịch có con số không khớp câu gốc, hoặc bị cắt giữa chừng, app đã tự dịch lại một lần mà vẫn chưa
-  ổn nên không đọc bản dịch đó. Nhìn màn hình: câu đó có nhãn cam "Con số có thể không khớp" hoặc "Bản dịch có thể bị
-  thiếu" – so với câu gốc, hỏi lại người nói nếu cần. Chế độ một máy cũng vậy (đọc ra loa).
 
 ### 5.3. Kết thúc
 

@@ -23,10 +23,13 @@ enum PacketType {
   ping(2),
   pong(3),
 
-  /// Chào hỏi khi vừa nối: nội dung là JSON {role, protocol}
+  /// Chào hỏi khi vừa nối: nội dung là JSON {role, protocol}. Từ 5.35 thêm: máy khách {stream} = tên luồng âm thanh
+  /// của phiên; máy chủ {stream, last} = luồng và gói âm thanh cuối đã nhận, để máy khách gửi bù (audio_resend.dart).
   hello(4),
 
-  /// Máy khách gửi khóa phiên ngay khi nối TCP; máy chủ trả authOk nếu đúng
+  /// Bắt tay hai chiều (5.33, xem [LinkAuth] trong tcp_link.dart): máy khách gửi số ngẫu nhiên, máy chủ trả số của
+  /// mình + bằng chứng biết khóa (authOk), máy khách kiểm rồi gửi bằng chứng của mình (authProof). Khóa không đi qua
+  /// mạng. Bản cũ gửi nguyên khóa trong gói auth: máy chủ 5.33 không nhận.
   auth(5),
   authOk(6),
 
@@ -36,11 +39,14 @@ enum PacketType {
   /// Máy chủ → máy khách: chữ đang nghe được {speaker, text}
   live(8),
 
-  /// Máy khách → máy chủ: điều khiển {ptt: bool, pressed: bool}
+  /// Máy khách → máy chủ: điều khiển {ptt: bool, pressed: bool}; {resend: số gói cuối, ms} = sắp gửi bù âm thanh
   control(9),
 
   /// Máy chủ → máy khách: thông báo trạng thái {text}
-  notice(10);
+  notice(10),
+
+  /// Máy khách → máy chủ: bằng chứng biết khóa (bước 3 của bắt tay hai chiều)
+  authProof(11);
 
   const PacketType(this.code);
   final int code;
@@ -100,11 +106,11 @@ class Packet {
     );
   }
 
-  static Packet hello(String role, int timeMs) => Packet(
+  static Packet hello(String role, int timeMs, {Map<String, Object?> extra = const {}}) => Packet(
         PacketType.hello,
         0,
         timeMs,
-        Uint8List.fromList(utf8.encode(jsonEncode({'role': role, 'protocol': protocolVersion}))),
+        Uint8List.fromList(utf8.encode(jsonEncode({'role': role, 'protocol': protocolVersion, ...extra}))),
       );
 }
 

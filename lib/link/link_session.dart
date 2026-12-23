@@ -12,6 +12,7 @@ import 'package:translator_core/translator_core.dart' show Glossary, loadGlossar
 import '../audio/audio_tools.dart';
 import '../diagnostics/session_logs.dart';
 import '../l10n/l10n.dart';
+import 'audio_resend.dart';
 import '../native/native_bridge.dart';
 import '../pipeline/caption.dart';
 import '../pipeline/host_pipeline.dart';
@@ -21,6 +22,7 @@ import '../translation/translation_router.dart';
 import '../version.dart';
 import 'device_health.dart';
 import 'error_alert.dart';
+import 'host_pairing.dart';
 import 'latency_stats.dart';
 import 'protocol.dart';
 import 'guest_recovery.dart';
@@ -75,6 +77,14 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
   LinkSession._(this.isHost, this.code, this.secret, this.pairing, this.settings)
       : sendMic = !isHost,
         playIncoming = false;
+
+  TcpHostLink _newHostLink() => TcpHostLink(secret: secret)..onAuthProblem = _logEvent;
+
+  TcpGuestLink _newGuestLink(PairingInfo info) => TcpGuestLink(
+        secret: secret,
+        port: info.port,
+        candidates: [if (info.hostIp != null) info.hostIp!],
+      )..onAuthProblem = _logEvent;
 
   factory LinkSession.host(AppSettings settings) {
     final (code, secret) = newSessionKeys();
@@ -337,6 +347,23 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
   TcpGuestLink? _guest;
   int _audioSeq = 0;
   int _pingSeq = 0;
+
+  // ---------------- gửi bù âm thanh máy khách sau khi rớt (audio_resend.dart)
+
+  /// Máy khách: tên luồng âm thanh của phiên này, âm thanh gần nhất, và số gói lúc vừa nối.
+  final String _audioStream = LinkAuth.nonce();
+  final AudioResendBuffer _resendBuffer = AudioResendBuffer();
+  int _seqAtConnect = 0;
+
+  /// Vừa nối, chờ máy chủ báo đã nhận tới đâu: micro giữ trong bộ đệm để gửi đúng thứ tự. Máy chủ im thì thôi chờ.
+  Timer? _resumeTimer;
+  static Duration resumeWait = const Duration(seconds: 2);
+
+  /// Máy chủ: đã nhận âm thanh máy khách tới đâu.
+  final AudioReceiveCursor _guestAudio = AudioReceiveCursor();
+
+  /// Tổng âm thanh đã gửi bù / nhận bù (ms).
+  int resentAudioMs = 0;
   bool _wasConnected = false;
   bool _stopped = false;
   final List<StreamSubscription<Object?>> _subs = [];
@@ -724,7 +751,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
       // Không có IP trong mã QR: máy khách vẫn dùng được địa chỉ cổng mạng (gateway) của Wi-Fi
       _logEvent('Chưa lấy được IP của điểm phát – máy khách sẽ dùng địa chỉ cổng mạng');
     }
-    final host = TcpHostLink(secret: secret);
+    final host = _newHostLink();
     try {
       await host.start();
     } catch (e) {
@@ -761,9 +788,23 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
       return;
     }
     _logEvent('Chế độ Điểm phát di động: ${s.tetherSsid}');
-    final host = TcpHostLink(secret: secret);
+    // Ghép đôi cố định: mã + khóa + cổng giữ nguyên giữa các phiên → máy khách đã quét mã thì nối lại thẳng.
     try {
-      await host.start();
+      final (c, k) = await HostPairing.loadOrCreate().timeout(const Duration(seconds: 3));
+      code = c;
+      secret = k;
+    } catch (e) {
+      _logEvent('Không đọc được mã ghép đôi đã lưu ($e) – dùng mã mới cho phiên này, máy khách phải quét lại');
+    }
+    if (_stopped) return;
+    final host = _newHostLink();
+    try {
+      final e = await HostPairing.listen(host, cancelled: () => _stopped);
+      if (e != null && !_stopped) {
+        _logEvent('Cổng ${HostPairing.tetherPort} đang bận (${e.osError?.message ?? e.message}) – dùng cổng khác, '
+            'máy khách phải quét lại mã QR');
+        await host.start();
+      }
     } catch (e) {
       _setState('error', 'Không mở được cổng kết nối: $e');
       return;
@@ -945,11 +986,10 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     final now = _nowMs();
     // Lúc người kia nói xong, theo đồng hồ máy này (đồng hồ hai máy có thể lệch nhau)
     final speechEnd = now - (speechAgeMs ?? ageMs);
-    _logEvent('TTS queued id=${c.id}${c.doubtful ? ' notice=${c.flags.join(',')}' : ''}');
+    _logEvent('TTS queued id=${c.id}');
     _speech.add(SpeechItem(
       id: c.id,
-      // Còn đáng ngờ sau khi dịch lại: chỉ đọc câu báo xem màn hình (5.33)
-      text: c.spokenText,
+      text: c.translatedText,
       rate: rate,
       speechEndMs: speechEnd,
       deadlineMs: speechEnd + maxQueuedSpeechAgeMs,
@@ -1255,6 +1295,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
     if (on) {
       micLevel = 0;
+      _resendBuffer.clear();
       await _stopSpeaking();
       await _safe(NativeBridge.audioStop, 'tắt micro');
       _audioFailed = false;
@@ -1320,11 +1361,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     // Có giới hạn thời gian: phần Android không trả lời thì vẫn xin vào Wi-Fi bình thường (không kẹt ở đây)
     otherWifiWarning = await _safe(NativeBridge.otherWifiWithInternet) ?? false;
     if (otherWifiWarning) _logEvent('Máy khách đang nối Wi-Fi khác có internet – có thể bị kéo ra');
-    final guest = TcpGuestLink(
-      secret: secret,
-      port: info.port,
-      candidates: [if (info.hostIp != null) info.hostIp!],
-    );
+    final guest = _newGuestLink(info);
     _guest = guest;
     _subs.add(guest.states.listen(_onLinkState));
     _subs.add(guest.packets.listen(_onPacket));
@@ -1340,11 +1377,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     otherWifiWarning = false;
     wifiSettingsHint = false;
     _guestStartMs = _nowMs();
-    final guest = TcpGuestLink(
-      secret: secret,
-      port: info.port,
-      candidates: [if (info.hostIp != null) info.hostIp!],
-    );
+    final guest = _newGuestLink(info);
     _guest = guest;
     _subs.add(guest.states.listen(_onLinkState));
     _subs.add(guest.packets.listen(_onPacket));
@@ -1436,10 +1469,12 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     _logSessionLatency();
     _logEvent(endedByPeer ? 'Kết thúc phiên (máy kia đã kết thúc)' : 'Kết thúc phiên');
     _stopped = true;
-    final forget = _updateRecovery(clear: true);
+    // Ghép đôi cố định (Điểm phát di động): giữ thông tin máy chủ để lần sau nối lại thẳng, khỏi quét mã.
+    final forget = pairing?.isTether == true ? Future<void>.value() : _updateRecovery(clear: true);
     if (identical(_activeHost, this)) _activeHost = null;
     if (identical(_activeGuest, this)) _activeGuest = null;
     _rejoinTimer?.cancel();
+    _resumeTimer?.cancel();
     _notifyTimer?.cancel();
     _tickTimer?.cancel();
     _routeTimer?.cancel();
@@ -1838,7 +1873,15 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
       _probeSent = false;
       peerAddress = isHost ? null : _guest?.connectedHost;
       receivedAudio.reset();
-      _send(Packet.hello(isHost ? 'host' : 'guest', _nowMs()));
+      _send(Packet.hello(isHost ? 'host' : 'guest', _nowMs(), extra: {
+        if (!isHost) 'stream': _audioStream,
+        if (isHost && _guestAudio.stream != null) ...{'stream': _guestAudio.stream, 'last': _guestAudio.last},
+      }));
+      if (!isHost) {
+        _seqAtConnect = _audioSeq;
+        _resumeTimer?.cancel();
+        _resumeTimer = Timer(resumeWait, () => _resumeAudio(null));
+      }
       if (isHost) {
         // Máy khách vừa nối (lại): gửi lại phụ đề gần đây và cảnh báo
         final items = pipeline?.captions.items ?? const <Caption>[];
@@ -1850,8 +1893,8 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
         for (final e in (pipeline?.guestNotices ?? const <String, String>{}).entries) {
           _send(jsonPacket(PacketType.notice, _nowMs(), _guestNotice(e.key, e.value)));
         }
-      } else if (pushToTalk) {
-        _send(jsonPacket(PacketType.control, _nowMs(), {'ptt': true, 'pressed': false}));
+      } else {
+        _send(jsonPacket(PacketType.control, _nowMs(), {'ptt': pushToTalk, 'pressed': false}));
       }
       _setState('connected');
       if (_speech.busy) _sendListening(true);
@@ -1875,13 +1918,64 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     } catch (e) {
       _logEvent('Lỗi gửi âm thanh cho nhận dạng: $e');
     }
-    if (sendMic && connected) {
+    if (!isHost) {
+      if (sendMic && !paused) {
+        // Đánh số và giữ lại cả lúc đang mất kết nối; nối lại thì gửi tiếp từ chỗ máy chủ đã nhận
+        final a = SentAudio(_audioSeq++, _nowMs(), pcm, pushToTalk ? pressed : null);
+        _resendBuffer.add(a);
+        if (connected && _resumeTimer == null) _sendAudio(a);
+      }
+    } else if (sendMic && connected) {
       if (_send(Packet(PacketType.audio, _audioSeq, _nowMs(), pcm))) {
         _audioSeq++;
         sentAudio++;
       }
     }
     _notifySoon();
+  }
+
+  void _sendAudio(SentAudio a) {
+    if (_send(Packet(PacketType.audio, a.seq, a.timeMs, a.pcm))) sentAudio++;
+  }
+
+  /// Máy khách vừa nối (lại): gửi phần âm thanh máy chủ chưa nhận rồi gửi trực tiếp như thường.
+  /// [lastReceived]: gói cuối máy chủ đã nhận của luồng này; null = máy chủ không biết (lần nối đầu, máy chủ bản cũ
+  /// hoặc vừa mở lại app) → chỉ gửi từ lúc vừa nối.
+  void _resumeAudio(int? lastReceived) {
+    if (_resumeTimer == null) return;
+    _resumeTimer?.cancel();
+    _resumeTimer = null;
+    if (_stopped || !connected) return;
+    final from = lastReceived == null ? _seqAtConnect : lastReceived + 1;
+    final kept = _resendBuffer.from(from, _nowMs());
+    final missed = lastReceived == null ? 0 : _seqAtConnect - from;
+    final items = dropUnpressed(kept);
+    if (missed > 0) {
+      final ms = [for (final a in items) if (a.seq < _seqAtConnect) a.ms].fold(0, (a, b) => a + b);
+      final gone = (kept.isEmpty ? _seqAtConnect : kept.first.seq) - from;
+      if (ms > 0) {
+        final until = items.lastWhere((a) => a.seq < _seqAtConnect).seq;
+        _send(jsonPacket(PacketType.control, _nowMs(), {'resend': until, 'ms': ms}));
+        resentAudioMs += ms;
+      }
+      _logEvent('Gửi bù ${(ms / 1000).toStringAsFixed(1)} giây âm thanh thu lúc mất kết nối'
+          '${gone > 0 ? ' (mất hẳn ${(gone / 10).toStringAsFixed(1)} giây đầu)' : ''}');
+    }
+    // Máy chủ đang ở trạng thái "chưa bấm nút" (gửi lúc vừa nối); bật / tắt lại đúng như lúc thu
+    var ptt = pushToTalk;
+    var down = false;
+    void mode(bool p, bool d) {
+      if (p == ptt && d == down) return;
+      _send(jsonPacket(PacketType.control, _nowMs(), {'ptt': p, 'pressed': d}));
+      ptt = p;
+      down = d;
+    }
+
+    for (final a in items) {
+      mode(a.pressed != null, a.pressed ?? false);
+      _sendAudio(a);
+    }
+    mode(pushToTalk, pressed);
   }
 
   /// Gộp các lần cập nhật giao diện dồn dập (10 gói micro + 10 gói của máy kia mỗi giây) thành tối đa
@@ -1913,10 +2007,13 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
   void _handlePacket(Packet packet) {
     switch (packet.type) {
       case PacketType.audio:
-        receivedAudio.add(packet.seq);
+        final resent = isHost && _guestAudio.isResent(packet.seq);
+        if (isHost && !_guestAudio.accept(packet.seq)) return;
+        if (!resent) receivedAudio.add(packet.seq);
         incomingLevel = pcmLevel(packet.body);
         if (isHost) {
-          _noteGuestAudioArrival(packet.timeMs);
+          // Âm thanh gửi bù cũ sẵn vài giây: không tính vào độ trễ đường truyền
+          if (!resent) _noteGuestAudioArrival(packet.timeMs);
           pipeline?.addGuestAudio(packet.body);
           guestBandwidth.add(packet.body, incomingLevel);
           _guestRecent.add(packet.body);
@@ -1944,6 +2041,15 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
             notifyListeners();
             unawaited(stop());
           }
+          return;
+        }
+        if (ctlJson != null && ctlJson['resend'] is int) {
+          if (!isHost || _guestAudio.stream == null) return;
+          final ms = (ctlJson['ms'] is int ? ctlJson['ms'] as int : 0).clamp(0, 30000);
+          _guestAudio.resentUntil = ctlJson['resend'] as int;
+          resentAudioMs += ms;
+          pipeline?.expectGuestCatchUp(ms);
+          _logEvent('Máy khách gửi bù ${(ms / 1000).toStringAsFixed(1)} giây âm thanh thu lúc mất kết nối');
           return;
         }
         if (ctlJson != null && ctlJson['listening'] is bool) {
@@ -1985,14 +2091,23 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
         rttMs = _nowMs() - packet.timeMs;
       case PacketType.hello:
         receivedAudio.reset();
+        Map<String, dynamic> info = const {};
         try {
-          final info = jsonDecode(utf8.decode(packet.body)) as Map<String, dynamic>;
+          info = jsonDecode(utf8.decode(packet.body)) as Map<String, dynamic>;
           peerRole = info['role'] as String?;
         } catch (_) {
           peerRole = null;
         }
+        final stream = info['stream'];
+        final last = info['last'];
+        if (isHost) {
+          _guestAudio.open(stream is String ? stream : null);
+        } else {
+          _resumeAudio(stream == _audioStream && last is int ? last : null);
+        }
       case PacketType.auth:
       case PacketType.authOk:
+      case PacketType.authProof:
         break; // đã xử lý ở tầng TCP
     }
   }

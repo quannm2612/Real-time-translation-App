@@ -1,17 +1,50 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'protocol.dart';
+import 'wifi_key_hash.dart';
 
 /// Truyền gói tin giữa hai máy qua TCP trên Wi-Fi.
 ///
 /// Mỗi gói (Packet.encode) được đóng khung: [độ dài 4 byte big-endian][nội dung].
-/// Máy khách phải gửi gói `auth` chứa khóa phiên (lấy từ mã QR) trong 3 giây đầu,
-/// nếu không máy chủ đóng kết nối. Máy chủ trả `authOk` thì mới coi là đã kết nối.
+/// Hai máy xác thực lẫn nhau bằng khóa ghép đôi (lấy từ mã QR) trong 3 giây đầu, xem [LinkAuth]; sai hoặc chậm thì
+/// đóng kết nối.
 
 int _nowMs() => DateTime.now().millisecondsSinceEpoch;
+
+/// Bắt tay hai chiều (5.33). Bản cũ: máy khách gửi nguyên khóa, máy chủ trả "OK" – máy nào giả làm máy chủ (cùng tên
+/// điểm phát) cũng đọc được khóa, và máy khách không biết mình có nối đúng máy chủ không.
+///
+/// 1. Máy khách → `auth` {v: 2, n: số ngẫu nhiên của máy khách}
+/// 2. Máy chủ → `authOk` {v: 2, n: số ngẫu nhiên của máy chủ, p: HMAC(khóa, "kovi-host|nk|nc")}
+/// 3. Máy khách kiểm p (sai → đóng, báo máy chủ lạ) rồi gửi `authProof` {p: HMAC(khóa, "kovi-guest|nk|nc")}
+/// 4. Máy chủ kiểm p: đúng thì nhận kết nối.
+/// Số ngẫu nhiên mới mỗi lần nối nên không dùng lại được bằng chứng cũ; khóa không bao giờ đi qua mạng.
+class LinkAuth {
+  static final Random _rnd = Random.secure();
+
+  static String nonce() => List.generate(32, (_) => _rnd.nextInt(16).toRadixString(16)).join();
+  static String hostProof(String secret, String guestNonce, String hostNonce) =>
+      hmacSha256Hex(secret, 'kovi-host|$guestNonce|$hostNonce');
+  static String guestProof(String secret, String guestNonce, String hostNonce) =>
+      hmacSha256Hex(secret, 'kovi-guest|$guestNonce|$hostNonce');
+
+  static Uint8List body(Map<String, Object?> m) => Uint8List.fromList(utf8.encode(jsonEncode(m)));
+
+  /// Nội dung JSON của gói bắt tay; null nếu không phải dạng mới.
+  static Map<String, dynamic>? parse(Uint8List body) {
+    try {
+      final m = jsonDecode(utf8.decode(body));
+      if (m is Map<String, dynamic>) return m;
+    } catch (_) {}
+    return null;
+  }
+
+  static bool _isNonce(Object? v) => v is String && RegExp(r'^[0-9a-f]{32}$').hasMatch(v);
+}
 
 /// Gói tin lớn nhất chấp nhận (chặn dữ liệu hỏng làm tràn bộ nhớ).
 const int maxFrameBytes = 2 * 1024 * 1024;
@@ -121,6 +154,18 @@ class TcpHostLink {
 
   TcpHostLink({required this.secret, this.authTimeout = const Duration(seconds: 3)});
 
+  /// Báo lỗi bắt tay đáng chú ý (máy khách bản cũ…) để ghi nhật ký; tối đa một lần mỗi 30 giây.
+  void Function(String message)? onAuthProblem;
+  int _lastProblemMs = 0;
+  int legacyAuthRejected = 0;
+
+  void _problem(String message) {
+    final now = _nowMs();
+    if (now - _lastProblemMs < 30000) return;
+    _lastProblemMs = now;
+    onAuthProblem?.call(message);
+  }
+
   final StreamController<String> _states = StreamController<String>.broadcast();
   final StreamController<Packet> _packets = StreamController<Packet>.broadcast();
   ServerSocket? _server;
@@ -163,13 +208,31 @@ class TcpHostLink {
     }
     _pending.add(conn);
     var authenticated = false;
+    String? guestNonce, hostNonce;
     final authTimer = Timer(authTimeout, () {
       if (!authenticated) conn.close();
     });
     conn.onPacket = (packet) {
       if (!authenticated) {
-        final ok = packet.type == PacketType.auth && utf8.decode(packet.body, allowMalformed: true) == secret;
-        if (!ok) {
+        if (packet.type == PacketType.auth && guestNonce == null) {
+          final m = LinkAuth.parse(packet.body);
+          if (m == null || m['v'] != 2 || !LinkAuth._isNonce(m['n'])) {
+            if (utf8.decode(packet.body, allowMalformed: true) == secret) {
+              legacyAuthRejected++;
+              _problem('Máy khách dùng bản app cũ (bắt tay kiểu cũ) – cài cùng một bản cho cả hai máy');
+            }
+            conn.close();
+            return;
+          }
+          guestNonce = m['n'] as String;
+          hostNonce = LinkAuth.nonce();
+          conn.send(Packet(PacketType.authOk, 0, _nowMs(),
+              LinkAuth.body({'v': 2, 'n': hostNonce, 'p': LinkAuth.hostProof(secret, guestNonce!, hostNonce!)})));
+          return;
+        }
+        final Object? proof =
+            (packet.type == PacketType.authProof && guestNonce != null) ? (LinkAuth.parse(packet.body)?['p']) : null;
+        if (proof is! String || !constantTimeEquals(proof, LinkAuth.guestProof(secret, guestNonce!, hostNonce!))) {
           conn.close();
           return;
         }
@@ -179,7 +242,6 @@ class TcpHostLink {
         final previous = _active;
         _active = conn;
         previous?.close();
-        conn.send(Packet(PacketType.authOk, 0, _nowMs(), Uint8List(0)));
         _emitState('connected');
         return;
       }
@@ -251,7 +313,12 @@ class TcpGuestLink {
   /// Tăng mỗi lần mất Wi-Fi. Lần nối bắt đầu ở số cũ thì không được công nhận.
   int _networkEpoch = 0;
 
-  /// Kết nối đã gửi khóa phiên, đang chờ máy chủ trả authOk (chưa phải [_conn]).
+  /// Máy chủ không chứng minh được nó biết khóa ghép đôi (máy lạ cùng tên điểm phát, hoặc máy chủ bản cũ).
+  void Function(String message)? onAuthProblem;
+  int hostProofFailed = 0;
+  int _lastProblemMs = 0;
+
+  /// Kết nối đang bắt tay, chờ máy chủ trả authOk (chưa phải [_conn]).
   FramedConnection? _pendingConn;
 
   TcpGuestLink({
@@ -362,9 +429,29 @@ class TcpGuestLink {
     final conn = FramedConnection(socket);
     final authed = Completer<bool>();
     var authenticated = false;
+    final guestNonce = LinkAuth.nonce();
     conn.onPacket = (packet) {
       if (!authenticated) {
         if (packet.type == PacketType.authOk) {
+          final m = LinkAuth.parse(packet.body);
+          final hostNonce = m?['n'];
+          final proof = m?['p'];
+          if (!LinkAuth._isNonce(hostNonce) ||
+              proof is! String ||
+              !constantTimeEquals(proof, LinkAuth.hostProof(secret, guestNonce, hostNonce as String))) {
+            hostProofFailed++;
+            final now = _nowMs();
+            if (now - _lastProblemMs >= 30000) {
+              _lastProblemMs = now;
+              onAuthProblem?.call('Máy ở $host không chứng minh được khóa ghép đôi (máy lạ trùng tên điểm phát, '
+                  'hoặc máy chủ dùng bản app cũ) – không nối');
+            }
+            if (!authed.isCompleted) authed.complete(false);
+            conn.close();
+            return;
+          }
+          conn.send(Packet(PacketType.authProof, 0, _nowMs(),
+              LinkAuth.body({'p': LinkAuth.guestProof(secret, guestNonce, hostNonce)})));
           authenticated = true;
           if (!authed.isCompleted) authed.complete(true);
         }
@@ -376,7 +463,7 @@ class TcpGuestLink {
       if (!authed.isCompleted) authed.complete(false);
     }));
     _pendingConn = conn;
-    conn.send(Packet(PacketType.auth, 0, _nowMs(), Uint8List.fromList(utf8.encode(secret))));
+    conn.send(Packet(PacketType.auth, 0, _nowMs(), LinkAuth.body({'v': 2, 'n': guestNonce})));
     final ok = await authed.future.timeout(authTimeout, onTimeout: () => false);
     if (identical(_pendingConn, conn)) _pendingConn = null;
     // authOk đến sau khi Wi-Fi đã mất / đã đổi mạng: socket của mạng cũ, không công nhận

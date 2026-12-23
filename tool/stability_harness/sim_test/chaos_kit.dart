@@ -32,6 +32,7 @@ class RawPeer {
   bool closed = false;
   bool authed = false;
   bool autoPong = true;
+  Packet? _authOk;
 
   RawPeer._(this.socket) {
     socket.listen(
@@ -40,7 +41,7 @@ class RawPeer {
           for (final f in _dec.add(data)) {
             final p = Packet.decode(f);
             if (p == null) continue;
-            if (p.type == PacketType.authOk) authed = true;
+            if (p.type == PacketType.authOk) _authOk = p;
             received.add(p);
             if (autoPong && p.type == PacketType.ping) send(Packet(PacketType.pong, p.seq, p.timeMs, Uint8List(0)));
           }
@@ -68,11 +69,22 @@ class RawPeer {
   void send(Packet p) => frame(p.encode());
   void sendJson(PacketType t, Object? body) => frame(rawPacket(t.code, utf8.encode(jsonEncode(body))));
 
+  /// Bắt tay hai chiều như máy khách thật (5.33). true = máy chủ chứng minh đúng khóa và không đóng kết nối sau khi
+  /// nhận bằng chứng của mình.
   Future<bool> auth(String secret) async {
-    send(Packet(PacketType.auth, 0, nowMs(), Uint8List.fromList(utf8.encode(secret))));
+    final guestNonce = LinkAuth.nonce();
+    send(Packet(PacketType.auth, 0, nowMs(), LinkAuth.body({'v': 2, 'n': guestNonce})));
     try {
-      await waitFor(() => authed || closed, timeout: const Duration(seconds: 4));
+      await waitFor(() => _authOk != null || closed, timeout: const Duration(seconds: 4));
     } catch (_) {}
+    final ok = _authOk;
+    if (ok == null || closed) return false;
+    final m = LinkAuth.parse(ok.body);
+    final hostNonce = m?['n'];
+    if (hostNonce is! String || m?['p'] != LinkAuth.hostProof(secret, guestNonce, hostNonce)) return false;
+    send(Packet(PacketType.authProof, 0, nowMs(), LinkAuth.body({'p': LinkAuth.guestProof(secret, guestNonce, hostNonce)})));
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    authed = !closed;
     return authed;
   }
 
@@ -90,6 +102,9 @@ class RawServer {
   /// Gọi mỗi khi có máy khách nối vào; trả về true = trả lời authOk.
   bool Function(int index) acceptAuth = (_) => true;
 
+  /// Khóa ghép đôi máy chủ giả dùng để chứng minh với máy khách (các test đều dùng khóa này).
+  String secret = '0123456789abcdef';
+
   RawServer._(this.server) {
     server.listen((s) {
       final p = RawPeer._(s)..autoPong = true;
@@ -101,10 +116,14 @@ class RawServer {
           t.cancel();
           return;
         }
-        if (p.received.any((x) => x.type == PacketType.auth)) {
+        final auth = p.received.where((x) => x.type == PacketType.auth).firstOrNull;
+        if (auth != null) {
           t.cancel();
           if (acceptAuth(index)) {
-            p.send(Packet(PacketType.authOk, 0, nowMs(), Uint8List(0)));
+            final guestNonce = '${LinkAuth.parse(auth.body)?['n']}';
+            final hostNonce = LinkAuth.nonce();
+            p.send(Packet(PacketType.authOk, 0, nowMs(),
+                LinkAuth.body({'v': 2, 'n': hostNonce, 'p': LinkAuth.hostProof(secret, guestNonce, hostNonce)})));
             p.send(Packet.hello('host', nowMs()));
           }
         }

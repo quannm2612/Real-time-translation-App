@@ -372,9 +372,6 @@ class _SoloSide extends StatelessWidget {
                 if (failed) flag(_ko ? '번역 실패 – 다시 말씀해 주세요' : 'Chưa dịch được – hãy nói lại', cs.error),
                 if (numberWarn)
                   flag(_ko ? '숫자를 확인하세요' : 'Con số có thể không khớp – kiểm tra lại', KoviColors.of(context).warning),
-                if (c.flags.contains('truncated'))
-                  flag(_ko ? '번역이 잘렸을 수 있어요 – 원문을 확인하세요' : 'Bản dịch có thể bị thiếu – xem câu gốc',
-                      KoviColors.of(context).warning),
               ],
             ),
           ),

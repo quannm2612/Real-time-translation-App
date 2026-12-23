@@ -324,6 +324,14 @@ void main() {
       expect(g.classify(404, '{}').message, contains('Sai tên model'));
       expect(g.classify(429, '{"error":{"message":"Resource exhausted"}}').fatal, isFalse);
       expect(g.classify(429, '{"error":{"message":"Quota exceeded, limit: 0"}}').fatal, isTrue);
+      // Lời báo thật của Google (19/12): gói miễn phí quá 15 câu / phút, có cả chữ "billing" → vẫn là tạm thời.
+      const perMinute = '{"error":{"code":429,"message":"You exceeded your current quota, please check your plan and '
+          'billing details. * Quota exceeded for metric: generativelanguage.googleapis.com/'
+          'generate_content_free_tier_requests, limit: 15, model: gemini-3.5-flash-lite","status":"RESOURCE_EXHAUSTED",'
+          '"details":[{"violations":[{"quotaId":"GenerateRequestsPerMinutePerProjectPerModel-FreeTier"}]}]}}';
+      expect(g.classify(429, perMinute).fatal, isFalse);
+      expect(g.classify(429, perMinute).message, contains('mỗi phút'));
+      expect(g.classify(429, perMinute.replaceAll('PerMinute', 'PerDay')).fatal, isTrue);
       expect(g.classify(503, '{}').fatal, isFalse);
     });
 

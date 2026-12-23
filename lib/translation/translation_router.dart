@@ -63,13 +63,10 @@ class TranslationRouter {
   /// [onPartial] nhận phần bản dịch đã có (chuỗi rỗng khi chuyển sang model khác).
   /// [validate] trả về lý do nếu bản dịch hỏng (ví dụ model kèm lời giải thích) → coi như lỗi tạm thời,
   /// chuyển sang model dự phòng hoặc thử lại.
-  /// [recheck] trả về lý do nếu bản dịch dùng được nhưng đáng ngờ (bị cắt, con số lệch) → dịch lại một lần như trên;
-  /// lần cuối vẫn đáng ngờ thì vẫn trả bản dịch đó (để hiện chữ), phía gọi tự gắn cờ (5.33).
   Future<RoutedTranslation> translate(
     String userMessage, {
     void Function(String text, String modelName)? onPartial,
     String? Function(String text)? validate,
-    String? Function(TranslationOutput output)? recheck,
   }) async {
     final order = _order();
     TranslationError? lastError;
@@ -84,9 +81,6 @@ class TranslationRouter {
           final result = await _attempt(translator, userMessage, canGiveUpEarly: !isLast, onPartial: onPartial);
           final problem = validate?.call(result.$1.text);
           if (problem != null) throw TranslationError('${translator.displayName}: $problem');
-          final lastTry = isLast && attempt == attempts - 1;
-          final doubt = lastTry ? null : recheck?.call(result.$1);
-          if (doubt != null) throw TranslationError('${translator.displayName}: $doubt');
           return RoutedTranslation(
             text: result.$1.text,
             truncated: result.$1.truncated,

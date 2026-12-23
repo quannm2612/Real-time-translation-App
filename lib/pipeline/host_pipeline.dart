@@ -348,6 +348,12 @@ class HostPipeline {
     _guest?.addAudio(pcm);
   }
 
+  /// Sắp nhận [ms] âm thanh máy khách gửi bù dồn một lượt.
+  void expectGuestCatchUp(int ms) {
+    final stt = _guest?.stt;
+    if (stt is SonioxStream) stt.expectCatchUp(ms);
+  }
+
   void _recordLevel(String speaker, Uint8List pcm) {
     final list = _levels[speaker]!;
     final now = _nowMs();
@@ -393,7 +399,7 @@ class HostPipeline {
       if (captionId != null) {
         for (final c in captions.items.reversed) {
           if (c.id == captionId) {
-            text = c.spokenText;
+            text = c.translatedText;
             break;
           }
         }
@@ -430,13 +436,13 @@ class HostPipeline {
     if (autoLanguage && s.language == 'en') return 'other_language';
     if (!_accepted(speaker).contains(s.language)) return 'other_language';
     if (sharedPhone) return null;
-    // Quy tắc 2: câu gần giống bản dịch vừa đọc vào tai chính người này (câu đáng ngờ: câu báo đã đọc thay – 5.33)
+    // Quy tắc 2: câu gần giống bản dịch vừa đọc vào tai chính người này
     final now = _nowMs();
     for (final c in captions.items.reversed) {
       if (c.speaker == speaker || !c.isFinal || c.ignored || c.translatedMs == null) continue;
-      final windowMs = 6000 + 120 * c.spokenText.length;
+      final windowMs = 6000 + 120 * c.translatedText.length;
       if (now - c.translatedMs! > windowMs) continue;
-      if (textSimilarity(s.text, c.spokenText) >= echoSimilarity) return 'echo';
+      if (textSimilarity(s.text, c.translatedText) >= echoSimilarity) return 'echo';
     }
     // Quy tắc 2b: câu RẤT NGẮN nói đúng lúc máy này đang đọc bản dịch vào tai nghe → gần như chắc là tiếng đọc lọt
     // vào micro bị nghe nhầm (máy thật: sau mỗi câu "Đừng lo lắng" đọc vào Galaxy Buds lại hiện "Hi." → "안녕").
@@ -550,11 +556,7 @@ class HostPipeline {
       text = await claim;
     } catch (_) {}
     if (_stopped) return true;
-    var problem = text == null ? 'Soniox không trả bản dịch' : suspiciousTranslation(c.sourceText, text, c.targetLang!);
-    // Con số lệch mà có model dự phòng → để model dịch lại (5.33); không có thì giữ bản của Soniox, gắn cờ
-    if (problem == null && _router != null && !checkNumbersSpoken(c.sourceText, c.sourceLang, text!, c.targetLang!).ok) {
-      problem = 'con số không khớp';
-    }
+    final problem = text == null ? 'Soniox không trả bản dịch' : suspiciousTranslation(c.sourceText, text, c.targetLang!);
     if (problem == null) {
       c
         ..translatedText = text!
@@ -619,14 +621,6 @@ class HostPipeline {
         },
         validate: (text) =>
             suspiciousTranslation(c.sourceText, text, c.targetLang!, withContext: context.isNotEmpty),
-        // Bị cắt / con số lệch: dịch lại một lần (model dự phòng nếu có) trước khi đọc (5.33)
-        recheck: (out) {
-          final doubt = out.truncated
-              ? 'bản dịch bị cắt'
-              : (checkNumbersSpoken(c.sourceText, c.sourceLang, out.text, c.targetLang!).ok ? null : 'con số không khớp');
-          if (doubt != null) onEvent?.call('Dịch lại một câu ($doubt)');
-          return doubt;
-        },
       );
       c
         ..translatedText = r.text
@@ -775,7 +769,14 @@ class HostPipeline {
         final stt = st?.stt;
         if (stt is SonioxStream) {
           switches += stt.lowBandwidthSwitches;
-          if (!stt.connected) continue;
+          if (!stt.connected) {
+            // Đang nối lại giữa lúc dùng âm thanh nhẹ: phiên mới vẫn là âm thanh nhẹ, không báo "trở lại" (5.34)
+            if (_wasLow && stt.lowBandwidthWanted) {
+              low = true;
+              lowWho.add(_who(st!.speaker));
+            }
+            continue;
+          }
           if (stt.lowBandwidth) {
             low = true;
             lowWho.add(_who(st!.speaker));
@@ -806,7 +807,7 @@ class HostPipeline {
         weakSignal = true;
         _weakSinceMs = now;
         onEvent?.call('Mạng gửi lên chậm: ${slowWho.isEmpty ? 'vừa chuyển âm thanh nhẹ' : slowWho.join(', ')}'
-            ' · đang gửi $kbps KB/s (hai micro cần ~64 KB/s, âm thanh nhẹ ~16 KB/s)');
+            ' · đang gửi $kbps KB/s (hai micro cần ~64 KB/s, âm thanh nhẹ ~8–16 KB/s)');
         _notifyGuest('weak', 'Sóng yếu nên bản dịch có thể hơi chậm.');
         changed = true;
       }

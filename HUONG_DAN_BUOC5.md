@@ -348,25 +348,92 @@ không phải lúc đọc.
   câu 1, 5, 6; câu chờ quá hạn bị bỏ; tạm dừng bỏ câu chờ; bộ đọc không báo gì vẫn không kẹt) – tổng 201/201 (dart analyze không lỗi).
 - Chưa thử trên máy thật: mục 2.24 trong KIEM_THU_THIET_BI.md.
 
-## Bản 5.33 – không đọc con số sai hoặc câu bị cắt vào tai nghe
-- **Vì sao:** rà soát 5.32 (đoạn trao đổi về giao tiếp hằng ngày) chạy thử bộ kiểm tra số: "2명" → "Có hai mươi người",
-  "5년" → "Một năm", "5개" → "Năm nay cần 8 cái" đều được cho qua. Câu có cờ con số lệch hoặc bị cắt (`truncated`) vẫn
-  được đọc vào tai nghe – màn hình có nhãn nhưng người đang nghe không nhìn màn hình.
-- **Kiểm tra số đọc trọn cụm số** (lib/translation/number_words.dart, `spokenNumbers`): "hai mươi" là 20 chứ không phải 2,
-  "hai trăm" không khớp với 2, "스물다섯" là 25 chứ không phải 20; "năm" sau một con số ("một năm", "1 năm", "hai mươi năm")
-  hoặc trước nay / sau / ngoái… ("năm nay") là danh từ, không phải số 5; mỗi số viết bằng chữ chỉ khớp một con số ở câu gốc.
-  Các câu báo nhầm đã sửa ở 5.29 (nhật ký 29/11) vẫn không báo.
-- **Dịch lại một lần trước khi đọc** (TranslationRouter `recheck`): bản dịch bị cắt hoặc con số lệch → model dự phòng dịch
-  lại (không có dự phòng → model chính thử lại một lần). Soniox dịch thẳng mà con số lệch → model dự phòng dịch lại (nếu bật).
-  Lần cuối vẫn lệch thì GIỮ bản dịch để hiện chữ (không báo lỗi), gắn cờ như cũ. Nhật ký: "Dịch lại một câu (…)".
-- **Còn đáng ngờ thì không đọc nội dung:** tai nghe / loa đọc "Câu này có thể chưa đúng, xem trên màn hình" (máy khách:
-  "이 문장은 틀릴 수 있어요. 화면을 확인해 주세요.") thay cho bản dịch – cả hai máy và một máy (`Caption.spokenText`).
-  Màn hình thêm nhãn "Bản dịch có thể bị thiếu" cho câu bị cắt (trước chỉ có nhãn con số). Bộ lọc tiếng vọng so với chữ
-  thật sự đã đọc (câu báo), để tiếng câu báo lọt vào micro không bị dịch. Nhật ký: "TTS queued id=… notice=number_mismatch".
-- Cần cập nhật **cả hai máy**: máy khách bản cũ vẫn đọc nội dung bản dịch đáng ngờ.
-- Test: test/number_words_test.dart (4), test/translation_request_test.dart (+4), sim_test/v533_test.dart (5),
-  sim_test/solo_test.dart (+1). `flutter test` 114/114, translator_core 52/52, bộ test ổn định 351/351 (`dart analyze` sạch).
-- Chưa thử trên máy thật: mục 1.24 trong KIEM_THU_THIET_BI.md.
+## Bản 5.35 – gửi bù âm thanh máy khách sau khi rớt kết nối
+- **Vì sao:** Wi-Fi giữa hai máy khựng thì app chờ 5 giây không nhận được gì mới ngắt rồi nối lại. Lời người Hàn nói trong
+  khoảng đó (đã gửi vào đường truyền cũ, hoặc thu lúc chưa nối lại) mất hẳn. Khựng ngắn không ngắt kết nối thì trước giờ
+  vẫn không mất, TCP tự gửi lại.
+- **Máy khách** (lib/link/audio_resend.dart, link_session.dart): giữ 12 giây âm thanh gần nhất, mỗi gói một số thứ tự, kể cả
+  lúc đang mất kết nối. (Nhận xét 23/12 đề nghị 2,5–3 giây: không đủ, riêng thời gian chờ ngắt đã 5 giây.)
+- **Nối lại:** máy chủ báo gói cuối đã nhận trong gói hello {stream, last}; máy khách gửi tiếp từ gói sau đó rồi mới tới âm
+  thanh trực tiếp. Máy chủ bỏ gói trùng. Mất lâu hơn 12 giây thì chỉ bù phần cuối. Mở lại app máy chủ thì không bù (máy chủ
+  không còn biết đã nhận tới đâu).
+- **Giữ để nói:** câu nói trong lúc rớt được gửi bù kèm đúng trạng thái nút; phần thu lúc không bấm thì bỏ. Đang giữ nút lúc
+  nối lại thì nói tiếp được (bản cũ phải buông ra bấm lại).
+- **Phía Soniox** (SonioxStream.expectCatchUp): bản cũ chỉ giữ 3 giây âm thanh chờ nên đoạn gửi bù sẽ bị bỏ gần hết. Giờ đoạn
+  gửi bù được đổ thẳng, không bỏ, không bị coi là mạng chậm, tối đa 10 giây rồi về mức thường. Soniox thật
+  (tool/benchmark/catch_up_benchmark.dart): bù 9–10 giây, không bỏ gói nào, chữ ra đủ, theo kịp sau ~4 giây.
+- **Nhật ký:** máy khách "Gửi bù … giây âm thanh thu lúc mất kết nối" (thêm "mất hẳn … giây đầu" nếu rớt quá lâu), máy chủ
+  "Máy khách gửi bù … giây". Âm thanh gửi bù không tính vào độ trễ đường truyền.
+- **Hai máy khác bản:** 5.33 / 5.34 vẫn nối được với 5.35, chỉ là không gửi bù. Muốn có thì cài 5.35 cho cả hai máy.
+- Test: sim_test/v535_test.dart (10; tắt phần gửi bù thì bài này báo mất tiếng). Bộ đầy đủ 374/374, `flutter test` 107/107.
+- **Chưa thử trên hai điện thoại thật:** mục 1.31–1.32 trong KIEM_THU_THIET_BI.md.
+
+## Bản 5.34 – sửa theo nhận xét 23/12, thử với Soniox thật
+**Thử với Soniox thật (23/12, tool/benchmark/stt_benchmark.dart, gửi đúng nhịp nói, cùng gói cấu hình với app):**
+- **Soniox nhận Ogg/Opus gửi dần theo thời gian thực** (audio_format "auto"): chạy trọn 163 và 256 giây, ~32–36 kbps, không
+  lỗi. Có hay không có trang hết luồng (EOS) kết quả như nhau. Trên hai file ghi âm (yên tĩnh / nhiều gió, không có đáp án
+  chuẩn nên chỉ so bằng mắt) chữ của Opus, PCM và mu-law gần như nhau: lợi ích đo được của Opus là nhẹ một nửa, chưa thấy
+  chính xác hơn mu-law.
+- **Soniox dịch thẳng chỉ trả chữ dịch đã chốt**, chưa từng thấy chữ dịch tạm (5 phiên). Vì vậy lỗi "khung chữ gốc xóa chữ
+  dịch tạm" trong nhận xét 23/12 không xảy ra với Soniox hiện nay; vẫn sửa để phòng khi Soniox đổi cách trả.
+- **Soniox có lúc kẹt lặp câu**: micro chung (vi+ko+en) + dịch hai chiều + tiếng gió → 2 trong 6 phiên trả "안녕하세요." liên
+  tục mỗi 0,6–0,8 giây (lần dài hơn 30 giây) và bỏ mất tiếng Việt thật. Các phiên chỉ nhận dạng: không lần nào.
+- **Địa danh Hàn trong câu tiếng Việt** (giọng máy Gemini đọc 24 câu, 38 tên): không có từ khóa đúng 25, có từ khóa đúng 37
+  (thiếu từ khóa thì "Icheon" bị nghe thành "Incheon"). Đã có chữ đúng thì Gemini dịch đúng 51/51 tên. File mẫu để nạp
+  trong Cài đặt: tu_khoa_dia_danh.csv.
+
+**Thay đổi trong app:**
+- Kẹt lặp câu: cùng một câu 4 lần liền, cách nhau không quá 1,2 giây (RepeatGuard, soniox.dart) → mở phiên Soniox mới, bỏ
+  chữ của phiên kẹt; nhật ký ghi "bị kẹt, lặp câu". Chưa gặp lại lúc kẹt thật để xem nó thoát ra sao (mới thử bằng Soniox giả).
+- Chữ dịch tạm giữ 1,5 giây thay vì bị xóa bởi gói chỉ có chữ gốc (soniox_translation.dart).
+- Nhật ký không còn ghi "Trở lại âm thanh thường" rồi "Chuyển sang âm thanh nhẹ" mỗi khi Soniox nối lại.
+- Bộ mã hóa Opus chỉ được thử một lần cho cả app; Soniox từ chối Opus (lỗi 400) thì cả phiên nhớ, kể cả sau khi tự nghỉ.
+- Kết thúc phiên Opus: xả phần còn trong MediaCodec, gửi trang hết luồng, chờ gửi xong rồi mới đóng. Máy ảo: Ogg nhận được
+  có trang cuối đúng cờ, giải mã đủ 21,3 giây.
+- Cổng 47320 bận: thử lại 5 lần trong 1 giây rồi mới dùng cổng khác. (Không phải do TIME_WAIT: Dart luôn bật SO_REUSEADDR.)
+- Màn hình đầu có **"Mở nhanh máy chủ"** khi máy đã từng làm máy chủ và đủ API key + Điểm phát.
+- stt-rt-v5: Soniox dời ngày gỡ sang 1/2/2027, sau đó tự chuyển sang v6 → giữ bậc lùi, chỉ sửa ghi chú.
+- analysis_options.yaml bỏ qua phần chạy bằng pubspec riêng: `flutter analyze` từ 1.784 mục còn 72 gợi ý, không lỗi.
+- Test: sim_test/v534_test.dart (13), widget_test.dart thêm 1. Bộ đầy đủ 364/364, `flutter test` 107/107.
+- **Chưa thử trên hai điện thoại thật:** mục 1.24–1.30 trong KIEM_THU_THIET_BI.md.
+
+## Bản 5.33 – âm thanh nhẹ bằng Opus, bắt tay hai chiều, ghép đôi cố định, sửa lỗi Gemini 429
+- **Âm thanh nhẹ bằng Opus** (mục 1 đề xuất 19/12). Mạng gửi lên Soniox chậm (máy chủ đi 4G yếu): bản cũ hạ xuống 8 kHz
+  mu-law (64 kbps) – nhật ký 29/11 có 26 lần, tiếng Hàn nhận dạng kém hẳn. Giờ: Opus 16 kHz ~32 kbps (nhẹ gấp đôi mu-law mà
+  giữ 16 kHz) bằng bộ mã hóa của Android (OpusEncoders.kt, MediaCodec, Android 10+), đóng gói Ogg trong Dart
+  (lib/stt/ogg_opus.dart), gửi Soniox với audio_format "auto" (Soniox tự nhận dạng vỏ Ogg).
+  - Mã hóa bất đồng bộ nên mỗi phiên Soniox gửi Opus có một hàng đợi (_OpusSink): âm thanh, "chốt câu", lệnh kết thúc đi
+    đúng thứ tự.
+  - Lùi nấc: máy không có bộ mã hóa Opus → mu-law như cũ; Soniox không nhận Opus (lỗi / đóng phiên không trả lời hai lần)
+    hoặc bộ mã hóa hỏng giữa chừng → mu-law; mu-law cũng bị từ chối → âm thanh thường (như cũ).
+  - Máy ảo: bộ mã hóa thật c2.android.opus.encoder chạy, Soniox giả lưu Ogg nhận được, FFmpeg (PyAV) giải mã đủ 32,7 giây,
+    34,7 kbps. Ogg do app đóng gói cũng giải mã đúng với gói Opus của libopus (3,01 giây / 151 gói).
+  - **Chưa thử với Soniox thật**: tài liệu Soniox liệt kê "ogg" trong định dạng tự nhận dạng nhưng không nói rõ Opus gửi
+    dần theo thời gian thực. Nếu Soniox không nhận, app tự về 8 kHz (nhật ký ghi "Soniox (…) không nhận âm thanh Opus").
+- **Bắt tay hai chiều** (mục 5). Bản cũ: máy khách gửi nguyên khóa phiên cho máy chủ, máy chủ trả "OK" suông → máy lạ đặt
+  điểm phát trùng tên đọc được khóa, máy khách không biết mình nối đúng máy chủ. Giờ (tcp_link.dart, LinkAuth): hai bên đổi
+  số ngẫu nhiên, mỗi bên chứng minh biết khóa bằng HMAC-SHA256 (tự viết trong wifi_key_hash.dart, khớp chuẩn RFC 4231);
+  khóa không đi qua mạng, không dùng lại được bằng chứng cũ. Gói mới authProof(11).
+  - Hai máy phải cùng bản 5.33: máy khách bản cũ → máy chủ đóng kết nối, nhật ký máy chủ ghi "Máy khách dùng bản app cũ";
+    máy chủ bản cũ / máy lạ → máy khách không nối, nhật ký ghi "không chứng minh được khóa ghép đôi".
+- **Ghép đôi cố định** (mục 5, chế độ Điểm phát di động). Máy chủ giữ mã + khóa trong kho bảo mật (host_pairing.dart) và cổng
+  cố định 47320 (bận thì cổng khác, ghi nhật ký). Máy khách nhớ máy chủ lâu dài (trước: 15 phút): màn hình đầu hiện "Nối với
+  máy chủ đã ghép đôi", khỏi quét mã. Cài đặt → Điểm phát → **Đổi mã ghép đôi** để thu hồi máy khách cũ. Điểm phát riêng của
+  app (tên đổi mỗi phiên) vẫn 15 phút.
+- **Mục 3 đề xuất (chặng nào chậm khi dịch máy khách → máy chủ):** không cần sửa code – app đã ghi từng chặng mỗi 5 phút và cả
+  phiên ("Độ trễ … phút qua", "Độ trễ CẢ PHIÊN"). Cần nhật ký một phiên dùng thật 15–20 phút.
+- Sửa sau khi thử key Gemini thật (19/12): gói miễn phí của Google chỉ cho 15 câu / phút, lời báo 429 luôn có chữ
+  "billing" nên app tưởng là hết tiền và bỏ Gemini cả phiên. Giờ: quá giới hạn mỗi phút → lỗi tạm thời (câu đó chuyển
+  dự phòng, câu sau gọi Gemini lại); chỉ "limit: 0" hoặc hết hạn mức trong ngày mới bỏ Gemini.
+- Benchmark dịch: `dart run tool/benchmark/benchmark.dart --provider anthropic|openai|gemini` (key trong
+  tool/benchmark/keys.env, không lên git; Gemini gói miễn phí thêm `--rpm 14`). Chấm 162 câu có nhãn từ nhật ký 29/11,
+  cùng prompt và code gọi model của app. Kết quả 19/12 (xưng hô anh/em, 반말, có ngữ cảnh): bản dịch trong nhật ký 5.20
+  104/162; claude-haiku-5-5 158; gpt-6-luna 157; gemini-3.5-flash-lite 150 (nhanh nhất, chữ đầu ~0,4 giây so với
+  ~0,6 giây, nhưng 6 câu dịch "em" thành 나/내).
+- Benchmark: nới 5 nhãn quá chặt (bản dịch đúng mà bị tính sai) → claude-haiku-5-5 159, gpt-6-luna 160,
+  gemini-3.5-flash-lite 152; bản dịch trong nhật ký 5.20 vẫn 104. `--rescore` chấm lại kết quả đã lưu khi đổi nhãn.
+- Test: sim_test/v533_test.dart (14). Bộ đầy đủ 351/351, `flutter test` 106/106, translator_core 52/52.
+- **Chưa thử trên hai điện thoại thật:** mục 1.24–1.27 trong KIEM_THU_THIET_BI.md.
 
 ## Bản 5.32 – bốn lựa chọn dịch: Soniox dịch thẳng, Claude, ChatGPT, Gemini
 - **Gemini** (GeminiTranslator trong model_translators.dart): gọi thẳng REST `v1beta/models/<model>:streamGenerateContent?alt=sse`,

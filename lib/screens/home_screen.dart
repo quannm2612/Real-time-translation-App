@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../l10n/l10n.dart';
 import '../l10n/ui_lang_store.dart';
 import '../link/guest_recovery.dart';
+import '../link/host_pairing.dart';
 import '../link/link_session.dart';
 import '../link/protocol.dart';
 import '../native/native_bridge.dart';
@@ -30,6 +31,11 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// Máy khách còn phiên đang dở để nối lại.
   bool _canResume = false;
+  PairingInfo? _resumeInfo;
+
+  /// Máy này đã từng làm máy chủ (Điểm phát di động) và đủ thông tin: tên điểm phát, để mở lại bằng một chạm (5.34).
+  String? _quickHost;
+  bool _batteryOk = true;
 
   /// Đang mở một phiên (chặn bấm hai lần liên tiếp tạo hai phiên chồng nhau).
   bool _busy = false;
@@ -38,7 +44,41 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     unawaited(_readRecovery());
+    unawaited(_readQuickHost());
     unawaited(_checkAbnormal());
+  }
+
+  Future<void> _readQuickHost() async {
+    String? ssid;
+    try {
+      if (await HostPairing.exists().timeout(const Duration(seconds: 2))) {
+        final s = await loadSettings();
+        if (s.tetherMode && s.missingLinkSetup == null && s.missingSetup == null) ssid = s.tetherSsid.trim();
+      }
+    } catch (_) {}
+    var battery = true;
+    if (ssid != null) {
+      try {
+        battery = await NativeBridge.batteryExempt().timeout(const Duration(seconds: 2));
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    setState(() {
+      _quickHost = ssid;
+      _batteryOk = battery;
+    });
+  }
+
+  Future<void> _openQuickHost() async {
+    if (_busy) return;
+    _busy = true;
+    try {
+      await openHostQuickly(context);
+    } finally {
+      _busy = false;
+      unawaited(_readRecovery());
+      unawaited(_readQuickHost());
+    }
   }
 
   Future<void> _checkAbnormal() async {
@@ -60,7 +100,12 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
       info = await GuestRecovery.load().timeout(const Duration(seconds: 2));
     } catch (_) {}
-    if (mounted) setState(() => _canResume = info != null);
+    if (mounted) {
+      setState(() {
+        _canResume = info != null;
+        _resumeInfo = info;
+      });
+    }
     return info;
   }
 
@@ -99,6 +144,7 @@ class _HomeScreenState extends State<HomeScreen> {
     await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
     // Phiên máy khách kết thúc thì về thẳng màn hình này
     unawaited(_readRecovery());
+    unawaited(_readQuickHost());
   }
 
   Future<void> _openSettings() async {
@@ -156,13 +202,36 @@ class _HomeScreenState extends State<HomeScreen> {
             Notice(
               level: NoticeLevel.info,
               icon: Icons.restore,
-              title: tr('Nối lại phiên máy khách', '이전 통역에 다시 연결'),
-              body: tr('Chỉ nối lại khi đang ở gần máy chủ cũ. Nối lại thì micro sẽ bật.',
-                  '이전 호스트가 가까이 있을 때만 연결하세요. 연결되면 마이크가 켜져요.'),
+              title: _resumeInfo?.isTether == true
+                  ? tr('Nối với máy chủ đã ghép đôi', '페어링된 호스트에 연결')
+                  : tr('Nối lại phiên máy khách', '이전 통역에 다시 연결'),
+              body: _resumeInfo?.isTether == true
+                  ? tr('Điểm phát "${_resumeInfo!.ssid}", mã ${_resumeInfo!.code}. Khỏi quét lại mã QR – bật Điểm phát '
+                          'trên máy chủ rồi bấm Nối lại. Nối lại thì micro sẽ bật.',
+                      '핫스팟 "${_resumeInfo!.ssid}", 코드 ${_resumeInfo!.code}. QR 코드를 다시 스캔할 필요 없어요 – 호스트에서 '
+                          '핫스팟을 켜고 다시 연결을 누르세요. 연결되면 마이크가 켜져요.')
+                  : tr('Chỉ nối lại khi đang ở gần máy chủ cũ. Nối lại thì micro sẽ bật.',
+                      '이전 호스트가 가까이 있을 때만 연결하세요. 연결되면 마이크가 켜져요.'),
               actions: [
                 NoticeAction(tr('Xóa', '삭제'), _forgetRecovery),
                 NoticeAction(tr('Nối lại', '다시 연결'), _resume, primary: true),
               ],
+            ),
+          ],
+          if (_quickHost != null) ...[
+            const SizedBox(height: Gap.lg),
+            Notice(
+              level: NoticeLevel.info,
+              icon: Icons.wifi_tethering_rounded,
+              title: tr('Mở nhanh máy chủ', '호스트 바로 시작'),
+              body: [
+                tr('Bật Dữ liệu di động và Điểm phát "$_quickHost" rồi bấm Mở. Máy khách đã ghép đôi chỉ cần bấm Nối lại.',
+                    '모바일 데이터와 핫스팟 "$_quickHost"을 켜고 시작을 누르세요. 이미 페어링된 게스트는 다시 연결만 누르면 돼요.'),
+                if (!_batteryOk)
+                  tr('Chưa cho phép chạy nền: vào Hai điện thoại → Máy chủ để cho phép.',
+                      '백그라운드 실행이 허용되지 않았어요: 두 대 → 호스트에서 허용하세요.'),
+              ].join('\n'),
+              actions: [NoticeAction(tr('Mở', '시작'), _openQuickHost, primary: true)],
             ),
           ],
           if (_abnormal != null) ...[

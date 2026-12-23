@@ -13,6 +13,11 @@ analyzer:
   exclude:
     - build/**
     - android/**
+    # Hai chỗ này chạy bằng pubspec riêng, được chép sang thư mục tạm rồi mới dựng (run_tests.sh, run.sh)
+    - tool/stability_harness/**
+    - tool/emulator_crash_test/_app/**
+    - tool/emulator_crash_test/crash_hunt_main.dart
+    - tool/emulator_crash_test/pair_hunt.dart
 
 linter:
   # The lint rules applied to this project can be customized in the

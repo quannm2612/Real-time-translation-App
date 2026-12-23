@@ -4,7 +4,7 @@
 /// (docs.soniox.com/stt/rt/real-time-translation). App chốt câu theo chữ gốc, nên mỗi câu vừa chốt "nhận" phần chữ dịch
 /// đã tới, chờ thêm chút cho phần dịch của đoạn cuối câu:
 /// - đã có chữ dịch kết thúc bằng dấu hết câu, và [quiet] không có thêm chữ dịch mới → xong;
-/// - có chữ dịch nhưng không dấu hết câu, im lặng [stall] → xong;
+/// - có chữ dịch nhưng không dấu hết câu, im lặng [stall] và không còn chữ tạm nào vừa thấy ([partialHold]) → xong;
 /// - quá [maxWait] tính từ lúc câu được chốt → lấy những gì đang có (có thể rỗng → app dùng model dự phòng).
 /// Người nói vẫn đang nói tiếp (câu bị cắt ở dấu chấm giữa lượt) → chỉ lấy tới hết câu dịch đầu tiên, phần sau để
 /// dành cho câu kế.
@@ -22,6 +22,11 @@ class SonioxTranslationCollector {
   static Duration stall = const Duration(milliseconds: 1000);
   static Duration maxWait = const Duration(milliseconds: 2500);
 
+  /// Chữ dịch tạm (chưa chốt) vừa thấy được coi là "còn đang dịch" chừng này, kể cả khi gói sau chỉ có chữ gốc nên
+  /// không nhắc lại nó (5.34). Bản cũ xóa ngay: chữ trên màn hình nháy, và câu bị cắt sớm – phần đuôi dính sang câu
+  /// sau. Không giữ mãi: Soniox có thể rút chữ tạm mà không chốt.
+  static Duration partialHold = const Duration(milliseconds: 1500);
+
   /// Câu không cần dịch (tiếng người kia, nhiễu…): chỉ dọn phần chữ dịch của nó, chờ ngắn.
   static Duration ignoredWait = const Duration(milliseconds: 700);
 
@@ -33,6 +38,7 @@ class SonioxTranslationCollector {
 
   final StringBuffer _final = StringBuffer();
   String _partial = '';
+  int _partialMs = 0;
   int _lastFinalMs = 0;
   bool _endSeen = false;
   Future<void> _chain = Future.value();
@@ -55,11 +61,17 @@ class SonioxTranslationCollector {
         _endSeen = false;
       }
       _partial = '';
-    } else {
+    } else if (t.text.isNotEmpty) {
       _partial = t.text;
+      _partialMs = _now();
+    } else if (!_partialFresh) {
+      _partial = '';
     }
     _progress?.call(_visible);
   }
+
+  /// Có chữ dịch tạm vừa thấy (Soniox còn đang dịch dở).
+  bool get _partialFresh => _partial.isNotEmpty && _now() - _partialMs < partialHold.inMilliseconds;
 
   String get _visible => '${_final.toString()}$_partial'.trim();
 
@@ -90,7 +102,7 @@ class SonioxTranslationCollector {
         final quietMs = now - _lastFinalMs;
         if (text.isNotEmpty) {
           final done = (_endSeen || _endsSentence(text)) && quietMs >= quiet.inMilliseconds;
-          if (done || (quietMs >= stall.inMilliseconds && _partial.isEmpty)) break;
+          if (done || (quietMs >= stall.inMilliseconds && !_partialFresh)) break;
         } else if (ignored && now - createdMs >= quiet.inMilliseconds) {
           break;
         } else if (_latestClaimMs > createdMs && now - createdMs >= giveUpWhenNext.inMilliseconds) {

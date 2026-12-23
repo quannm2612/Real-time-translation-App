@@ -16,5 +16,8 @@ apk/
 tool/emulator_crash_test/_app/
 tool/stability_harness/_work/
 
-# Benchmark dịch: câu thật lấy từ nhật ký (hội thoại riêng tư) – không đưa lên git
+# Benchmark dịch: key và kết quả từng lần chạy
+tool/benchmark/keys.env
+tool/benchmark/out/
+# Câu thử lấy từ nhật ký hội thoại thật (riêng tư): giữ trên máy, không đưa lên GitHub
 tool/benchmark/data/

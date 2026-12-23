@@ -41,15 +41,22 @@ class HeldAuthHost {
   final ServerSocket server;
   final List<Socket> clients = [];
   final List<Completer<void>> authReceived = [];
+  final List<String?> guestNonces = [];
   final List<bool> clientClosed = [];
   HeldAuthHost._(this.server) {
     server.listen((s) {
       final i = clients.length;
       clients.add(s);
       authReceived.add(Completer<void>());
+      guestNonces.add(null);
       clientClosed.add(false);
-      s.listen((_) {
-        if (!authReceived[i].isCompleted) authReceived[i].complete();
+      final dec = FrameDecoder();
+      s.listen((data) {
+        for (final f in dec.add(data)) {
+          final p = Packet.decode(f);
+          if (p?.type == PacketType.auth) guestNonces[i] = LinkAuth.parse(p!.body)?['n'] as String?;
+        }
+        if (guestNonces[i] != null && !authReceived[i].isCompleted) authReceived[i].complete();
       }, onDone: () => clientClosed[i] = true, onError: (Object _) => clientClosed[i] = true);
       s.done.then((_) {}, onError: (Object _) {});
     });
@@ -70,7 +77,10 @@ class HeldAuthHost {
   /// Trả authOk cho kết nối thứ [i], kèm một gói đánh dấu [tag] để biết gói đi theo kết nối nào.
   void release(int i, int tag) {
     try {
-      clients[i].add(encodeFrame(Packet(PacketType.authOk, 0, 0, Uint8List(0)).encode()));
+      final hostNonce = LinkAuth.nonce();
+      clients[i].add(encodeFrame(Packet(PacketType.authOk, 0, 0,
+              LinkAuth.body({'v': 2, 'n': hostNonce, 'p': LinkAuth.hostProof(secret, guestNonces[i]!, hostNonce)}))
+          .encode()));
       clients[i].add(encodeFrame(audio(tag).encode()));
     } catch (_) {}
   }
