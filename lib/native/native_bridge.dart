@@ -91,6 +91,15 @@ class NativeOpusEncoder implements OpusEncoder {
   }
 
   @override
+  Future<List<Uint8List>> flush() async {
+    try {
+      return await NativeBridge.opusFlush(id);
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  @override
   void close() => unawaited(NativeBridge.opusClose(id).catchError((Object _) {}));
 }
 
@@ -130,6 +139,12 @@ class NativeBridge {
   static Future<List<Uint8List>?> opusEncode(int id, Uint8List pcm) async {
     final r = await _method.invokeMethod<List<Object?>>('opusEncode', {'id': id, 'pcm': pcm});
     return r?.whereType<Uint8List>().toList();
+  }
+
+  /// Xả phần còn trong bộ mã hóa rồi đóng nó.
+  static Future<List<Uint8List>> opusFlush(int id) async {
+    final r = await _method.invokeMethod<List<Object?>>('opusFlush', {'id': id});
+    return r?.cast<Uint8List>() ?? const [];
   }
 
   static Future<void> opusClose(int id) => _method.invokeMethod<void>('opusClose', {'id': id});

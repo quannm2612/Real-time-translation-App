@@ -348,6 +348,35 @@ không phải lúc đọc.
   câu 1, 5, 6; câu chờ quá hạn bị bỏ; tạm dừng bỏ câu chờ; bộ đọc không báo gì vẫn không kẹt) – tổng 201/201 (dart analyze không lỗi).
 - Chưa thử trên máy thật: mục 2.24 trong KIEM_THU_THIET_BI.md.
 
+## Bản 5.34 – sửa theo nhận xét 23/12, thử với Soniox thật
+**Thử với Soniox thật (23/12, tool/benchmark/stt_benchmark.dart, gửi đúng nhịp nói, cùng gói cấu hình với app):**
+- **Soniox nhận Ogg/Opus gửi dần theo thời gian thực** (audio_format "auto"): chạy trọn 163 và 256 giây, ~32–36 kbps, không
+  lỗi. Có hay không có trang hết luồng (EOS) kết quả như nhau. Trên hai file ghi âm (yên tĩnh / nhiều gió, không có đáp án
+  chuẩn nên chỉ so bằng mắt) chữ của Opus, PCM và mu-law gần như nhau: lợi ích đo được của Opus là nhẹ một nửa, chưa thấy
+  chính xác hơn mu-law.
+- **Soniox dịch thẳng chỉ trả chữ dịch đã chốt**, chưa từng thấy chữ dịch tạm (5 phiên). Vì vậy lỗi "khung chữ gốc xóa chữ
+  dịch tạm" trong nhận xét 23/12 không xảy ra với Soniox hiện nay; vẫn sửa để phòng khi Soniox đổi cách trả.
+- **Soniox có lúc kẹt lặp câu**: micro chung (vi+ko+en) + dịch hai chiều + tiếng gió → 2 trong 6 phiên trả "안녕하세요." liên
+  tục mỗi 0,6–0,8 giây (lần dài hơn 30 giây) và bỏ mất tiếng Việt thật. Các phiên chỉ nhận dạng: không lần nào.
+- **Địa danh Hàn trong câu tiếng Việt** (giọng máy Gemini đọc 24 câu, 38 tên): không có từ khóa đúng 25, có từ khóa đúng 37
+  (thiếu từ khóa thì "Icheon" bị nghe thành "Incheon"). Đã có chữ đúng thì Gemini dịch đúng 51/51 tên. File mẫu để nạp
+  trong Cài đặt: tu_khoa_dia_danh.csv.
+
+**Thay đổi trong app:**
+- Kẹt lặp câu: cùng một câu 4 lần liền, cách nhau không quá 1,2 giây (RepeatGuard, soniox.dart) → mở phiên Soniox mới, bỏ
+  chữ của phiên kẹt; nhật ký ghi "bị kẹt, lặp câu". Chưa gặp lại lúc kẹt thật để xem nó thoát ra sao (mới thử bằng Soniox giả).
+- Chữ dịch tạm giữ 1,5 giây thay vì bị xóa bởi gói chỉ có chữ gốc (soniox_translation.dart).
+- Nhật ký không còn ghi "Trở lại âm thanh thường" rồi "Chuyển sang âm thanh nhẹ" mỗi khi Soniox nối lại.
+- Bộ mã hóa Opus chỉ được thử một lần cho cả app; Soniox từ chối Opus (lỗi 400) thì cả phiên nhớ, kể cả sau khi tự nghỉ.
+- Kết thúc phiên Opus: xả phần còn trong MediaCodec, gửi trang hết luồng, chờ gửi xong rồi mới đóng. Máy ảo: Ogg nhận được
+  có trang cuối đúng cờ, giải mã đủ 21,3 giây.
+- Cổng 47320 bận: thử lại 5 lần trong 1 giây rồi mới dùng cổng khác. (Không phải do TIME_WAIT: Dart luôn bật SO_REUSEADDR.)
+- Màn hình đầu có **"Mở nhanh máy chủ"** khi máy đã từng làm máy chủ và đủ API key + Điểm phát.
+- stt-rt-v5: Soniox dời ngày gỡ sang 1/2/2027, sau đó tự chuyển sang v6 → giữ bậc lùi, chỉ sửa ghi chú.
+- analysis_options.yaml bỏ qua phần chạy bằng pubspec riêng: `flutter analyze` từ 1.784 mục còn 72 gợi ý, không lỗi.
+- Test: sim_test/v534_test.dart (13), widget_test.dart thêm 1. Bộ đầy đủ 364/364, `flutter test` 107/107.
+- **Chưa thử trên hai điện thoại thật:** mục 1.24–1.30 trong KIEM_THU_THIET_BI.md.
+
 ## Bản 5.33 – âm thanh nhẹ bằng Opus, bắt tay hai chiều, ghép đôi cố định, sửa lỗi Gemini 429
 - **Âm thanh nhẹ bằng Opus** (mục 1 đề xuất 19/12). Mạng gửi lên Soniox chậm (máy chủ đi 4G yếu): bản cũ hạ xuống 8 kHz
   mu-law (64 kbps) – nhật ký 29/11 có 26 lần, tiếng Hàn nhận dạng kém hẳn. Giờ: Opus 16 kHz ~32 kbps (nhẹ gấp đôi mu-law mà

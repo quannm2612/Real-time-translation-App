@@ -10,6 +10,8 @@ P="$(cd "$H/../.." && pwd)"
 W="$H/_work"
 rm -rf "$W"
 mkdir -p "$W/lib" "$W/test"
+# Cấu hình riêng: analysis_options.yaml của app bỏ qua cả thư mục này
+printf 'analyzer:\n  errors: {}\n' > "$W/analysis_options.yaml"
 cp -r "$H/stubs" "$W/"
 sed 's#path: ../../packages/translator_core#path: ../../../packages/translator_core#' "$H/pubspec.yaml" > "$W/pubspec.yaml"
 cp -r "$P/lib/." "$W/lib/"

@@ -12,6 +12,9 @@ abstract class OpusEncoder {
   /// PCM 16 bit 16 kHz → các gói Opus đã có (có thể trễ một chút); null = lỗi.
   Future<List<Uint8List>?> encode(Uint8List pcm);
 
+  /// Hết âm thanh: trả các gói còn nằm trong bộ mã hóa (có thể rỗng). Sau đó không dùng lại được.
+  Future<List<Uint8List>> flush();
+
   void close();
 }
 
@@ -122,7 +125,11 @@ class OggOpusWriter {
     return out.takeBytes();
   }
 
-  Uint8List _page(List<Uint8List> packets, int granule, {bool bos = false}) {
+  /// Kết thúc luồng: các gói cuối (nếu có) và một trang rỗng mang cờ hết luồng (RFC 3533).
+  Uint8List end([List<Uint8List> packets = const []]) =>
+      Uint8List.fromList([...pages(packets), ..._page(const [], _granule, eos: true)]);
+
+  Uint8List _page(List<Uint8List> packets, int granule, {bool bos = false, bool eos = false}) {
     final lacing = <int>[];
     var bodyLen = 0;
     for (final p in packets) {
@@ -139,7 +146,7 @@ class OggOpusWriter {
     page.setRange(0, 4, 'OggS'.codeUnits);
     bd
       ..setUint8(4, 0)
-      ..setUint8(5, bos ? 0x02 : 0x00)
+      ..setUint8(5, (bos ? 0x02 : 0x00) | (eos ? 0x04 : 0x00))
       ..setUint32(6, granule & 0xffffffff, Endian.little)
       ..setUint32(10, (granule >> 32) & 0xffffffff, Endian.little)
       ..setUint32(14, serial, Endian.little)

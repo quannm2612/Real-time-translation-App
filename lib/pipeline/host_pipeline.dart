@@ -763,7 +763,14 @@ class HostPipeline {
         final stt = st?.stt;
         if (stt is SonioxStream) {
           switches += stt.lowBandwidthSwitches;
-          if (!stt.connected) continue;
+          if (!stt.connected) {
+            // Đang nối lại giữa lúc dùng âm thanh nhẹ: phiên mới vẫn là âm thanh nhẹ, không báo "trở lại" (5.34)
+            if (_wasLow && stt.lowBandwidthWanted) {
+              low = true;
+              lowWho.add(_who(st!.speaker));
+            }
+            continue;
+          }
           if (stt.lowBandwidth) {
             low = true;
             lowWho.add(_who(st!.speaker));

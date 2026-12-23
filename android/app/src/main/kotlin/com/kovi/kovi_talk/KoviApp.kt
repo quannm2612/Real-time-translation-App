@@ -168,6 +168,7 @@ class KoviApp : Application() {
                 "opusEncode" -> opus.encode(call.argument<Int>("id") ?: 0, call.argument<ByteArray>("pcm") ?: ByteArray(0)) {
                     result.success(it)
                 }
+                "opusFlush" -> opus.flush(call.argument<Int>("id") ?: 0) { result.success(it) }
                 "opusClose" -> {
                     opus.close(call.argument<Int>("id") ?: 0)
                     result.success(null)

@@ -332,6 +332,20 @@ mixin _BatteryCheck<T extends StatefulWidget> on State<T> {
 
 // ====================================================================== máy chủ
 
+/// Mở thẳng phiên máy chủ (nút "Mở nhanh máy chủ" ở màn hình đầu). Thiếu API key / Điểm phát → màn hình chuẩn bị.
+Future<void> openHostQuickly(BuildContext context) async {
+  final s = await loadSettings();
+  if (!context.mounted) return;
+  if (s.missingSetup != null || s.missingLinkSetup != null) {
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const HostSetupScreen()));
+    return;
+  }
+  if (!await requestLinkPermissions(context) || !context.mounted) return;
+  await Navigator.of(context).push(MaterialPageRoute<void>(
+    builder: (_) => SessionScreen(session: LinkSession.host(s)),
+  ));
+}
+
 class HostSetupScreen extends StatefulWidget {
   const HostSetupScreen({super.key});
 

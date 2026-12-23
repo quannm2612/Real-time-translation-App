@@ -1,4 +1,4 @@
-# Kiểm thử KoVi Talk trên máy thật (bản 5.33)
+# Kiểm thử KoVi Talk trên máy thật (bản 5.34)
 
 Máy chủ = điện thoại Samsung có SIM (của bạn). Máy khách = máy Samsung còn lại (không cần SIM).
 Cách nối mặc định từ bản 5.7: **Điểm phát di động** của máy chủ (xem mục 0b).
@@ -61,6 +61,9 @@ Phần lớn lỗi "tự nhiên ngừng dịch" trên Samsung là do các cài �
 | 1.25 | (5.33) Máy chủ → Cài đặt → Đổi mã ghép đôi, rồi máy khách bấm Nối lại | Máy khách KHÔNG nối được (nhật ký: "không chứng minh được khóa ghép đôi"); quét mã mới thì nối được |
 | 1.26 | (5.33) Một máy 5.33, máy kia bản cũ | Không nối được; nhật ký máy chủ 5.33 ghi "Máy khách dùng bản app cũ" |
 | 1.27 | (5.33) Máy chủ đi 4G yếu (tầng hầm, thang máy) đến khi có dòng "Chuyển sang âm thanh nhẹ" | Nhật ký có "âm thanh nhẹ dùng Opus 16 kHz" và KHÔNG có "không nhận âm thanh Opus"; câu nói trong lúc đó vẫn ra chữ. Gửi nhật ký |
+| 1.28 | (5.34) Đã từng làm máy chủ: mở app, màn hình đầu bấm "Mở nhanh máy chủ" → Mở. Kết thúc rồi mở lại ngay | Vào thẳng phiên; máy khách bấm Nối lại là nối được. Nhật ký không có "Cổng 47320 đang bận" |
+| 1.29 | (5.34) Nạp tu_khoa_dia_danh.csv, nói vài câu có Icheon, Daecheon, Daejeon | Chữ gốc ra đúng tên (Icheon không thành Incheon), bản dịch ra 이천, 대천, 대전 |
+| 1.30 | (5.34) Một máy, tự động, model chính Soniox, ngồi chỗ nhiều gió / ồn 5 phút | Nếu một câu bị lặp dồn dập thì nhật ký có "bị kẹt, lặp câu … → mở phiên mới" và app nghe lại bình thường. Gửi nhật ký |
 
 ## 2. Từ phía app / người dùng
 

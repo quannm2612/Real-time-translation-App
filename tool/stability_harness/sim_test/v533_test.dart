@@ -114,6 +114,9 @@ class FakeOpus implements OpusEncoder {
   }
 
   @override
+  Future<List<Uint8List>> flush() async => const [];
+
+  @override
   void close() {}
 }
 

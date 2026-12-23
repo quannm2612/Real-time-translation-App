@@ -84,7 +84,35 @@ class OpusEncoders {
         main.post { done(if (ok) out else null) }
     }
 
-    private fun drain(enc: Enc, out: ArrayList<ByteArray>, firstTimeoutUs: Long) {
+    /** Hết âm thanh: báo hết luồng, lấy nốt các gói còn trong bộ mã hóa rồi đóng nó. Lỗi thì trả những gì đã có. */
+    fun flush(id: Int, done: (List<ByteArray>) -> Unit) = exec.execute {
+        val out = ArrayList<ByteArray>()
+        try {
+            encoders[id]?.let { enc ->
+                val until = System.nanoTime() + 200_000_000L
+                var sent = false
+                while (!sent && System.nanoTime() < until) {
+                    val idx = enc.codec.dequeueInputBuffer(5_000)
+                    if (idx >= 0) {
+                        enc.codec.queueInputBuffer(idx, 0, 0, enc.ptsUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                        sent = true
+                    } else {
+                        drain(enc, out, 0)
+                    }
+                }
+                while (sent && System.nanoTime() < until) {
+                    if (drain(enc, out, 10_000)) break
+                }
+            }
+        } catch (e: Exception) {
+            android.util.Log.w("OpusEncoders", "flush", e)
+        }
+        closeNow(id)
+        main.post { done(out) }
+    }
+
+    /** Lấy các gói đã mã hóa xong. Trả true khi bộ mã hóa báo hết luồng. */
+    private fun drain(enc: Enc, out: ArrayList<ByteArray>, firstTimeoutUs: Long): Boolean {
         var timeout = firstTimeoutUs
         while (true) {
             val i = enc.codec.dequeueOutputBuffer(enc.info, timeout)
@@ -100,9 +128,11 @@ class OpusEncoders {
                         out.add(bytes)
                     }
                 }
+                val eos = enc.info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
                 enc.codec.releaseOutputBuffer(i, false)
+                if (eos) return true
             } else if (i == MediaCodec.INFO_TRY_AGAIN_LATER) {
-                break
+                return false
             }
             // INFO_OUTPUT_FORMAT_CHANGED…: đọc tiếp
         }

@@ -781,9 +781,8 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     if (_stopped) return;
     final host = _newHostLink();
     try {
-      try {
-        await host.start(port: HostPairing.tetherPort);
-      } on SocketException catch (e) {
+      final e = await HostPairing.listen(host, cancelled: () => _stopped);
+      if (e != null && !_stopped) {
         _logEvent('Cổng ${HostPairing.tetherPort} đang bận (${e.osError?.message ?? e.message}) – dùng cổng khác, '
             'máy khách phải quét lại mã QR');
         await host.start();

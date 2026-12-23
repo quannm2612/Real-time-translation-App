@@ -105,6 +105,40 @@ void main() {
     expect(find.text('Quét mã QR'), findsOneWidget);
   });
 
+  testWidgets('Mở nhanh máy chủ: chỉ hiện khi đã từng làm máy chủ và đủ API key + Điểm phát', (tester) async {
+    smallPhone(tester);
+    const pairing = '{"code":"ABC123","secret":"0123456789abcdef"}';
+    SharedPreferences.setMockInitialValues({'tetherSsid': 'Galaxy S20'});
+    FlutterSecureStorage.setMockInitialValues({'hostPairingV1': pairing, 'tetherPassword': 'matkhau123'});
+    await tester.pumpWidget(const KoviApp());
+    await settle(tester);
+    expect(find.text('Mở nhanh máy chủ'), findsNothing); // thiếu API key
+
+    await tester.pumpWidget(const SizedBox());
+    FlutterSecureStorage.setMockInitialValues({
+      'hostPairingV1': pairing,
+      'tetherPassword': 'matkhau123',
+      'sonioxKey': 'k',
+      'anthropicKey': 'k',
+    });
+    for (final lang in UiLang.values) {
+      uiLang = lang;
+      await tester.pumpWidget(KoviApp(key: ValueKey(lang)));
+      await settle(tester);
+      expect(find.textContaining(lang == UiLang.ko ? '호스트 바로 시작' : 'Mở nhanh máy chủ'), findsOneWidget);
+      expect(find.textContaining('Galaxy S20'), findsOneWidget);
+      if (lang == UiLang.ko) expect(leftovers(tester), isEmpty);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    }
+
+    uiLang = UiLang.vi;
+    FlutterSecureStorage.setMockInitialValues({'tetherPassword': 'matkhau123', 'sonioxKey': 'k', 'anthropicKey': 'k'});
+    await tester.pumpWidget(const KoviApp(key: ValueKey('chưa ghép đôi')));
+    await settle(tester);
+    expect(find.text('Mở nhanh máy chủ'), findsNothing);
+  });
+
   testWidgets('Thông báo rút gọn: câu Việt dài không che mất câu Hàn', (tester) async {
     smallPhone(tester);
     final long = 'Câu tiếng Việt rất dài ' * 12;

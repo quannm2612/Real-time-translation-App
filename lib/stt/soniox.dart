@@ -202,6 +202,30 @@ class _OpusSink {
         if (!_closed) ws.add(text);
       });
 
+  /// Kết thúc phiên: xả phần âm thanh còn trong bộ mã hóa, đóng luồng Ogg, rồi gửi lệnh kết thúc của Soniox (5.34).
+  /// Bộ mã hóa trục trặc / chậm thì bỏ phần xả, lệnh kết thúc vẫn đi.
+  void addEnd() => _then(() async {
+        if (_closed) return;
+        if (!_failed) {
+          try {
+            final enc = await encoder;
+            final rest = await enc?.flush().timeout(flushLimit) ?? const <Uint8List>[];
+            if (_closed) return;
+            if (ogg.headerSent) {
+              final bytes = ogg.end(rest);
+              ws.add(bytes);
+              onSent(bytes.length);
+            }
+          } catch (_) {}
+        }
+        if (!_closed) ws.add('');
+      });
+
+  static const Duration flushLimit = Duration(milliseconds: 300);
+
+  /// Mọi thứ đã xếp hàng đã gửi đi.
+  Future<void> get done => _tail;
+
   void _then(Future<void> Function() step) {
     _tail = _tail.then((_) => step()).catchError((Object _) {});
   }
@@ -264,11 +288,12 @@ class MulawDownsampler {
   }
 }
 
-/// Model nhận dạng hiện hành. stt-rt-v5 đã bị Soniox xếp "ngừng hỗ trợ" (gỡ hẳn 15/12/2026); v6 nhận dạng tốt
+/// Model nhận dạng hiện hành. stt-rt-v5 đã bị Soniox xếp "ngừng hỗ trợ" (gỡ hẳn 1/2/2027); v6 nhận dạng tốt
 /// hơn và dùng bối cảnh ([conversationContext]) hiệu quả hơn.
 const String sonioxModel = 'stt-rt-v6';
 
-/// Model + cấu hình của bản 5.21 – dùng lại nếu Soniox từ chối cấu hình mới (lỗi 400).
+/// Model + cấu hình của bản 5.21 – dùng lại nếu Soniox từ chối cấu hình mới (lỗi 400). Từ 1/2/2027 Soniox tự chuyển
+/// yêu cầu dùng v5 sang v6 (trang Models của Soniox, xem 23/12/2026) nên nấc này vẫn chạy được.
 const String sonioxLegacyModel = 'stt-rt-v5';
 
 /// Bối cảnh cho Soniox: app dùng cho hội thoại đời thường giữa một người Việt và một người Hàn (đi chơi, ăn uống,
@@ -316,12 +341,15 @@ Map<String, Object?> conversationContext(
 /// và lùi nấc thì micro kia dùng luôn nấc đó, không phải chịu thêm một lần lỗi.
 class SonioxTier {
   int level = 0;
+
+  /// Soniox đã trả lỗi 400 cho âm thanh Opus: các phiên sau (cả micro kia, cả sau khi tự nghỉ) dùng mu-law luôn.
+  bool opusRejected = false;
 }
 
 /// Các nấc cấu hình, từ mới nhất tới an toàn nhất (bản 5.24):
 /// 0. stt-rt-v6 + bối cảnh hội thoại + từ riêng
 /// 1. stt-rt-v6, chỉ từ riêng (Soniox không nhận phần bối cảnh)
-/// 2. stt-rt-v5, chỉ từ riêng (đúng cấu hình bản 5.21; v5 bị Soniox gỡ 15/12/2026)
+/// 2. stt-rt-v5, chỉ từ riêng (đúng cấu hình bản 5.21; v5 bị Soniox gỡ 1/2/2027, sau đó tự chuyển sang v6)
 const List<String> sonioxTierLabels = ['v6 + bối cảnh', 'v6 không bối cảnh', 'v5 (cấu hình cũ)'];
 
 List<Map<String, Object?>> buildSonioxRequestLadder({
@@ -398,6 +426,39 @@ Map<String, Object?> buildSonioxStartRequest({
       'endpoint_latency_adjustment_level': preset['endpoint_latency_adjustment_level']!.toInt(),
     if (translation != null) 'translation': translation,
   };
+}
+
+/// Nhận ra lúc Soniox bị kẹt lặp một câu (5.34). Thử với Soniox thật 23/12, micro chung + dịch thẳng, có tiếng gió:
+/// 2 trong 6 phiên trả "안녕하세요." liên tục, mỗi 0,6–0,8 giây một lần (có lần hơn 30 giây), bỏ mất lời nói thật.
+/// Phiên mới mở trên cùng đoạn âm thanh thì không kẹt.
+class RepeatGuard {
+  /// Cùng một câu chừng này lần liền, câu sau cách câu trước không quá [maxGapMs] → kẹt.
+  static int limit = 4;
+  static int maxGapMs = 1200;
+
+  final StringBuffer _text = StringBuffer();
+  int? _startMs;
+  String _last = '';
+  int _lastStartMs = 0;
+  int _count = 0;
+
+  /// Một token chữ gốc đã chốt. Trả về câu bị lặp nếu vừa phát hiện kẹt.
+  String? add(SttToken t) {
+    if (!t.isEndpoint) {
+      if (t.text.trim().isNotEmpty) _startMs ??= t.startMs;
+      _text.write(t.text);
+      return null;
+    }
+    final text = _text.toString().trim();
+    final start = _startMs ?? t.startMs;
+    _text.clear();
+    _startMs = null;
+    if (text.isEmpty) return null;
+    _count = text == _last && start - _lastStartMs <= maxGapMs ? _count + 1 : 1;
+    _last = text;
+    _lastStartMs = start;
+    return _count >= limit ? text : null;
+  }
 }
 
 /// Một phiên Soniox chạy liên tục cho MỘT micro, tự nối lại khi rớt.
@@ -518,6 +579,11 @@ class SonioxStream implements SttSource, SttTranslationSource {
   /// Bộ mã hóa Opus của máy (5.33). null = không có (máy tính chạy test, hoặc app chưa gán) → âm thanh nhẹ là mu-law.
   static Future<OpusEncoder?> Function()? opusFactory;
 
+  /// Kết quả thử bộ mã hóa, dùng chung cho cả app (5.34): bản cũ mở thử hai bộ mã hóa mỗi lần bắt đầu / thức dậy.
+  /// Chỉ nhớ câu trả lời chắc chắn (có / không có); lỗi thoáng qua thì lần sau thử lại.
+  static Future<bool>? _opusProbe;
+  static Object? _opusProbeOf;
+
   /// Đã thử: máy mã hóa được Opus
   bool _opusReady = false;
 
@@ -526,7 +592,7 @@ class SonioxStream implements SttSource, SttTranslationSource {
   bool _opusLogged = false;
   final Map<WebSocket, _OpusSink> _opusSinks = {};
 
-  bool get _useOpus => _opusReady && !opusDisabled && opusFactory != null;
+  bool get _useOpus => _opusReady && !opusDisabled && !tier.opusRejected && opusFactory != null;
 
   /// Phiên hiện tại gửi Opus
   bool get opusNow {
@@ -537,18 +603,29 @@ class SonioxStream implements SttSource, SttTranslationSource {
   Future<void> _probeOpus() async {
     final f = opusFactory;
     if (f == null) return;
+    var probe = _opusProbe;
+    if (probe == null || !identical(_opusProbeOf, f)) {
+      probe = _opusProbe = _tryOpus(f);
+      _opusProbeOf = f;
+    }
     try {
-      final enc = await f().timeout(const Duration(seconds: 3));
-      if (enc == null) {
-        onEvent?.call('Máy không mã hóa được Opus – âm thanh nhẹ dùng 8 kHz');
-        return;
-      }
-      final ok = await enc.encode(Uint8List(3200)).timeout(const Duration(seconds: 3));
-      enc.close();
-      _opusReady = ok != null;
-      if (!_opusReady) onEvent?.call('Bộ mã hóa Opus báo lỗi – âm thanh nhẹ dùng 8 kHz');
+      _opusReady = await probe;
+      if (!_opusReady) onEvent?.call('Máy không mã hóa được Opus – âm thanh nhẹ dùng 8 kHz');
     } catch (e) {
+      if (identical(_opusProbe, probe)) _opusProbe = null;
       onEvent?.call('Không thử được bộ mã hóa Opus ($e) – âm thanh nhẹ dùng 8 kHz');
+    }
+  }
+
+  static Future<bool> _tryOpus(Future<OpusEncoder?> Function() factory) async {
+    final enc = await factory().timeout(const Duration(seconds: 3));
+    if (enc == null) return false;
+    try {
+      final ok = await enc.encode(Uint8List(3200)).timeout(const Duration(seconds: 3));
+      if (ok == null) throw StateError('bộ mã hóa báo lỗi');
+      return true;
+    } finally {
+      enc.close();
     }
   }
 
@@ -563,6 +640,17 @@ class SonioxStream implements SttSource, SttTranslationSource {
       ws.add(text);
     }
   }
+
+  /// Báo Soniox hết âm thanh của một phiên (khung văn bản rỗng).
+  void _wsEnd(WebSocket ws) {
+    final sink = _opusSinks[ws];
+    if (sink != null) {
+      sink.addEnd();
+    } else {
+      ws.add('');
+    }
+  }
+
   int lowBandwidthSwitches = 0;
   final MulawDownsampler _down = MulawDownsampler();
 
@@ -669,6 +757,9 @@ class SonioxStream implements SttSource, SttTranslationSource {
     final ws = _ws;
     return ws != null && _lowSockets.contains(ws);
   }
+
+  /// Phiên kế tiếp (đang nối lại) sẽ dùng chế độ tiết kiệm
+  bool get lowBandwidthWanted => _lowWanted && !lowBandwidthDisabled;
 
   static int _nowMs() => DateTime.now().millisecondsSinceEpoch;
 
@@ -891,6 +982,7 @@ class SonioxStream implements SttSource, SttTranslationSource {
     if (wasOpus && !opusDisabled && (lastErrorIsSoniox || _lowRejects >= 2)) {
       // Soniox không nhận Opus → vẫn ở chế độ tiết kiệm nhưng bằng mu-law 8 kHz (cách cũ)
       opusDisabled = true;
+      if (lastErrorIsSoniox && lastError!.contains('[400')) tier.opusRejected = true;
       _lowRejects = 0;
       final e = lastError ?? 'Soniox đóng phiên';
       lastError = '${e.startsWith('fatal: ') ? e.substring(7) : e} (Soniox không nhận Opus – dùng 8 kHz)';
@@ -953,6 +1045,9 @@ class SonioxStream implements SttSource, SttTranslationSource {
 
   /// Đọc một phiên tới khi nó đóng; trả về lý do (null nếu Soniox đóng bình thường).
   Future<String?> _read(WebSocket ws) async {
+    final repeat = RepeatGuard();
+    // Phiên bị kẹt lặp: bỏ chữ nó trả trong lúc mở phiên mới. Quá giờ mà chưa đổi được (mất mạng) thì nghe lại nó.
+    Stopwatch? stuck;
     try {
       await for (final message in _inbox[ws] ?? ws) {
         if (message is! String) continue;
@@ -978,9 +1073,22 @@ class SonioxStream implements SttSource, SttTranslationSource {
           final fatal = code != null && sonioxNonRetryableCodes.contains(code);
           return '${fatal ? 'fatal: ' : ''}Soniox báo lỗi ${parsed.errorMessage}';
         }
+        if (stuck != null && (!identical(ws, _ws) || stuck.elapsed < stuckMute)) {
+          if (parsed.finished) break;
+          continue;
+        }
+        stuck = null;
         for (final t in parsed.finalTokens) {
           _emitToken(t);
+          final looped = repeat.add(t);
+          if (looped != null && stuck == null && identical(ws, _ws)) {
+            stuck = Stopwatch()..start();
+            stuckRestarts++;
+            onEvent?.call('Soniox (${_who()}) bị kẹt, lặp câu "$looped" → mở phiên mới');
+            _rotate();
+          }
         }
+        if (stuck != null) continue;
         final partial = parsed.partialToken;
         // Phiên cũ đang trả nốt chữ: chữ "đang nghe" của nó đã cũ, chỉ lấy chữ đã chốt
         if (partial != null && identical(ws, _ws)) _emitToken(partial);
@@ -998,6 +1106,10 @@ class SonioxStream implements SttSource, SttTranslationSource {
   }
 
   // ---------------------------------------------------------------- đổi mạng (Wi-Fi ↔ 4G)
+
+  /// Số lần phải mở phiên mới vì Soniox kẹt lặp câu.
+  int stuckRestarts = 0;
+  static const Duration stuckMute = Duration(seconds: 4);
 
   /// Số lần đã chuyển phiên sang mạng mới mà không ngắt.
   int handovers = 0;
@@ -1096,7 +1208,7 @@ class SonioxStream implements SttSource, SttTranslationSource {
       handovers++;
       // Kết thúc phiên cũ: Soniox chốt nốt chữ đã nghe rồi đóng; quá lâu thì tự đóng
       try {
-        _wsText(old, '');
+        _wsEnd(old);
       } catch (_) {}
       // Hết giờ chờ: cắt hẳn phiên cũ (âm thanh cũ còn chờ gửi không được chiếm đường truyền của phiên mới)
       final since = Stopwatch()..start();
@@ -1304,7 +1416,10 @@ class SonioxStream implements SttSource, SttTranslationSource {
     final ws = _ws;
     if (ws != null) {
       try {
-        _wsText(ws, '');
+        final sink = _opusSinks[ws];
+        _wsEnd(ws);
+        // Opus mã hóa bất đồng bộ: chờ hàng đợi gửi xong rồi mới đóng, nếu không mất đuôi câu cuối
+        await sink?.done.timeout(const Duration(seconds: 1));
       } catch (_) {}
       await _closeHard(ws, wait: const Duration(seconds: 2));
     }
