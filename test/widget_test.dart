@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kovi_talk/l10n/l10n.dart';
 import 'package:kovi_talk/l10n/ui_lang_store.dart';
 import 'package:kovi_talk/link/link_session.dart';
+import 'package:kovi_talk/link/protocol.dart' show PairingInfo;
 import 'package:kovi_talk/main.dart';
 import 'package:kovi_talk/screens/session_screen.dart';
 import 'package:kovi_talk/screens/settings_screen.dart';
@@ -164,6 +165,10 @@ void main() {
         const GuestSetupScreen(),
         SettingsScreen(settings: AppSettings()),
         SessionScreen(session: LinkSession.host(AppSettings())),
+        SessionScreen(
+            session: LinkSession.guest(const PairingInfo(
+                ssid: 'X', passphrase: '12345678', security: 'wpa2', hostIp: null, port: 1,
+                secret: '0123456789abcdef', code: 'ABCDEF', mode: 'tether'))),
       ];
       for (final screen in screens) {
         await tester.pumpWidget(MaterialApp(key: UniqueKey(), theme: koviTheme(Brightness.light), home: screen));
@@ -171,6 +176,9 @@ void main() {
         expect(tester.takeException(), isNull, reason: '$screen');
         expect(find.byType(Text).evaluate().length, greaterThan(3), reason: '$screen còn trống');
         if (lang == UiLang.ko) expect(leftovers(tester), isEmpty, reason: '$screen');
+        if (screen is SessionScreen && !screen.session.isHost) {
+          expect(find.textContaining(lang == UiLang.ko ? '다시 연결' : 'Nối lại'), findsWidgets, reason: 'nút Nối lại (5.36)');
+        }
       }
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 60));

@@ -348,6 +348,88 @@ không phải lúc đọc.
   câu 1, 5, 6; câu chờ quá hạn bị bỏ; tạm dừng bỏ câu chờ; bộ đọc không báo gì vẫn không kẹt) – tổng 201/201 (dart analyze không lỗi).
 - Chưa thử trên máy thật: mục 2.24 trong KIEM_THU_THIET_BI.md.
 
+## Bản 5.39 – không bỏ oan câu nói hẳn bằng tiếng Anh
+- Người dùng hay chêm tiếng Anh, có lúc nói cả câu tiếng Anh. Câu chêm vẫn tính là tiếng Việt nên không bị ảnh hưởng. Câu 100% tiếng
+  Anh thì luật "một tiếng nói lọt vào cả hai micro" của 5.38 có thể bỏ nhầm khi micro kia nghe lọt thành tiếng Hàn. Giờ micro nghe
+  tiếng Anh to hơn 3 dB thì giữ câu tiếng Anh, bỏ câu ở micro kia.
+- Soniox thật, giọng máy đọc kiểu người Việt, gợi ý vi+en: đúng 6/6 câu chêm ("Anh book vé rồi nhé, em check email đi") và 6/6 câu
+  thuần tiếng Anh.
+- Còn giữ nguyên từ trước: câu tiếng Anh rất ngắn (tối đa 3 từ) nói đúng lúc tai nghe đang đọc bản dịch bị coi là tiếng vọng.
+- Test: test/v538_test.dart thêm 2 (13). Bộ đầy đủ 409/409, `flutter test` 120/120.
+
+## Bản 5.38 – một tiếng nói chỉ dịch một lần, địa danh có sẵn, số kiểu Hàn
+Từ hội thoại thật sáng 24/12 (134 câu, chấm theo ngữ cảnh vì nhật ký không có âm thanh).
+- **Một tiếng nói lọt vào cả hai micro:** 18/20 câu của máy khách bị máy chủ nghe cùng lúc, nhiều câu thành nghĩa khác hẳn
+  ("안녕하세요" → "I know I see you") mà vẫn được dịch và đọc. Bản cũ chỉ bỏ câu tiếng Anh khi micro kia to hơn 6 dB. Giờ
+  (HostPipeline._dropDuplicate) hai câu bắt đầu và dừng gần như cùng lúc thì chỉ giữ một: bỏ bên nhỏ hơn 6 dB; to ngang nhau thì
+  bỏ câu tiếng Anh, giữ câu đúng tiếng của người dùng micro đó; hai câu giống nhau thì giữ bên to hơn. Câu thua đã gửi đi dịch
+  thì rút lại. Hai người nói cùng lúc, mỗi người một thứ tiếng và to ngang nhau thì vẫn dịch cả hai.
+  Nhật ký: "Một tiếng nói lọt vào cả hai micro → bỏ câu ở micro … (chênh … dB)".
+- **Không phải do gợi ý ngôn ngữ:** Soniox thật, giọng máy tiếng Hàn, gợi ý vi+en hay vi+ko+en đều ra đúng 13/13 câu là tiếng Hàn.
+- **Địa danh có sẵn** (lib/stt/builtin_terms.dart, 32 nơi ở Hàn, KTX, 6 nơi ở Việt Nam), chỉ dùng cho nhận dạng. Soniox thật: tên trong câu tiếng Việt sai
+  1/38 (không có từ khóa: 13/38); tiếng Hàn "이천 가려면" trước ra "2,000 가려면", giờ đúng, "이천 원" vẫn ra 2,000원. File từ
+  khóa riêng vẫn dùng được và được ưu tiên.
+- **Số:** bản tiếng Hàn viết kiểu Việt "1.322.400" được đổi thành "1,322,400". Bỏ hai kiểu báo nhầm "Con số không khớp"
+  ("1 triệu 322.400", "2 máy" → "두 기기").
+- **Benchmark Gemini 24/12** (key trả phí; 162 câu, anh – em, 반말). Claude và GPT đo 19/12:
+
+| Model | Đạt /162 | Chữ đầu (giây) | Ghi chú |
+|---|---:|---:|---|
+| gpt-6-luna | 160 | 0,66 | |
+| gemini-4-hydrogen | 160 | 1,9 | |
+| claude-haiku-5-5 | 159 | 0,62 | |
+| gemini-3.8-flash | 159 | 2,0 | |
+| gemini-3.5-flash | 157 | 0,92 | lẫn chữ Việt trong câu Hàn |
+| gemini-3.6-flash | 157 | 0,92 | lẫn chữ Việt / Nga trong câu Hàn |
+| gemini-helium | 157 | 1,6 | |
+| gemini-3.5-flash-lite | 150 | 0,59 | sai xưng hô anh / em |
+
+  gemini-4-neon, gemini-4-carbon, gemini-3.7-flash, gemini-3.1-pro-preview: chữ đầu 3–4 giây, không hợp hội thoại.
+- Test: test/v538_test.dart (11). Bộ đầy đủ 407/407, `flutter test` 118/118, translator_core 52/52.
+- **Chưa thử trên hai máy thật:** mục 1.41–1.43 trong KIEM_THU_THIET_BI.md.
+
+## Bản 5.37 – máy khách tự nối lại, không phải chạm vào máy khách
+Từ nhật ký hai máy sáng 24/12 (bản 5.36): 6 lần điểm phát tắt rồi bật lại, máy khách đều nhảy sang Wi-Fi nhà. App đang hiện trên
+màn hình thì tự nối lại sau 10–13 giây. App bị ẩn hoặc màn hình tắt thì chờ 43–96 giây, tới lúc người dùng mở app.
+- **Nguyên nhân:** 5.36 chỉ cho tự xin chuyển Wi-Fi khi app đang hiện, vì sợ hộp thoại của Android bật lên lung tung. Mã nguồn
+  Android cho thấy: app có dịch vụ chạy nền vẫn được xin; từ Android 13, mạng có mật khẩu đã được đồng ý một lần thì xin lại
+  không hiện hộp thoại.
+- **Giờ (Android 13+, đã bấm "Kết nối" một lần với điểm phát này):** ở nhầm Wi-Fi 3 giây, hoặc không có Wi-Fi 8 giây, là tự xin,
+  kể cả khi app ẩn / tắt màn hình. Chưa thấy điểm phát thì nghỉ 5 giây rồi tìm tiếp; sau 15 lần thì nghỉ 60 giây, tìm tới khi kết
+  thúc phiên. Android từ chối nhanh (dưới 15 giây) hai lần liền thì coi như người dùng bấm Hủy, thôi tự hỏi.
+- **Android 10–12, hoặc chưa từng đồng ý:** app hiện trên màn hình thì như 5.36; chạy nền thì chỉ xin một lần mỗi lần rớt.
+- **Đúng Wi-Fi mà máy chủ im** (09:46, máy chủ đổi chế độ tối): gắn lại Wi-Fi không được thì tự rời mạng rồi vào lại, như khi bấm
+  "Nối lại" lần hai. Tối đa 3 lần mỗi lần rớt.
+- App nhớ cổng mạng của điểm phát vừa vào, nên điểm phát đổi địa chỉ cũng không bị tưởng là nhầm mạng.
+- **Đổi lại:** trong phiên, máy khách luôn bị kéo về điểm phát của máy chủ. Muốn dùng Wi-Fi khác thì kết thúc phiên trước.
+- Test: sim_test/v537_test.dart (10). Bộ đầy đủ 396/396, `flutter test` 107/107. Máy ảo Android 17 đang tắt màn hình: tự vào lại
+  Wi-Fi và tự nối lại máy chủ, không chạm vào máy.
+- **Chưa thử trên hai máy thật:** mục 1.38–1.40 trong KIEM_THU_THIET_BI.md. Máy ảo không tắt được Wi-Fi của nó như tắt điểm phát,
+  nên cảnh "điểm phát tắt lâu rồi bật lại" mới chỉ có test mô phỏng.
+
+## Bản 5.36 – nối lại không cần quét mã, hết báo nhầm "mạng chậm"
+Từ nhật ký hai máy tối 23/12 (Galaxy S20 FE làm máy chủ, Galaxy Tab S10+ làm máy khách, bản 5.35).
+- **Máy khách nhảy sang Wi-Fi khác rồi ở lì đó** (3/4 lần rớt, 30–58 giây): điểm phát tắt vài giây, Android chuyển sang
+  Wi-Fi khác có internet và không tự quay lại dù mạng của máy chủ đã lưu. Quét lại mã hay "Lưu Wi-Fi" đều không đổi được mạng.
+  Giờ app xin Android chuyển thẳng sang điểm phát (WifiLink.joinHost, WifiNetworkSpecifier): tự xin sau 8 giây nếu app đang
+  hiện trên màn hình (tối đa 3 lần, bấm Hủy thì thôi), hoặc khi bấm nút **"Nối lại"**. Lần đầu Android hỏi "Kết nối"; máy ảo
+  Android 17: lần sau không hỏi nữa, vào mạng sau 2,8 giây.
+- Mất Wi-Fi mà không nhảy sang mạng khác thì để Android tự vào lại như cũ (app không tự mở hộp thoại); nút "Nối lại" vẫn dùng
+  được.
+- **Đổi lại:** vào điểm phát theo cách này thì mạng chỉ dành cho KoVi Talk, app khác trên máy khách có thể không có internet
+  cho tới khi kết thúc phiên.
+- **Đúng Wi-Fi mà không nối được** (22:12, lúc điện thoại đứng vì đổi chế độ tối): 8 giây thì tự gắn lại Wi-Fi rồi nối lại từ
+  đầu. Đo trên máy ảo: đổi chế độ tối chỉ làm app khựng 0,12 giây, tức cả điện thoại đứng chứ không phải app.
+- **Báo nhầm "mạng gửi lên chậm"** (8/8 lần, 11–16 giây sau khi nối Soniox): Soniox chỉ báo tiến độ khi nhận thêm âm thanh, lúc
+  im gom ~1,1 giây mới báo. App chỉ cho 1,5 giây âm thanh đi trước nên ngừng gửi để chờ, hai bên chờ nhau; app bỏ âm thanh và
+  chuyển âm thanh nhẹ oan. Giờ đoạn im được đi trước 3 giây, chờ quá 0,5 giây thì vẫn gửi một gói. Đang nói thì giữ mức cũ.
+  Mạng yếu thật mà phải bỏ bớt thì bỏ đoạn im trước. Soniox thật (tool/benchmark/quiet_benchmark.dart), im 31–35 giây có ồn rồi
+  nói: bản cũ bỏ 12,8 giây và sai câu đầu ("Em lên xe rồi nhé"), bản mới bỏ 0 và đúng cả câu.
+- **Máy chủ:** điểm phát tắt trong lúc Wi-Fi đang bật thì nhắc tắt Wi-Fi rồi bật lại điểm phát; gợi ý Auto Hotspot của Samsung.
+- **Nhật ký thêm:** "Chưa nối được tới …: lý do (lần n)", "App bị đứng khoảng … giây", "vừa đổi chế độ sáng / tối".
+- Test: sim_test/v536_test.dart (12). Bộ đầy đủ 386/386, `flutter test` 107/107.
+- **Chưa thử trên hai máy thật:** mục 1.33–1.37 trong KIEM_THU_THIET_BI.md.
+
 ## Bản 5.35 – gửi bù âm thanh máy khách sau khi rớt kết nối
 - **Vì sao:** Wi-Fi giữa hai máy khựng thì app chờ 5 giây không nhận được gì mới ngắt rồi nối lại. Lời người Hàn nói trong
   khoảng đó (đã gửi vào đường truyền cũ, hoặc thu lúc chưa nối lại) mất hẳn. Khựng ngắn không ngắt kết nối thì trước giờ

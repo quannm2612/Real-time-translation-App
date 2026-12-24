@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' show max, min;
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
@@ -84,7 +85,9 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
         secret: secret,
         port: info.port,
         candidates: [if (info.hostIp != null) info.hostIp!],
-      )..onAuthProblem = _logEvent;
+      )
+        ..onAuthProblem = _logEvent
+        ..onConnectFail = _logEvent;
 
   factory LinkSession.host(AppSettings settings) {
     final (code, secret) = newSessionKeys();
@@ -390,6 +393,52 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
   bool wifiSettingsHint = false;
   int? _wifiReadySinceMs;
 
+  // ---------------- "Nối lại" của máy khách ở chế độ Điểm phát di động (5.36)
+
+  /// Mạng của máy chủ đã lưu trong máy này (bấm "Lưu Wi-Fi" nữa cũng không có tác dụng).
+  bool hostWifiSaved = false;
+
+  /// Cổng mạng của Wi-Fi đang nối, và địa chỉ máy chủ nối được gần nhất: giống nhau = đang ở đúng điểm phát.
+  String? _gateway;
+  String? _lastHostIp;
+  /// Cổng mạng của điểm phát app vừa xin vào: địa chỉ có thể khác lúc quét mã (Samsung đổi khi bật lại điểm phát).
+  String? _joinedGateway;
+  bool _joinFresh = false;
+  bool get _onHostWifi =>
+      _gateway != null && (_gateway == _lastHostIp || _gateway == _joinedGateway || _gateway == pairing?.hostIp);
+
+  /// Đang chờ Android đưa máy sang điểm phát của máy chủ.
+  bool hostJoinBusy = false;
+  int _hostJoinStartMs = 0;
+  int _hostJoinEndMs = 0;
+  bool _hostJoinDeclined = false;
+  int _autoJoins = 0;
+  bool _savingWifi = false;
+  int _reattachMs = 0;
+  int _reattaches = 0;
+  int _reconnectTapMs = 0;
+
+  /// Android đã được người dùng cho vào mạng này một lần: từ Android 13, xin lại không hiện hộp thoại nào, kể cả khi
+  /// app chạy nền / tắt màn hình → tự tìm điểm phát mãi tới khi nối được. Máy thật 24/12 (bản 5.36): app bị ẩn thì
+  /// đứng chờ 43–96 giây tới lúc người dùng mở app, dù điểm phát đã bật lại từ lâu.
+  bool _hostApproved = false;
+  int _sdk = 0;
+  int _quickFails = 0;
+  bool get _silentJoin => _hostApproved && _sdk >= 33;
+
+  /// Không hiện hộp thoại nên không phải chờ lâu: ở nhầm Wi-Fi bao lâu thì xin, và nghỉ bao lâu giữa hai lần xin.
+  /// Mỗi lần xin, Android dò sóng khoảng 30 giây; khoảng nghỉ để máy còn vào được Wi-Fi khác nếu điểm phát tắt hẳn.
+  static int silentWaitMs = 3000;
+  static int silentGapMs = 5000;
+  static int silentSlowGapMs = 60000;
+  static int silentFastTries = 15;
+
+  /// Ở nhầm Wi-Fi / đúng Wi-Fi mà chưa nối được quá chừng này thì tự xin chuyển mạng / tự gắn lại Wi-Fi.
+  static int wrongWifiMs = 8000;
+  static int maxAutoJoins = 3;
+  static int autoJoinGapMs = 20000;
+  static int quickFailMs = 15000;
+
   /// Lúc mất kết nối với máy kia gần nhất. Bản 5.19: "có Wi-Fi nhưng không thấy máy chủ" tính từ lúc VÀO Wi-Fi
   /// (từ đầu phiên) → mỗi lần rớt 1 giây là báo ngay "nối nhầm mạng" + bíp + rung, dù vẫn đúng mạng.
   int? _linkLostAtMs;
@@ -452,11 +501,19 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
       AppLifecycleState.hidden => 'App bị ẩn',
     };
     _logEvent(text);
+    if (lifecycle != AppLifecycleState.inactive) _onScreen = lifecycle == AppLifecycleState.resumed;
     if (!_stopped && _serviceWanted && lifecycle == AppLifecycleState.resumed) {
       _serviceRestarts = 0;
       unawaited(_checkService(foreground: true));
     }
   }
+
+  /// Đổi chế độ tối làm cả điện thoại vẽ lại, có máy đứng hàng chục giây (23/12: máy khách mất kết nối 21 giây).
+  @override
+  void didChangePlatformBrightness() => _logEvent('Điện thoại vừa đổi chế độ sáng / tối');
+
+  /// App đang hiện trên màn hình (chỉ lúc đó mới tự mở hộp thoại xin vào Wi-Fi).
+  bool _onScreen = true;
 
   // ---------------- tự khôi phục
   int hotspotRestarts = 0;
@@ -549,7 +606,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     if (_stopped || info == null || _wifiReady) return;
     if (_rejoinAttempts >= maxRejoinAttempts) {
       _logEvent('Thôi thử vào lại Wi-Fi sau $maxRejoinAttempts lần');
-      _setState('wifi_unavailable', 'Không vào lại được Wi-Fi của máy chủ. Bấm "Quét lại mã" và quét mã đang hiện trên máy chủ.');
+      _setState('wifi_unavailable', 'Không vào lại được Wi-Fi của máy chủ. Bấm "Nối lại"; vẫn không được thì "Quét lại mã" đang hiện trên máy chủ.');
       return;
     }
     _rejoinAttempts++;
@@ -862,12 +919,24 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
         if (tetherIp != null || state != 'tether_off') _logEvent('Điểm phát di động đang tắt');
         tetherIp = null;
         if (state != 'tether_off') {
-          _setState('tether_off',
-              'Bật Điểm phát di động "${settings?.tetherSsid.trim()}" (kéo thanh thông báo xuống → Điểm phát di động).');
+          final m = await _safe(NativeBridge.wifiInfo);
+          if (_stopped) return;
+          _setTetherOff(m?['sta_enabled'] == true);
         }
       }
     } finally {
       _checkingTether = false;
+    }
+  }
+
+  void _setTetherOff(bool ownWifiOn) {
+    final ssid = settings?.tetherSsid.trim();
+    if (ownWifiOn) {
+      // Nhiều máy (Galaxy S20 FE…) bật Wi-Fi là tắt luôn điểm phát
+      _setState('tether_off', 'Wi-Fi của máy này đang bật, có thể đã làm tắt Điểm phát di động "$ssid". '
+          'Hãy tắt Wi-Fi rồi bật lại Điểm phát di động.');
+    } else {
+      _setState('tether_off', 'Bật Điểm phát di động "$ssid" (kéo thanh thông báo xuống → Điểm phát di động).');
     }
   }
 
@@ -1384,6 +1453,8 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     guest.start();
     _logEvent('Chế độ Điểm phát di động: ${info.ssid}');
     _setState('joining_wifi', 'Đang chờ vào Wi-Fi "${info.ssid}" của máy chủ…');
+    _resetHostJoin();
+    await _loadHostApproval(info);
     await _safe(() => NativeBridge.wifiWatch(info.ssid), 'theo dõi Wi-Fi');
     unawaited(_ensureWifiSaved(info));
   }
@@ -1415,22 +1486,31 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
       prefs = await SharedPreferences.getInstance();
     } catch (_) {}
     final key = savedWifiKey(info);
-    if (!force && await wifiAlreadySaved(prefs, info)) return;
+    if (!force && await wifiAlreadySaved(prefs, info)) {
+      hostWifiSaved = true;
+      return;
+    }
     if (!force) {
       // Máy có thể đã nối sẵn mạng này (lưu từ trước bằng tay): chờ chút, nối được thì khỏi hỏi
       await Future<void>.delayed(const Duration(seconds: 3));
       if (_stopped || !identical(pairing, info)) return;
       if (connected) {
         await prefs?.setString('savedTetherWifi', key);
+        hostWifiSaved = true;
         return;
       }
     }
-    final result = await _safe(() => NativeBridge.wifiSave(info.ssid, info.passphrase, info.security), 'lưu Wi-Fi');
+    if (hostJoinBusy) return; // Android đang hỏi "Kết nối": không chồng thêm hộp thoại "Lưu mạng"
+    _savingWifi = true;
+    final result = await _safe(() => NativeBridge.wifiSave(info.ssid, info.passphrase, info.security), 'lưu Wi-Fi',
+        const Duration(minutes: 1)); // chờ người dùng trả lời hộp thoại
+    _savingWifi = false;
     if (_stopped) return;
     _logEvent('Lưu Wi-Fi "${info.ssid}": ${result ?? 'lỗi'}');
     switch (result) {
       case 'saved':
         await prefs?.setString('savedTetherWifi', key);
+        hostWifiSaved = true;
         wifiSettingsHint = false;
         if (!connected) _setState(state, 'Đã lưu Wi-Fi "${info.ssid}" – đang chờ máy tự nối…');
       case 'unsupported':
@@ -1441,6 +1521,128 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
         wifiSettingsHint = true;
         _setState(state, 'Chưa lưu được Wi-Fi "${info.ssid}". Bấm "Lưu Wi-Fi" hoặc nối tay trong Cài đặt Wi-Fi.');
     }
+  }
+
+  Future<void> _loadHostApproval(PairingInfo info) async {
+    _hostApproved = false;
+    _sdk = await _safe(NativeBridge.sdkInt) ?? 0;
+    try {
+      _hostApproved = (await SharedPreferences.getInstance()).getString('approvedHostWifi') == savedWifiKey(info);
+    } catch (_) {}
+  }
+
+  Future<void> _setHostApproved(bool on) async {
+    final info = pairing;
+    if (info == null || on == _hostApproved) return;
+    _hostApproved = on;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      on ? await prefs.setString('approvedHostWifi', savedWifiKey(info)) : await prefs.remove('approvedHostWifi');
+    } catch (_) {}
+  }
+
+  void _resetHostJoin() {
+    hostJoinBusy = false;
+    _hostJoinDeclined = false;
+    _autoJoins = 0;
+    _reattaches = 0;
+    _quickFails = 0;
+  }
+
+  /// Nút "Nối lại" trên máy khách: không cần quét mã. Đúng điểm phát rồi thì gắn lại Wi-Fi và nối lại ngay;
+  /// đang ở Wi-Fi khác / chưa có Wi-Fi thì xin Android chuyển sang điểm phát của máy chủ.
+  Future<void> reconnect() async {
+    final info = pairing;
+    if (isHost || _stopped || connected || info == null) return;
+    _logEvent('Bấm "Nối lại"');
+    if (!info.isTether) return rejoin(info);
+    if (hostJoinBusy) return;
+    final now = _nowMs();
+    final again = now - _reconnectTapMs < 30000; // vừa bấm mà vẫn chưa được: thử cách kia
+    _reconnectTapMs = now;
+    _resetHostJoin();
+    if (_onHostWifi && !again) return _reattachWifi();
+    await _requestHostWifi(auto: false);
+  }
+
+  Future<void> _requestHostWifi({required bool auto}) async {
+    final info = pairing!;
+    hostJoinBusy = true;
+    _hostJoinStartMs = _nowMs();
+    if (auto) _autoJoins++;
+    final silent = auto && _silentJoin;
+    if (_logThisJoin) {
+      _logEvent('Xin Android chuyển sang Wi-Fi "${info.ssid}"${auto ? ' (tự động, lần $_autoJoins'
+          '${_onScreen ? '' : ', app đang chạy nền'})' : ''}');
+    }
+    _setState('joining_wifi', silent
+        ? _searchingText
+        : 'Đang chuyển sang Wi-Fi "${info.ssid}". Android hỏi thì chọn mạng này rồi bấm "Kết nối".');
+    final ok = await _safe(() => NativeBridge.wifiJoinHost(info.ssid, info.passphrase, info.security), 'chuyển Wi-Fi');
+    if (ok == true || _stopped) return;
+    // Wi-Fi đang tắt, hoặc Android không cho xin: người dùng bấm thì mở thẳng Cài đặt Wi-Fi
+    _endHostJoin(auto ? null : 'Mở Cài đặt Wi-Fi và chọn "${info.ssid}".');
+    if (!auto) await _safe(NativeBridge.openWifiSettings);
+  }
+
+  String get _searchingText =>
+      'Đang tự tìm lại Wi-Fi "${pairing?.ssid}" của máy chủ. Máy chủ bật Điểm phát di động là tự nối, không cần bấm gì.';
+
+  /// Điểm phát tắt hàng giờ: chỉ ghi vài lần đầu rồi thưa dần, không lấp đầy nhật ký.
+  bool get _logThisJoin => _autoJoins <= 3 || _autoJoins % 10 == 0;
+
+  void _endHostJoin(String? text) {
+    hostJoinBusy = false;
+    _hostJoinEndMs = _nowMs();
+    if (connected) return;
+    // Còn tự tìm tiếp: giữ nguyên trạng thái, không nhấp nháy (và không bíp lại) mỗi lượt
+    _setState(_silentJoin && !_hostJoinDeclined ? 'joining_wifi' : (_wifiReady ? 'connecting' : 'wifi_lost'), text ?? message);
+  }
+
+  void _onHostJoin(String? st) {
+    if (!hostJoinBusy) return;
+    final took = _nowMs() - _hostJoinStartMs;
+    if (st == 'joined') {
+      hostJoinBusy = false;
+      _quickFails = 0;
+      _joinFresh = true;
+      unawaited(_setHostApproved(true));
+      _hostJoinEndMs = _nowMs();
+      _reattachMs = _nowMs(); // vừa vào mạng mới: cho đủ thời gian nối trước khi gắn lại
+      if (!connected) _guest?.networkReady = false; // bỏ lần nối dở qua mạng cũ; "available" ngay sau đây mở lại
+      _logEvent('Đã chuyển sang Wi-Fi của máy chủ (${(took / 1000).toStringAsFixed(1)} giây)');
+      return;
+    }
+    if (_silentJoin) {
+      // Không thấy điểm phát thì Android dò đủ 3 lượt (hơn 20 giây) mới thôi. Hai lần liền trả lời quá nhanh: sự cho
+      // phép đã bị xóa (Android lại hỏi, người dùng bấm Hủy) hoặc sai mật khẩu → về cách hỏi thường, không hỏi dồn.
+      _quickFails = took < quickFailMs ? _quickFails + 1 : 0;
+      if (_quickFails < 2) {
+        if (_logThisJoin) _logEvent('Chưa thấy Wi-Fi của máy chủ sau ${(took / 1000).toStringAsFixed(0)} giây – sẽ tự tìm tiếp');
+        _endHostJoin(_searchingText);
+        return;
+      }
+      unawaited(_setHostApproved(false));
+    }
+    // Android không phân biệt "bấm Hủy" với "không thấy mạng"; nhanh như vậy là người dùng bấm Hủy → thôi tự hỏi lại
+    _hostJoinDeclined = took < 25000;
+    _logEvent('Chưa chuyển được sang Wi-Fi của máy chủ sau ${(took / 1000).toStringAsFixed(0)} giây');
+    _endHostJoin('Chưa vào được Wi-Fi "${pairing?.ssid}". Máy chủ phải đang bật Điểm phát di động; bật rồi thì bấm "Nối lại".');
+  }
+
+  /// Đúng Wi-Fi mà không nối được: gắn lại Wi-Fi cho app rồi nối lại từ đầu (việc duy nhất "Quét lại mã" giúp được).
+  Future<void> _reattachWifi() async {
+    final guest = _guest;
+    if (guest == null) return;
+    _reattachMs = _nowMs();
+    _reattaches++;
+    _logEvent('Đúng Wi-Fi nhưng chưa nối được máy chủ → gắn lại Wi-Fi (lần $_reattaches)');
+    guest.networkReady = false;
+    await _safe(() => NativeBridge.wifiWatch(pairing?.ssid), 'theo dõi Wi-Fi');
+    // Còn Wi-Fi thì Android báo "available" lại ngay. Không báo gì = Wi-Fi đã mất
+    await Future<void>.delayed(const Duration(seconds: 3));
+    if (_stopped || connected || !identical(guest, _guest) || guest.networkReady || !_wifiReady) return;
+    _onWifiEvent({'type': 'wifi', 'state': 'lost'});
   }
 
   /// Nút "Lưu Wi-Fi" trên máy khách.
@@ -1800,6 +2002,10 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
       _noteWifiScan(event);
       return;
     }
+    if (type == 'host_join') {
+      if (!isHost && !_stopped) _onHostJoin(st);
+      return;
+    }
     if (type != 'wifi' || isHost) return;
     final guest = _guest;
     if (st != 'available' || state != 'connected') _logEvent('Wi-Fi máy khách: $st${msg == null ? '' : ' ($msg)'}');
@@ -1812,22 +2018,39 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
       _wifiReady = true;
       _rejoinTimer?.cancel();
       _rejoinAttempts = 0;
+      final gateway = event['gateway'] as String?;
+      if (gateway != null && gateway != _gateway) {
+        if (_gateway != null && !connected) {
+          // Chuyển thẳng từ Wi-Fi này sang Wi-Fi khác: tính giờ lại, bỏ lần nối dở qua mạng cũ, thử địa chỉ mới ngay
+          _wifiReadySinceMs = _nowMs();
+          guest?.networkReady = false;
+        }
+        _gateway = gateway;
+      }
+      if (gateway != null && _joinFresh) {
+        _joinFresh = false;
+        _joinedGateway = gateway;
+      }
       guest?.addCandidate(event['gateway'] as String?, preferred: true);
       guest?.networkReady = true;
-      if (state == 'joining_wifi' || state == 'wifi_lost' || state == 'wifi_unavailable') {
+      if (!hostJoinBusy && (state == 'joining_wifi' || state == 'wifi_lost' || state == 'wifi_unavailable')) {
         _setState('connecting', 'Đã vào Wi-Fi, đang nối tới máy chủ…');
       }
     } else if (st == 'lost') {
       if (_wifiReady) _logWifiTrail();
       _wifiReady = false;
       _wifiSearching = false;
+      _gateway = null;
       guest?.networkReady = false;
       // Kết nối TCP cũ đi qua mạng vừa mất: đóng ngay, không chờ hết hạn "kẹt"
       guest?.reconnectNow();
       _wifiReadySinceMs = null;
       if (tetherMode) {
-        // Mạng đã lưu như Wi-Fi thường: Android tự nối lại khi ở gần – không cần xin vào lại, không cần quét mã
-        _setState('wifi_lost', 'Mất Wi-Fi "${pairing?.ssid}" – máy sẽ tự nối lại khi ở gần máy chủ (không cần quét lại mã).');
+        // Mạng đã lưu như Wi-Fi thường: Android tự nối lại khi ở gần, trừ khi nó nhảy sang Wi-Fi khác có internet
+        // (xem [_tetherHealth]). Đang chờ Android chuyển mạng thì giữ lời nhắc "bấm Kết nối".
+        if (!hostJoinBusy) {
+          _setState('wifi_lost', 'Mất Wi-Fi "${pairing?.ssid}" – đang chờ vào lại. Chờ lâu thì bấm "Nối lại", không cần quét mã.');
+        }
       } else if (_wasConnected) {
         // Thường do Samsung tự chuyển về Wi-Fi có internet: xin vào lại ngay, không chờ
         _scheduleRejoin();
@@ -1872,6 +2095,11 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
       _lastPacketTick = _heartbeatClock.elapsedMilliseconds;
       _probeSent = false;
       peerAddress = isHost ? null : _guest?.connectedHost;
+      if (!isHost) {
+        _lastHostIp = _guest?.connectedHost;
+        if (hostJoinBusy) unawaited(_safe(NativeBridge.wifiCancelJoinHost));
+        _resetHostJoin();
+      }
       receivedAudio.reset();
       _send(Packet.hello(isHost ? 'host' : 'guest', _nowMs(), extra: {
         if (!isHost) 'stream': _audioStream,
@@ -2127,6 +2355,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     final drift = tick - (_previousTick ?? tick) - 1000;
     _previousTick = tick;
     if (_stopped) return;
+    if (_onScreen && drift > 2000) _logEvent('App bị đứng khoảng ${(drift / 1000).toStringAsFixed(1)} giây');
     if (errorAlertEnabled) errorAlerter.update(currentProblems(), _nowMs());
     if (++_healthTick % healthEverySeconds == 1 % healthEverySeconds) unawaited(_checkHealth());
     if (_serviceWanted && _healthTick % 10 == 5) unawaited(_checkService());
@@ -2236,6 +2465,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     if (text != _hostWifiText) {
       _hostWifiText = text;
       _logEvent('Wi-Fi riêng của máy chủ: $text');
+      if (tetherMode && state == 'tether_off') _setTetherOff(on);
     }
     if (on && tetherMode) {
       if (localStatus.containsKey('host_wifi')) return;
@@ -2282,6 +2512,38 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     final lost = _linkLostAtMs;
     final since = ready == null ? null : (lost != null && lost > ready ? lost : ready);
     final ssid = pairing?.ssid ?? '';
+    if (hostJoinBusy) {
+      if (now - _hostJoinStartMs > 60000) _onHostJoin('unavailable'); // Android không báo lại
+      return;
+    }
+    if (since != null && _onHostWifi) {
+      // Đúng điểm phát, không nối được máy chủ (máy đứng, Wi-Fi kẹt): 8 giây, rồi 16, 24… gắn lại một lần
+      if (now - max(since, _reattachMs) > wrongWifiMs * min(_reattaches + 1, 3)) {
+        // Gắn lại rồi vẫn không được (24/12: máy chủ đổi chế độ tối, điểm phát kẹt): rời mạng rồi vào lại, như khi
+        // người dùng bấm "Nối lại" lần hai. Vài lần thôi: app máy chủ đã đóng thì vào lại mấy cũng vậy.
+        if (_silentJoin && _reattaches.isOdd && _autoJoins < maxAutoJoins) {
+          _reattaches++;
+          _reattachMs = now;
+          unawaited(_requestHostWifi(auto: true));
+        } else {
+          unawaited(_reattachWifi());
+        }
+      }
+    } else if (_silentJoin) {
+      _searchHostWifi(now, since);
+      return;
+    } else if (since != null &&
+        now - since > wrongWifiMs &&
+        // Chạy nền mà Android có thể phải hỏi: chỉ một lần cho mỗi lần mất kết nối
+        (_onScreen || _autoJoins == 0) &&
+        !_savingWifi &&
+        !_hostJoinDeclined &&
+        _autoJoins < maxAutoJoins &&
+        now - _hostJoinEndMs > autoJoinGapMs) {
+      // Android nhảy sang Wi-Fi khác và ở lì đó dù điểm phát đã bật lại
+      unawaited(_requestHostWifi(auto: true));
+      return;
+    }
     if (since != null && now - since > 12000 && !_wifiSearching) {
       _wifiSearching = true;
       unawaited(_safe(() => NativeBridge.wifiSearch(true), 'dò lại điểm phát'));
@@ -2289,14 +2551,34 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     if (since != null && now - since > 12000 && !wifiSettingsHint) {
       // Có Wi-Fi mà mãi không thấy máy chủ: nhiều khả năng đang nối nhầm mạng khác (Wi-Fi nhà, quán…)
       wifiSettingsHint = true;
+      if (_onHostWifi) {
+        _logEvent('Đúng Wi-Fi của máy chủ nhưng máy chủ không trả lời');
+        _setState(state, 'Đã vào Wi-Fi của máy chủ nhưng máy chủ chưa trả lời. Xem app trên máy chủ có đang mở không, '
+            'rồi bấm "Nối lại".');
+        return;
+      }
       _logEvent('Có Wi-Fi nhưng không thấy máy chủ – có thể đang nối nhầm mạng');
       _setState(state, 'Đã nối Wi-Fi nhưng không thấy máy chủ – có thể đang nối nhầm mạng. '
-          'Mở Cài đặt Wi-Fi và chọn "$ssid". Máy chủ phải đang bật Điểm phát di động.');
-    } else if (since == null && now - _guestStartMs > 20000 && !wifiSettingsHint) {
+          'Bấm "Nối lại" để chuyển sang "$ssid". Máy chủ phải đang bật Điểm phát di động.');
+    } else if (since == null && now - max(_guestStartMs, lost ?? 0) > 20000 && !wifiSettingsHint) {
       wifiSettingsHint = true;
-      _setState(state, 'Chưa vào được Wi-Fi "$ssid". Kiểm tra máy chủ đã bật Điểm phát di động, '
-          'rồi mở Cài đặt Wi-Fi trên máy này và chọn mạng đó.');
+      _setState(state, 'Chưa vào được Wi-Fi "$ssid". Kiểm tra máy chủ đã bật Điểm phát di động, rồi bấm "Nối lại".');
     }
+  }
+
+  /// Android không phải hỏi nữa: cứ xin vào điểm phát của máy chủ tới khi được, app ẩn hay tắt màn hình cũng vậy.
+  /// Không có Wi-Fi nào thì cũng xin: tắt màn hình, Android tự dò rất thưa (29/11: 3–7 phút mới vào lại).
+  void _searchHostWifi(int now, int? since) {
+    final waited = now - (since ?? max(_guestStartMs, _linkLostAtMs ?? 0));
+    if (waited > 30000 && !wifiSettingsHint) {
+      wifiSettingsHint = true;
+      notifyListeners();
+    }
+    if (_savingWifi || _hostJoinDeclined) return;
+    if (waited < (since == null ? wrongWifiMs : silentWaitMs)) return;
+    final gap = _autoJoins == 0 ? 0 : (_autoJoins < silentFastTries ? silentGapMs : silentSlowGapMs);
+    if (now - _hostJoinEndMs < gap) return;
+    unawaited(_requestHostWifi(auto: true));
   }
 
   Future<void> _refreshRoute() async {

@@ -662,10 +662,35 @@ class SonioxStream implements SttSource, SttTranslationSource {
 
   // ---------------------------------------------------------------- nhịp gửi
   /// Âm thanh "đang trên đường" (đã gửi mà Soniox chưa xử lý) tối đa chừng này; phần sau giữ lại trong app.
-  /// Mạng tốt: chỉ ~0,2–0,5 giây, không bao giờ chạm mức này. Sóng yếu: không nhồi thêm vào đường truyền đang tắc
+  /// Mạng tốt: ~0,2–0,5 giây lúc nói, tới ~2 giây lúc im. Sóng yếu: không nhồi thêm vào đường truyền đang tắc
   /// (dữ liệu đã giao cho Android thì Android gửi cho hết, kể cả khi app bỏ kết nối – nhồi nhiều thì chuyển âm
   /// thanh nhẹ / nối lại cũng không đỡ được, kiểm tra kết nối kẹt sau đống âm thanh và bị coi là chết).
+  ///
+  /// Soniox chỉ báo tiến độ khi NHẬN thêm âm thanh, lúc im lặng thì gom ~1,1 giây mới báo một lần (đo 23/12) – mức
+  /// 1500 thấp hơn nhịp đó: app ngừng gửi để chờ báo, Soniox không báo vì không nhận thêm → tự khóa nhau 3 giây một,
+  /// tưởng mạng chậm, bỏ âm thanh và mất chữ đầu câu nói sau lúc im (nhật ký 23/12: 8 lần, đều 11–16 giây sau khi nối).
+  /// Nên đoạn im lặng được đi trước nhiều hơn; đang nói thì Soniox báo dày, giữ mức cũ để sóng yếu không bị dồn.
   static int maxInFlightMs = 1500;
+  static int maxInFlightQuietMs = 3000;
+
+  /// Đang giữ lại để chờ mà lâu chừng này chưa gửi gì: vẫn gửi một gói để Soniox có dịp báo tiến độ.
+  static int probeEveryMs = 500;
+  int _audioSentAtMs = 0;
+
+  /// Dưới mức này (RMS) coi là im lặng: phải bỏ bớt âm thanh thì bỏ những gói này trước, giữ tiếng nói.
+  static double quietRms = 180; // ≈ -45 dBFS
+
+  static bool _isQuiet(Uint8List pcm) {
+    final d = ByteData.sublistView(pcm);
+    var sum = 0.0;
+    var n = 0;
+    for (var i = 0; i + 1 < pcm.length; i += 8) {
+      final v = d.getInt16(i, Endian.little);
+      sum += v * v;
+      n++;
+    }
+    return n == 0 || sum / n < quietRms * quietRms;
+  }
 
   /// Âm thanh giữ lại trong app tối đa chừng này: cũ hơn thì bỏ (âm thanh trễ vài giây không còn ích cho hội thoại).
   /// Đang dùng âm thanh nhẹ (đường truyền yếu, gần hết sức): chỉ giữ 1 giây – giữ nhiều thì phải rất lâu mới gửi
@@ -716,7 +741,11 @@ class SonioxStream implements SttSource, SttTranslationSource {
       final item = _held.first;
       if (item is Uint8List) {
         final proc = _knownProc;
-        if (proc != null && _sessionSentMs - proc > maxInFlightMs + _extraHeldMs) break;
+        if (proc != null &&
+            _sessionSentMs - proc > (_isQuiet(item) ? maxInFlightQuietMs : maxInFlightMs) + _extraHeldMs &&
+            _nowMs() - _audioSentAtMs < probeEveryMs) {
+          break;
+        }
         _held.removeAt(0);
         _heldMs -= item.length ~/ 32;
         _addAudio(ws, item);
@@ -727,7 +756,8 @@ class SonioxStream implements SttSource, SttTranslationSource {
     }
     final limit = (lowBandwidth ? maxHeldLowMs : maxHeldMs) + _extraHeldMs;
     while (_heldMs > limit) {
-      final i = _held.indexWhere((x) => x is Uint8List);
+      var i = _held.indexWhere((x) => x is Uint8List && _isQuiet(x));
+      if (i < 0) i = _held.indexWhere((x) => x is Uint8List);
       if (i < 0) break;
       final old = _held.removeAt(i) as Uint8List;
       _heldMs -= old.length ~/ 32;
@@ -1389,6 +1419,7 @@ class SonioxStream implements SttSource, SttTranslationSource {
   void _addAudio(WebSocket ws, Uint8List pcm) {
     try {
       _sessionSentMs += pcm.length ~/ 32; // 16 kHz × 2 byte = 32 byte mỗi mili giây
+      _audioSentAtMs = _nowMs();
       final sink = _opusSinks[ws];
       if (sink != null) {
         sink.addPcm(pcm); // byte gửi đi được tính khi mã hóa xong

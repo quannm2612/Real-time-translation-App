@@ -1,4 +1,4 @@
-# KoVi Talk – Hướng dẫn cài đặt và sử dụng (bản 5.35)
+# KoVi Talk – Hướng dẫn cài đặt và sử dụng (bản 5.39)
 
 KoVi Talk dịch hội thoại trực tiếp Việt ↔ Hàn. Có hai cách dùng: **một điện thoại** đặt giữa hai người (mục 5.4), hoặc
 **hai điện thoại**, mỗi người đeo **một tai nghe Bluetooth**:
@@ -41,7 +41,7 @@ Hai máy nối với nhau qua Wi-Fi (Điểm phát di động của máy chủ),
 | 2 tai nghe Bluetooth có micro | Mỗi máy một tai nghe. Tai nghe phải hỗ trợ **gọi điện** (có micro). |
 | API key **Soniox** | Nhận dạng giọng nói. Tạo tại console.soniox.com. |
 | API key **Anthropic** (Claude), **OpenAI** (ChatGPT) và/hoặc **Google** (Gemini) | Dịch. Nên có hai hãng: một làm model chính, một làm dự phòng. Tạo tại console.anthropic.com / platform.openai.com / aistudio.google.com. Chọn "Soniox dịch thẳng" thì chỉ cần key Soniox (vẫn nên có một key khác làm dự phòng). |
-| File `KoVi_Talk_5.35.apk` | Tự dựng từ mã nguồn (xem mục 2.0). File APK không nằm trong repo. |
+| File `KoVi_Talk_5.39.apk` | Tự dựng từ mã nguồn (xem mục 2.0). File APK không nằm trong repo. |
 
 ---
 
@@ -63,7 +63,7 @@ File cài nằm ở `build/app/outputs/flutter-apk/app-release.apk`. Hoặc ch�
 
 ### Cách A – không cần cáp (dễ nhất)
 
-1. Gửi file `KoVi_Talk_5.35.apk` sang điện thoại: qua Zalo ("Cloud của tôi"), Google Drive, Quick Share, hoặc cắm
+1. Gửi file `KoVi_Talk_5.39.apk` sang điện thoại: qua Zalo ("Cloud của tôi"), Google Drive, Quick Share, hoặc cắm
    cáp USB rồi chép vào thư mục **Download**.
 2. Trên điện thoại mở **My Files / File của bạn** → **Tải về (Download)** → bấm vào file APK.
 3. Android hỏi "Cài đặt ứng dụng không rõ nguồn gốc" → **Cài đặt** → bật **Cho phép từ nguồn này** → quay lại →
@@ -79,7 +79,7 @@ chạy trên máy tính:
 
 ```powershell
 # Chạy trong thư mục project
-& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r "apk\KoVi_Talk_5.35.apk"
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r "apk\KoVi_Talk_5.39.apk"
 ```
 
 ### Nếu báo "Ứng dụng chưa được cài đặt" / "xung đột với gói hiện có"
@@ -246,7 +246,7 @@ ký.
 | Giữ màn hình sáng khi dịch | Bật (mặc định) khi đặt máy trên bàn để nhìn chữ. Tắt nếu để máy trong túi – app vẫn dịch khi khóa màn hình và đỡ tốn pin hơn. |
 | Tự nghỉ khi không ai nói | **Sau 5 phút** (mặc định). Đỡ tốn pin, dữ liệu và tiền Soniox; có người nói là tự chạy lại (câu đầu chậm 1–2 giây). |
 | Đọc ra loa điện thoại khi không có tai nghe | Tắt (mặc định) – tránh đọc to giữa đường và tiếng vọng. |
-| File từ khóa (glossary.csv) | Tùy chọn: thuật ngữ chuyên ngành, tên riêng (cột `ko`, `vi`, `ghi_chu`). Giúp nhận dạng và dịch đúng. Hay nói tên địa danh Hàn thì nạp file mẫu `tu_khoa_dia_danh.csv` (file mới thay file cũ). |
+| File từ khóa (glossary.csv) | Tùy chọn: thuật ngữ chuyên ngành, tên riêng (cột `ko`, `vi`, `ghi_chu`). Giúp nhận dạng và dịch đúng. Địa danh phổ biến ở Hàn và Việt Nam đã có sẵn từ bản 5.38, chỉ cần thêm từ riêng của mình. |
 
 Bấm **Lưu cài đặt**. Màn hình **Hai điện thoại → Máy chủ** có dấu ✓ xanh ở API key và Điểm phát di động là đủ.
 
@@ -270,6 +270,15 @@ Bấm **Lưu cài đặt**. Màn hình **Hai điện thoại → Máy chủ** c�
    - Máy nào còn bản cũ hơn 5.33 thì không nối được với bản mới; nên cài cùng một bản cho cả hai máy.
    - Từ bản 5.35, Wi-Fi giữa hai máy khựng vài giây rồi nối lại thì lời máy khách nói trong lúc đó (tối đa 12 giây cuối) được
      gửi bù và dịch muộn vài giây. Cần 5.35 trên cả hai máy.
+   - Từ bản 5.37 (máy khách Android 13 trở lên): đã bấm "Kết nối" một lần với điểm phát này thì các lần sau máy khách **tự nối lại**
+     khi điểm phát có lại, kể cả khi tắt màn hình. Trong phiên, máy khách luôn được kéo về điểm phát của máy chủ.
+   - Từ bản 5.36, máy khách mất kết nối thì bấm **"Nối lại"**, không cần quét mã. Nếu máy khách đã nhảy sang Wi-Fi khác, app xin
+     Android chuyển về điểm phát của máy chủ: lần đầu bấm "Kết nối" trên hộp thoại, những lần sau thường không hỏi nữa. Trong
+     lúc đó app khác trên máy khách có thể không có internet; kết thúc phiên thì máy về Wi-Fi bình thường.
+   - Trên máy chủ, đừng bật Wi-Fi trong lúc dùng: nhiều máy bật Wi-Fi là tắt luôn Điểm phát. Muốn đổi chế độ tối thì đổi trước
+     khi bắt đầu phiên.
+   - Hai máy cùng tài khoản Samsung: có thể bật "Điểm truy cập tự động" (Auto Hotspot) trên máy chủ, rồi trên máy khách bấm tên
+     điện thoại trong danh sách Wi-Fi để vào điểm phát.
 4. Trong khoảng 10 giây cả hai máy hiện **Đã kết nối**. Bắt đầu nói chuyện.
 
 ### 5.2. Trong lúc nói

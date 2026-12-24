@@ -179,7 +179,7 @@ void main() {
     /// lại giữ trong hàng chờ; rồi "chốt câu" (đi sau âm thanh đang giữ).
     Future<void> fill(SonioxStream stt) async {
       for (var k = 0; k < 30; k++) {
-        stt.sendAudio(Uint8List(3200)); // 100 ms
+        stt.sendAudio(Uint8List(3200)..fillRange(0, 3200, 0x20)); // 100 ms có tiếng (im lặng được gửi trước nhiều hơn, 5.36)
       }
       stt.finalize();
     }

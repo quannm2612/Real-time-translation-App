@@ -303,7 +303,8 @@ class _SessionScreenState extends State<SessionScreen> {
   Widget _connectionNotice(bool hasConversation) {
     final isError = _errorStates.contains(s.state);
     final actions = <NoticeAction>[
-      if (!s.isHost) NoticeAction(tr('Quét lại mã', 'QR 다시 스캔'), _rescan, primary: true),
+      if (!s.isHost) NoticeAction(tr('Quét lại mã', 'QR 다시 스캔'), _rescan),
+      if (!s.isHost) NoticeAction(tr('Nối lại', '다시 연결'), s.reconnect, primary: true),
       if (s.isHost && s.state == 'hotspot_failed') NoticeAction(tr('Thử lại', '다시 시도'), s.retryHotspot, primary: true),
       if (s.isHost && s.state == 'tether_off') NoticeAction(tr('Bật điểm phát', '핫스팟 켜기'), s.openTetherSettings, primary: true),
       if (s.isHost && s.pairing != null && hasConversation) NoticeAction(tr('Hiện mã QR', 'QR 코드 보기'), _openQrSheet),
@@ -314,7 +315,12 @@ class _SessionScreenState extends State<SessionScreen> {
         level: isError ? NoticeLevel.error : NoticeLevel.warning,
         icon: isError ? Icons.wifi_off_rounded : Icons.sync_rounded,
         title: _stateLabel,
-        body: s.message == null ? null : loc(s.message!),
+        body: [
+          if (s.message != null) loc(s.message!),
+          if (s.isHost && s.state == 'tether_off')
+            tr('Hai máy cùng tài khoản Samsung: có thể bấm tên điện thoại này ở mục Auto Hotspot trong Wi-Fi của máy kia.',
+                '두 기기가 같은 삼성 계정이면 상대 기기의 Wi-Fi 목록 "자동 핫스팟"에서 이 휴대폰을 눌러도 돼요.'),
+        ].join('\n'),
         actions: actions,
       ),
     );
@@ -352,9 +358,12 @@ class _SessionScreenState extends State<SessionScreen> {
             level: NoticeLevel.warning,
             icon: Icons.wifi_find,
             title: tr('Wi-Fi của máy chủ: ${s.pairing?.ssid ?? ''}', '호스트 Wi-Fi: ${s.pairing?.ssid ?? ''}'),
-            body: tr('Chưa tự vào được: lưu mạng này hoặc chọn tay trong cài đặt Wi-Fi.', '자동으로 연결되지 않으면 Wi-Fi를 저장하거나 직접 선택하세요.'),
+            body: s.hostWifiSaved
+                ? tr('Mạng này đã lưu. Bấm "Nối lại" ở trên, hoặc chọn tay trong cài đặt Wi-Fi.',
+                    '이미 저장된 네트워크예요. 위의 "다시 연결"을 누르거나 Wi-Fi 설정에서 직접 선택하세요.')
+                : tr('Chưa tự vào được: lưu mạng này hoặc chọn tay trong cài đặt Wi-Fi.', '자동으로 연결되지 않으면 Wi-Fi를 저장하거나 직접 선택하세요.'),
             actions: [
-              NoticeAction(tr('Lưu Wi-Fi', 'Wi-Fi 저장'), s.saveHostWifi, primary: true),
+              if (!s.hostWifiSaved) NoticeAction(tr('Lưu Wi-Fi', 'Wi-Fi 저장'), s.saveHostWifi, primary: true),
               NoticeAction(tr('Cài đặt Wi-Fi', 'Wi-Fi 설정'), () => NativeBridge.openWifiSettings()),
             ],
           ),

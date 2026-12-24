@@ -337,6 +337,16 @@ class NativeBridge {
   /// Máy khách đang ở trong Wi-Fi nhưng không thấy máy chủ: nhờ Android tiếp tục dò điểm phát.
   static Future<void> wifiSearch(bool on) => _method.invokeMethod<void>('wifiSearch', on);
 
+  /// Máy khách đang ở Wi-Fi khác / chưa có Wi-Fi: xin Android chuyển sang điểm phát của máy chủ (lần đầu Android hỏi).
+  /// true = đã xin; kết quả tới qua sự kiện {type: host_join, state: joined | unavailable}.
+  static Future<bool> wifiJoinHost(String ssid, String? passphrase, String security) async =>
+      (await _method.invokeMethod<bool>(
+          'wifiJoinHost', {'ssid': ssid, 'passphrase': passphrase, 'security': security})) ??
+      false;
+
+  /// Thôi chờ [wifiJoinHost] (đã nối được bằng cách khác).
+  static Future<void> wifiCancelJoinHost() => _method.invokeMethod<void>('wifiCancelJoinHost');
+
   /// Máy khách: hộp thoại "Lưu mạng Wi-Fi này?" của Android 11+. Lưu xong Android tự nối lại mãi về sau.
   /// Trả về 'saved' | 'rejected' | 'unsupported' (Android 10) | 'no_screen'.
   static Future<String> wifiSave(String ssid, String? passphrase, String security) async =>

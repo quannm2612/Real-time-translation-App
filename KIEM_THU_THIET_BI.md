@@ -1,4 +1,4 @@
-# Kiểm thử KoVi Talk trên máy thật (bản 5.35)
+# Kiểm thử KoVi Talk trên máy thật (bản 5.39)
 
 Máy chủ = điện thoại Samsung có SIM (của bạn). Máy khách = máy Samsung còn lại (không cần SIM).
 Cách nối mặc định từ bản 5.7: **Điểm phát di động** của máy chủ (xem mục 0b).
@@ -66,6 +66,18 @@ Phần lớn lỗi "tự nhiên ngừng dịch" trên Samsung là do các cài �
 | 1.30 | (5.34) Một máy, tự động, model chính Soniox, ngồi chỗ nhiều gió / ồn 5 phút | Nếu một câu bị lặp dồn dập thì nhật ký có "bị kẹt, lặp câu … → mở phiên mới" và app nghe lại bình thường. Gửi nhật ký |
 | 1.31 | (5.35) Cả hai máy 5.35. Máy khách đang nói liền một câu dài, tắt Wi-Fi máy khách 5 giây rồi bật lại, vẫn nói tiếp | Sau khi nối lại, câu nói trong lúc tắt vẫn ra chữ và được dịch (muộn vài giây), không bị lặp. Nhật ký máy khách có "Gửi bù … giây", máy chủ có "Máy khách gửi bù". Gửi nhật ký hai máy |
 | 1.32 | (5.35) Máy khách cầm máy đi xa dần / qua góc tường đến khi khựng, đứng nói một câu rồi quay lại | Như trên; nếu rớt lâu hơn 12 giây thì nhật ký ghi thêm "mất hẳn … giây đầu" |
+| 1.33 | (5.36) Quan trọng nhất. Máy khách có lưu một Wi-Fi khác có internet. Đang nối thì tắt Điểm phát trên máy chủ, chờ máy khách nhảy sang Wi-Fi kia, bật lại Điểm phát; để app máy khách trên màn hình | Khoảng 8 giây sau app tự xin chuyển mạng; lần đầu bấm "Kết nối", rồi hai máy nối lại, không quét mã. Nhật ký máy khách: "Xin Android chuyển sang Wi-Fi", "Đã chuyển sang Wi-Fi của máy chủ" |
+| 1.34 | (5.36) Làm lại 1.33 lần thứ hai | Android không hỏi nữa, tự nối lại |
+| 1.35 | (5.36) Như 1.33 nhưng bấm Hủy trên hộp thoại, rồi bấm "Nối lại" | Bấm Hủy thì app không tự hỏi nữa (từ 5.37: nếu đã từng đồng ý thì sau lần Hủy thứ hai); bấm "Nối lại" thì hỏi ngay |
+| 1.36 | (5.36) Bắt đầu phiên, không nói gì 30 giây, rồi nói một câu; làm 3 lần | Đủ chữ đầu câu, không báo "Sóng yếu". Nhật ký máy chủ không có "Mạng gửi lên chậm" khi 4G/5G tốt |
+| 1.37 | (5.36) Máy chủ: đang nối thì đổi chế độ tối; lần khác thì bật Wi-Fi | Đổi chế độ tối: nếu rớt thì tự nối lại, nhật ký có "vừa đổi chế độ sáng / tối". Bật Wi-Fi làm tắt điểm phát: máy chủ nhắc tắt Wi-Fi rồi bật lại Điểm phát |
+| 1.38 | (5.37) Quan trọng nhất. Đang nối thì **tắt màn hình máy khách**, tắt Điểm phát trên máy chủ 30 giây rồi bật lại, không chạm vào máy khách | Trong khoảng 15 giây sau khi bật lại, hai máy tự nối. Nhật ký máy khách: "Xin Android chuyển sang Wi-Fi … app đang chạy nền", không có "Bấm Nối lại" |
+| 1.39 | (5.37) Như 1.38 nhưng máy khách đang mở app khác; lần khác thì tắt điểm phát 3 phút | Tự nối lại, không có hộp thoại nào bật lên |
+| 1.40 | (5.37) Đang nối thì đổi chế độ tối trên máy chủ, không chạm vào máy khách | Nếu rớt thì tự nối lại trong khoảng 30 giây |
+| 1.41 | (5.38) Hai tai nghe để gần nhau, một người nói 5 câu tiếng Hàn rồi 5 câu tiếng Việt | Mỗi câu chỉ hiện và đọc một lần. Nhật ký máy chủ có "Một tiếng nói lọt vào cả hai micro" |
+| 1.42 | (5.38) Hai người ngồi đối diện, cố ý nói cùng lúc 5 lần, và đáp "ừ" / "네" thật nhanh | Không câu nào bị mất. Mất câu thì gửi nhật ký máy chủ |
+| 1.43 | (5.38) Nói "Mai 7 giờ anh đi từ Daecheon lên Seoul" 3 lần | Đủ tên Daecheon và Seoul |
+| 1.44 | (5.39) Máy chủ nói 5 câu hẳn bằng tiếng Anh và 5 câu Việt chêm tiếng Anh, máy khách ngồi đối diện im lặng | Câu nào cũng được dịch và đọc ở máy khách |
 
 ## 2. Từ phía app / người dùng
 

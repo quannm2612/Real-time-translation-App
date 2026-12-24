@@ -49,7 +49,9 @@ class FakeNative {
   Map<String, Object?> health = {'level': 80, 'charging': false, 'temp_c': 30.0, 'thermal': 0};
   final String dir;
 
-  FakeNative(this.dir);
+  FakeNative(this.dir) {
+    currentGateway = null;
+  }
 
   int count(String m) => log.where((e) => e == m).length;
 
@@ -59,6 +61,9 @@ class FakeNative {
   /// Tham số lần gọi gần nhất của mỗi lệnh; trả lời của wifiInfo (null = không có số đo)
   final Map<String, Object?> lastArgs = {};
   Map<String, Object?>? wifi;
+
+  /// Wi-Fi máy khách đang nối (cổng mạng): theo dõi lại (wifiWatch) thì Android báo "available" lại ngay như máy thật.
+  static String? currentGateway;
 
   Future<Object?> handle(String method, Object? args) async {
     final d = delays[method];
@@ -103,6 +108,10 @@ class FakeNative {
         return null;
       case 'ttsSetVoice':
         return true;
+      case 'wifiWatch':
+        final g = currentGateway;
+        if (g != null) scheduleMicrotask(() => FakePlatform.emit('kovi/wifi_events', {'type': 'wifi', 'state': 'available', 'gateway': g}));
+        return null;
       case 'serviceStart':
         return true;
       case 'serviceMode':
@@ -132,8 +141,11 @@ class FakeNative {
       };
 }
 
-void wifiEvent(String state, {String? gateway}) =>
-    FakePlatform.emit('kovi/wifi_events', {'type': 'wifi', 'state': state, 'gateway': gateway});
+void wifiEvent(String state, {String? gateway}) {
+  if (state == 'available') FakeNative.currentGateway = gateway ?? FakeNative.currentGateway;
+  if (state == 'lost') FakeNative.currentGateway = null;
+  FakePlatform.emit('kovi/wifi_events', {'type': 'wifi', 'state': state, 'gateway': gateway});
+}
 
 late FakeNative native;
 

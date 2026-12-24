@@ -16,8 +16,8 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-# Giữ khớp với appVersion trong lib/version.dart (5.35 → 5.35.0+535).
-version: 5.35.0+535
+# Giữ khớp với appVersion trong lib/version.dart (5.39 → 5.39.0+539).
+version: 5.39.0+539
 
 environment:
   sdk: ^3.14.0

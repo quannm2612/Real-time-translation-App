@@ -213,6 +213,17 @@ class KoviApp : Application() {
                     wifiLink.watchWifi(call.arguments as? String)
                     result.success(null)
                 }
+                "wifiJoinHost" -> result.success(
+                    wifiLink.joinHost(
+                        call.argument<String>("ssid") ?: "",
+                        call.argument<String>("passphrase"),
+                        call.argument<String>("security") ?: "wpa2",
+                    ),
+                )
+                "wifiCancelJoinHost" -> {
+                    wifiLink.cancelJoinHost()
+                    result.success(null)
+                }
                 "wifiSearch" -> {
                     wifiLink.setSearching(call.arguments as? Boolean == true)
                     result.success(null)

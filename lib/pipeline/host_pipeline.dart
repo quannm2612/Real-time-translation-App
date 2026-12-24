@@ -15,13 +15,14 @@ library;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math' show max;
+import 'dart:math' show max, min;
 import 'dart:typed_data';
 
 import 'package:translator_core/translator_core.dart';
 
 import '../link/protocol.dart' show pcmLevel;
 import '../settings/app_settings.dart';
+import '../stt/builtin_terms.dart';
 import '../stt/soniox.dart';
 import '../stt/stt_source.dart';
 import '../translation/conversation_prompt.dart';
@@ -176,6 +177,16 @@ class HostPipeline {
   static const double crosstalkMargin = 0.1;
   static const double echoSimilarity = 0.6;
 
+  /// Hai câu ở hai micro dừng cách nhau không quá chừng này (và bắt đầu cách nhau không quá [sameSpeechStartMs]) là
+  /// cùng một tiếng nói lọt vào cả hai. Máy thật 24/12: 18/20 câu của máy khách là như vậy, hầu hết lệch
+  /// dưới 0,45 giây. Rộng hơn thì câu đáp rất nhanh ("OK") bị bỏ oan.
+  static int sameSpeechMs = 500;
+  static int sameSpeechStartMs = 1500;
+  static const double foreignLouderMargin = 0.05;
+
+  /// Các câu vừa nghe được ở mỗi micro (để tìm câu trùng ở micro kia).
+  final Map<String, List<_Heard>> _heard = {'host': [], 'guest': []};
+
   Set<String> _accepted(String speaker) =>
       settings.recognizeEnglish ? acceptedLanguages[speaker]! : {ownLanguageOf[speaker]!};
 
@@ -257,7 +268,7 @@ class HostPipeline {
     final ladder = buildSonioxRequestLadder(
       languageHints: hints,
       endpointPreset: settings.endpointPreset,
-      contextTerms: glossary?.sttTerms([own, other]) ?? const [],
+      contextTerms: withBuiltinPlaces(glossary?.sttTerms([own, other]) ?? const []),
       koreanRegister: settings.koreanRegister,
       vietnameseAddress: settings.vietnameseAddress,
       translation: settings.sonioxTranslates ? sonioxTranslationConfig(target: autoLanguage ? null : other) : null,
@@ -468,6 +479,61 @@ class HostPipeline {
     return null;
   }
 
+  /// Quy tắc 3 – một tiếng nói lọt vào cả hai micro: chỉ giữ một câu. Trước 5.38 cả hai cùng được dịch và đọc, câu ở
+  /// micro nghe lọt còn hay sai hẳn ("안녕하세요" → "I know I see you").
+  /// - Nhỏ hơn rõ rệt (6 dB) → câu lọt. Hai câu rất ngắn, mỗi người nói tiếng của mình ("Ừ" / "네") thì giữ cả hai.
+  /// - To ngang nhau (tiếng Anh không to hơn 3 dB): giữ câu đúng tiếng của người dùng micro đó, bỏ câu tiếng Anh; hoặc một trong hai câu giống nhau.
+  /// - Còn lại (hai người thật sự nói cùng lúc) → giữ cả hai.
+  /// Trả về true nếu bỏ câu mới [c]; câu cũ ở micro kia thua thì được rút lại (thường chưa dịch xong).
+  bool _dropDuplicate(Caption c, CompletedSentence s, String speaker) {
+    final me = _Heard(((s.timestamp - s.durationS) * 1000).round(), (s.speechEndTime * 1000).round(), _isShort(s), c);
+    final mine = _heard[speaker]!..add(me);
+    if (mine.length > 6) mine.removeAt(0);
+    final other = speaker == 'host' ? 'guest' : 'host';
+    for (final o in _heard[other]!.reversed) {
+      if (o.caption.ignored || (o.end - me.end).abs() > sameSpeechMs || (o.start - me.start).abs() > sameSpeechStartMs) {
+        continue;
+      }
+      final from = min(o.start, me.start) - 800;
+      final to = max(o.end, me.end);
+      final a = _meanLevel(speaker, from, to);
+      final b = _meanLevel(other, from, to);
+      final louder = a == null || b == null ? 0.0 : a - b;
+      final own = s.language == ownLanguageOf[speaker];
+      final otherOwn = o.caption.sourceLang == ownLanguageOf[other];
+      final bool dropMe;
+      if (own && otherOwn) {
+        if (louder.abs() <= crosstalkMargin || (me.short && o.short)) continue;
+        dropMe = louder < 0;
+      } else if (louder.abs() > crosstalkMargin) {
+        dropMe = louder < 0;
+      } else if (own != otherOwn) {
+        // Người dùng cũng hay nói hẳn bằng tiếng Anh: micro nghe tiếng Anh to hơn (3 dB) thì đó là người nói thật, câu
+        // tiếng Hàn / Việt ở micro kia mới là nghe nhầm.
+        final foreignLouder = own ? -louder : louder;
+        dropMe = foreignLouder > foreignLouderMargin ? own : !own;
+      } else if (textSimilarity(s.text, o.caption.sourceText) >= echoSimilarity) {
+        dropMe = louder <= 0;
+      } else {
+        continue;
+      }
+      final tooLate = !dropMe && o.caption.isFinal; // câu kia đã dịch xong, có thể đang đọc: không rút được nữa
+      if (tooLate && !own) return true; // đã đọc một câu rồi, đừng đọc thêm câu nghe nhầm
+      if (tooLate) continue;
+      onEvent?.call('Một tiếng nói lọt vào cả hai micro → bỏ câu ở micro '
+          '${(dropMe ? speaker : other) == 'host' ? 'Tôi' : 'Đối tác'} (chênh ${(louder.abs() * 60).round()} dB)');
+      if (dropMe) return true;
+      _queue.remove(o.caption);
+      o.caption
+        ..ignored = true
+        ..ignoreReason = 'crosstalk'
+        ..isFinal = true;
+      _publish(o.caption, force: true);
+      return false;
+    }
+    return false;
+  }
+
   // ---------------------------------------------------------------- câu → dịch
 
   void _onSentence(CompletedSentence s, String speaker, String own) {
@@ -484,7 +550,8 @@ class HostPipeline {
       speechEndMs: (s.speechEndTime * 1000).round(),
       flags: [if (s.isFallbackSplit) 'incomplete'],
     );
-    final reason = _ignoreReason(s, speaker);
+    var reason = _ignoreReason(s, speaker);
+    if (reason == null && !sharedPhone && !autoLanguage && _dropDuplicate(caption, s, speaker)) reason = 'crosstalk';
     // Soniox dịch thẳng: câu nào cũng "nhận" phần chữ dịch của nó (câu bỏ qua cũng nhận, để chữ dịch không bị gán
     // nhầm sang câu sau)
     final collector = _collectors['$micOf|${targetLanguageOf[speaker]}'];
@@ -555,11 +622,11 @@ class HostPipeline {
     try {
       text = await claim;
     } catch (_) {}
-    if (_stopped) return true;
+    if (_stopped || c.ignored) return true;
     final problem = text == null ? 'Soniox không trả bản dịch' : suspiciousTranslation(c.sourceText, text, c.targetLang!);
     if (problem == null) {
       c
-        ..translatedText = text!
+        ..translatedText = localThousands(text!, c.sourceText, c.targetLang!)
         ..modelName = 'Soniox'
         ..firstTokenMs = _nowMs() - started;
       _checkNumbers(c);
@@ -615,25 +682,29 @@ class HostPipeline {
       final r = await router.translate(
         message,
         onPartial: (text, model) {
-          c.translatedText = text;
+          if (c.ignored) return;
+          c.translatedText = localThousands(text, c.sourceText, c.targetLang!);
           c.modelName = model;
           _publish(c);
         },
         validate: (text) =>
             suspiciousTranslation(c.sourceText, text, c.targetLang!, withContext: context.isNotEmpty),
       );
+      if (c.ignored) return; // trong lúc dịch mới biết là tiếng người kia lọt vào micro
       c
-        ..translatedText = r.text
+        ..translatedText = localThousands(r.text, c.sourceText, c.targetLang!)
         ..modelName = r.modelName
         ..usedFallback = r.usedFallback || viaSoniox
         ..firstTokenMs = r.firstTokenMs;
       if (r.truncated) c.flags.add('truncated');
       _checkNumbers(c);
     } on TranslationError catch (e) {
+      if (c.ignored) return;
       c.flags.add('translation_error');
       c.error = e.message;
       if (!e.fatal) _retryable.add(c.id);
     } catch (e) {
+      if (c.ignored) return;
       c.flags.add('translation_error');
       c.error = '$e';
     }
@@ -1120,4 +1191,14 @@ class _Playback {
   int? endMs;
   final String text;
   _Playback(this.startMs, this.text);
+}
+
+/// Một câu vừa nghe được ở một micro.
+class _Heard {
+  final int start;
+  final int end;
+  final bool short;
+  final Caption caption;
+
+  const _Heard(this.start, this.end, this.short, this.caption);
 }

@@ -812,7 +812,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           color: _glossaryCount == 0 ? cs.onSurfaceVariant : KoviColors.of(context).success),
                       const SizedBox(width: Gap.sm),
                       Expanded(
-                        child: Text(_glossaryCount == 0 ? tr('Chưa có từ khóa', '용어 없음') : tr('Đang dùng $_glossaryCount từ khóa', '용어 $_glossaryCount개 사용 중'),
+                        child: Text(_glossaryCount == 0 ? tr('Có sẵn địa danh Hàn – Việt. Chưa thêm từ khóa riêng', '한국·베트남 지명 기본 포함. 추가한 용어 없음') : tr('Đang dùng $_glossaryCount từ khóa', '용어 $_glossaryCount개 사용 중'),
                             style: const TextStyle(fontWeight: FontWeight.w600)),
                       ),
                     ],
