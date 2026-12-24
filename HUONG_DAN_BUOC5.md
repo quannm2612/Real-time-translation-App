@@ -378,7 +378,19 @@ và việc máy chủ phải làm, kể cả lúc tắt màn hình.
 | Nói nhỏ – số từ khác bản nói to không nén /133 | 32–33 | 39–40 | 29–32 |
 | Tiếng Hàn nói nhỏ (giọng máy, 25 câu) – lỗi ký tự | 2,3% | 2,3% | 2,3% |
 
-  Bản đối chiếu cũng do máy nghe nên chỉ dùng để so ba cột với nhau. Chưa thử giọng Hàn thật nói nhỏ.
+  Bản đối chiếu cũng do máy nghe nên chỉ dùng để so ba cột với nhau.
+- **Đo lại 24/12 bằng giọng người thật có người chép chữ**, nén bằng bộ mã hóa thật của Android (tool/emulator_crash_test/encode_main.dart),
+  Soniox thật, mỗi kiểu 2 lượt. "Nhỏ" là cùng đoạn đó giảm 20 dB, thêm ồn nền:
+
+| Đoạn thử | Không nén | Opus 64 kbps |
+|---|---:|---:|
+| Tiếng Việt (8 người miền Nam trả lời phỏng vấn, 122 giây) – sai số từ /427 | 44, 44 | 43, 43 |
+| Tiếng Việt, nhỏ | 46, 44 | 44, 42 |
+| Tiếng Hàn (video nói về mỹ phẩm, 118 giây) – sai số chữ /629 | 32, 29 | 32, 29 |
+| Tiếng Hàn, nhỏ | 34, 32 | 33, 33 |
+
+  Phần lớn chỗ "sai" tiếng Việt là tiếng đệm (á, ờ, nó nó) mà người chép bỏ qua: không tính chúng thì còn 7–8%. Âm thanh gốc: ViMD
+  (nguyendv02/ViMD_Dataset, chỉ dùng phi thương mại) và mẫu công khai của Nexdata, để trên máy, không đưa vào repo.
 - **Bớt việc chạy ngầm:** hẹn giờ chốt câu (20 lần/giây mỗi micro) chỉ chạy khi có câu dở; màn hình tắt thì không cập nhật giao
   diện dày, đọc đường âm thanh 3 giây một lần; luồng phát không tự dậy 10 lần/giây.
 - **Đo điện:** nhật ký có dòng "Điện đang dùng: màn hình tắt, đang dịch, nén, dữ liệu di động ~… mA (… W)" mỗi 5 phút và "Điện cả
