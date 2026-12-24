@@ -72,10 +72,10 @@ class NativeOpusEncoder implements OpusEncoder {
   NativeOpusEncoder._(this.id);
 
   /// null = máy không có bộ mã hóa Opus.
-  static Future<OpusEncoder?> create() async {
+  static Future<OpusEncoder?> create(int bitrate) async {
     final e = NativeOpusEncoder._(_next++);
     try {
-      return await NativeBridge.opusOpen(e.id) ? e : null;
+      return await NativeBridge.opusOpen(e.id, bitrate: bitrate) ? e : null;
     } catch (_) {
       return null;
     }
@@ -181,7 +181,7 @@ class NativeBridge {
   static Future<String?> abnormalExit() => _method.invokeMethod<String>('abnormalExit');
   static Future<void> ackAbnormalExit() => _method.invokeMethod<void>('ackAbnormalExit');
 
-  /// Pin / nhiệt độ: {level, charging, temp_c, thermal}.
+  /// Pin / nhiệt độ: {level, charging, temp_c, thermal, volt_mv, current, screen_on}.
   static Future<Map<Object?, Object?>?> deviceHealth() => _method.invokeMethod<Map<Object?, Object?>>('deviceHealth');
 
   /// App đã được bỏ khỏi "tối ưu pin" chưa (Samsung hay cho app chạy nền lâu "ngủ" → phiên dịch bị tắt).

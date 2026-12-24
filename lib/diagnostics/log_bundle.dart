@@ -1,4 +1,4 @@
-/// Gộp nhật ký của MỘT phiên thành một file chữ để người dùng gửi cho người hỗ trợ (Zalo, Gmail, KakaoTalk…).
+/// Gộp nhật ký của MỘT phiên, hoặc mọi phiên trong một khoảng ngày, thành một file chữ để người dùng gửi cho người hỗ trợ (Zalo, Gmail, KakaoTalk…).
 ///
 /// Gồm: thông tin máy + cài đặt (không có API key / mật khẩu), trạng thái phiên đang chạy, nhật ký sự kiện của phiên
 /// được chọn (mặc định phiên gần nhất), lý do Android đã tắt app / crash Kotlin / lỗi Dart xảy ra trong phiên đó,
@@ -28,11 +28,16 @@ class LogBundleOptions {
   /// Phiên cần gửi (tên file su_kien_…); null = phiên gần nhất
   final String? sessionFile;
 
+  /// Gửi mọi phiên trong những ngày [fromDay]…[toDay] (tính cả hai đầu; [toDay] null = một ngày) thay vì một phiên.
+  final DateTime? fromDay;
+  final DateTime? toDay;
+
   /// Chuỗi bí mật khác cần che (ví dụ mật khẩu Wi-Fi của máy chủ mà máy khách nhận qua mã QR)
   final List<String> extraSecrets;
 
   /// Giới hạn kích thước file (byte) – app nhắn tin thường nhận tới vài chục MB, giữ nhỏ cho dễ gửi.
-  final int maxBytes;
+  /// null = 4 MB cho một phiên, 20 MB cho khoảng ngày.
+  final int? maxBytes;
 
   const LogBundleOptions({
     required this.logDir,
@@ -46,7 +51,9 @@ class LogBundleOptions {
     this.now,
     this.sessionFile,
     this.extraSecrets = const [],
-    this.maxBytes = 4 * 1024 * 1024,
+    this.fromDay,
+    this.toDay,
+    this.maxBytes,
   });
 }
 
@@ -174,7 +181,7 @@ String settingsSummary(AppSettings s) {
     'Chốt câu: ${s.endpointPreset} · văn phong Hàn: ${s.koreanRegister} · chờ chữ đầu: ${s.firstTokenTimeoutS} giây',
     'Dịch: suy nghĩ ${s.thinkingMode} · ngữ cảnh: ${s.useContext ? 'bật' : 'tắt'} · xưng hô: ${s.vietnameseAddress}',
     'Đọc: tốc độ ${s.ttsRate} · đọc ra loa khi không tai nghe: ${s.speakWithoutHeadset} · nhận tiếng Anh: ${s.recognizeEnglish}',
-    'Giữ màn hình sáng: ${s.keepScreenOn} · tự nghỉ sau: ${s.autoSleepMin == 0 ? 'không' : '${s.autoSleepMin} phút'}',
+    'Giữ màn hình sáng: ${s.keepScreenOn} · tự nghỉ sau: ${s.autoSleepMin == 0 ? 'không' : '${s.autoSleepMin} phút'} · nén âm thanh: ${s.compressAudio ? 'bật' : 'tắt'}',
   ].join('\n');
 }
 
@@ -210,24 +217,49 @@ Future<File> buildLogBundle(LogBundleOptions o) async {
       if (!o.includeConversation) '\n(Không kèm nội dung hội thoại.)',
     ].join('\n'),
   ));
-  // MỘT phiên (mặc định phiên gần nhất): file gửi đi ngắn, chỉ có đúng lúc xảy ra lỗi.
   final sessions = listSessionLogs(o.logDir);
+  final ranged = o.fromDay != null;
+  final firstDay = dayOf(o.fromDay ?? now), lastDay = dayOf(o.toDay ?? firstDay);
+  final days = '${_two(firstDay.day)}/${_two(firstDay.month)}'
+      '${lastDay == firstDay ? '' : ' đến ${_two(lastDay.day)}/${_two(lastDay.month)}'}';
+  // MỘT phiên (mặc định phiên gần nhất): file gửi đi ngắn, chỉ có đúng lúc xảy ra lỗi.
   final idx = o.sessionFile == null ? 0 : sessions.indexWhere((s) => s.name == o.sessionFile);
-  final chosen = sessions.isEmpty ? null : sessions[idx < 0 ? 0 : idx];
-  final chosenIdx = chosen == null ? -1 : sessions.indexOf(chosen);
-  final from = chosen?.start;
+  // Mới nhất trước: file quá lớn thì phần bị bỏ là phiên cũ nhất
+  final picked = ranged
+      ? sessionsInDays(sessions, firstDay, lastDay)
+      : [if (sessions.isNotEmpty) sessions[idx < 0 ? 0 : idx]];
   // Phiên kết thúc ở đâu: lúc phiên sau bắt đầu (app bị tắt giữa phiên thì Android ghi lý do lúc mở lại app)
-  final DateTime? to = chosenIdx > 0 ? sessions[chosenIdx - 1].start : null;
+  DateTime? endOf(SessionLog s) {
+    final i = sessions.indexOf(s);
+    return i > 0 ? sessions[i - 1].start : null;
+  }
+
+  DateTime? from = picked.isEmpty ? null : picked.last.start;
+  DateTime? to = picked.isEmpty ? null : endOf(picked.first);
+  if (ranged) {
+    // Cả lỗi xảy ra lúc không có phiên nào chạy; phiên qua nửa đêm thì lấy trọn phiên
+    final nextDay = dayOf(lastDay, 1);
+    if (from == null || from.isAfter(firstDay)) from = firstDay;
+    if (picked.isEmpty || picked.first.end.isBefore(nextDay)) to = nextDay;
+  }
+  final where = ranged ? ' ngày $days' : (from == null ? '' : ' trong phiên này');
   bool inWindow(DateTime? t) => from == null || (t != null && !t.isBefore(from) && (to == null || t.isBefore(to)));
 
-  if (chosenIdx == 0 && (o.sessionSnapshot ?? '').isNotEmpty) {
+  if (picked.isNotEmpty && identical(picked.first, sessions.first) && (o.sessionSnapshot ?? '').isNotEmpty) {
     sections.add(('Phiên đang chạy (lúc tạo file)', o.sessionSnapshot!));
   }
 
-  sections.add((
-    chosen == null ? 'Nhật ký sự kiện' : 'Nhật ký sự kiện phiên ${chosen.label} (${chosen.name})',
-    chosen == null ? '(chưa có phiên nào)' : tailFile(chosen.events, 3000),
-  ));
+  if (ranged) {
+    sections.add((
+      'Gửi theo ngày: $days – ${picked.length} phiên, mới nhất trước',
+      picked.isEmpty ? '(không có phiên nào)' : picked.map((s) => '${s.label}  (${s.name})').join('\n'),
+    ));
+  } else if (picked.isEmpty) {
+    sections.add(('Nhật ký sự kiện', '(chưa có phiên nào)'));
+  }
+  void addEvents(SessionLog s) =>
+      sections.add(('Nhật ký sự kiện phiên ${s.label} (${s.name})', tailFile(s.events, 3000)));
+  if (!ranged && picked.isNotEmpty) addEvents(picked.first);
 
   final exitFile = File('${o.logDir}${Platform.pathSeparator}ly_do_app_tat.txt');
   if (exitFile.existsSync()) {
@@ -237,7 +269,7 @@ Future<File> buildLogBundle(LogBundleOptions o) async {
       final v = [for (var i = 1; i <= 6; i++) int.parse(m[i]!)];
       return inWindow(DateTime(v[0], v[1], v[2], v[3], v[4], v[5]));
     }).toList();
-    sections.add(('Lý do Android đã tắt app${from == null ? '' : ' trong phiên này'}',
+    sections.add(('Lý do Android đã tắt app$where',
         lines.isEmpty ? '(không có)' : lines.join('\n')));
   }
 
@@ -245,8 +277,8 @@ Future<File> buildLogBundle(LogBundleOptions o) async {
       .where((f) => inWindow(stampOf(_name(f)) ?? _mtime(f)))
       .toList();
   sections.add((
-    'Crash phía Android${from == null ? '' : ' trong phiên này'}',
-    crashes.isEmpty ? '(không có)' : crashes.take(5).map((f) => '--- ${_name(f)}\n${tailFile(f, 500)}').join('\n\n'),
+    'Crash phía Android$where',
+    crashes.isEmpty ? '(không có)' : crashes.take(ranged ? maxCrashFiles : 5).map((f) => '--- ${_name(f)}\n${tailFile(f, 500)}').join('\n\n'),
   ));
 
   final dartErr = File('${o.logDir}${Platform.pathSeparator}loi_app.txt');
@@ -257,53 +289,65 @@ Future<File> buildLogBundle(LogBundleOptions o) async {
       final t = DateTime.tryParse(e.trim().split(' ').first);
       return t == null || inWindow(t); // dòng hỏng (không đọc được giờ): cứ kèm, ít khi có
     }).toList();
-    sections.add(('Lỗi Dart${from == null ? '' : ' trong phiên này'}', entries.isEmpty ? '(không có)' : entries.join('\n\n')));
+    sections.add(('Lỗi Dart$where', entries.isEmpty ? '(không có)' : entries.join('\n\n')));
   }
 
   if ((o.logcat ?? '').isNotEmpty) {
     final (lines, dropped) = filterLogcat(o.logcat!, from: from, to: to);
     final shown = lines.length > 1500 ? lines.sublist(lines.length - 1500) : lines;
     sections.add((
-      'Logcat của app${from == null ? '' : ' trong phiên này'} (${shown.length} dòng; đã bỏ $dropped dòng hệ thống / ngoài phiên)',
+      'Logcat của app$where (${shown.length} dòng; đã bỏ $dropped dòng hệ thống / ngoài phiên)',
       shown.isEmpty ? '(không có – logcat chỉ còn của lần mở app hiện tại)' : shown.join('\n'),
     ));
   }
 
-  if (o.includeConversation) {
-    final files = from == null
+  void addConversation(SessionLog? s) {
+    // Nhiều phiên trong một file: ghi rõ hội thoại nào của phiên nào
+    final of = ranged ? 'phiên ${s!.label}' : 'phiên';
+    final files = s == null
         ? <File>[]
-        : companionFiles(o.logDir, from, to).where((f) => !_name(f).endsWith('.wav')).toList();
+        : companionFiles(o.logDir, s.start, endOf(s)).where((f) => !_name(f).startsWith('mau_')).toList();
     final md = files.where((f) => _name(f).startsWith('session_') && _name(f).endsWith('.md')).toList();
     // Bản .md chỉ được xuất lúc kết thúc phiên bình thường. Gửi nhật ký giữa phiên, hoặc phiên bị Android tắt /
     // app crash (máy thật 29/11 18:21: "Hội thoại (không có)" dù đã nói cả chục câu) → đọc từ .jsonl (ghi ngay từng câu).
     final jsonl = files.where((f) => _name(f).startsWith('session_') && _name(f).endsWith('.jsonl')).toList();
     if (md.isNotEmpty) {
-      sections.add(('Hội thoại của phiên (${_name(md.last)})', tailFile(md.last, 600)));
+      sections.add(('Hội thoại của $of (${_name(md.last)})', tailFile(md.last, 600)));
     } else if (jsonl.isNotEmpty) {
-      sections.add(('Hội thoại của phiên (${_name(jsonl.last)} – phiên chưa kết thúc bình thường)',
+      sections.add(('Hội thoại của $of (${_name(jsonl.last)} – phiên chưa kết thúc bình thường)',
           transcriptFromJsonl(jsonl.last)));
     } else {
-      sections.add(('Hội thoại của phiên (không có)', '(không có)'));
+      sections.add(('Hội thoại của $of (không có)', '(không có)'));
     }
     final metrics = files.where((f) => _name(f).startsWith('metrics_')).toList();
-    sections.add(('Độ trễ từng câu (${metrics.isEmpty ? 'không có' : _name(metrics.last)})',
+    sections.add(('Độ trễ từng câu${ranged ? ' $of' : ''} (${metrics.isEmpty ? 'không có' : _name(metrics.last)})',
         metrics.isEmpty ? '(không có)' : tailFile(metrics.last, 400)));
   }
 
+  if (ranged) {
+    for (final s in picked) {
+      addEvents(s);
+      if (o.includeConversation) addConversation(s);
+    }
+  } else if (o.includeConversation) {
+    addConversation(picked.isEmpty ? null : picked.first);
+  }
+
   sections.add((
-    'Các phiên còn lưu trên máy (${sessions.length}/$maxSessions, phiên cũ nhất tự xóa)',
+    'Các phiên còn lưu trên máy (${sessions.length} phiên; phiên cũ hơn $keepDays ngày tự xóa, luôn giữ ít nhất $minSessions phiên)',
     sessions.isEmpty
         ? (logDir.existsSync() ? '(chưa có)' : '(trống hoặc không đọc được: ${o.logDir})')
-        : sessions.map((s) => '${identical(s, chosen) ? '→ ' : '  '}${s.label}  (${s.name})').join('\n'),
+        : sessions.map((s) => '${picked.contains(s) ? '→ ' : '  '}${s.label}  (${s.name})').join('\n'),
   ));
 
+  final maxBytes = o.maxBytes ?? (ranged ? 20 : 4) * 1024 * 1024;
   final out = StringBuffer();
   var bytes = 0;
   for (final (title, body) in sections) {
     var text = '\n===== $title =====\n${maskSecrets(body, secrets)}\n';
     final size = utf8.encode(text).length;
-    if (bytes + size > o.maxBytes) {
-      final room = o.maxBytes - bytes - 200;
+    if (bytes + size > maxBytes) {
+      final room = maxBytes - bytes - 200;
       if (room <= 0) {
         out.write('\n===== $title =====\n(bỏ – file đã quá lớn)\n');
         continue;
@@ -323,7 +367,7 @@ Future<File> buildLogBundle(LogBundleOptions o) async {
       f.deleteSync();
     } catch (_) {}
   }
-  final file = File('${o.outDir}${Platform.pathSeparator}kovi_nhat_ky_${model}_${_stamp(now)}.txt');
+  final file = File('${o.outDir}${Platform.pathSeparator}kovi_nhat_ky_${model}_${ranged ? 'ngay_${days.replaceAll('/', '-').replaceAll(' đến ', '_den_')}_luc_' : ''}${_stamp(now)}.txt');
   await file.writeAsString(out.toString(), flush: true);
   return file;
 }

@@ -38,7 +38,7 @@ void main() {
       return true;
     };
     await loadUiLang(PlatformDispatcher.instance.locale.languageCode);
-    SonioxStream.opusFactory = NativeOpusEncoder.create; // âm thanh nhẹ bằng Opus 16 kHz (5.33)
+    SonioxStream.opusFactory = NativeOpusEncoder.create; // nén âm thanh bằng Opus 16 kHz
     runApp(const KoviApp());
   }, (error, stack) => unawaited(_recordError('zone', error, stack)));
 }

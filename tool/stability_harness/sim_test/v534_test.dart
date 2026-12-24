@@ -156,7 +156,7 @@ void main() {
 
     test('dừng phiên Opus: đủ âm thanh, phần còn trong bộ mã hóa, trang hết luồng, rồi mới tới lệnh kết thúc', () async {
       final encoders = <LaggyOpus>[];
-      SonioxStream.opusFactory = () async {
+      SonioxStream.opusFactory = (_) async {
         encoders.add(LaggyOpus());
         return encoders.last;
       };
@@ -183,7 +183,7 @@ void main() {
 
     test('bộ mã hóa chỉ được thử một lần cho cả hai micro và các lần thức dậy; lỗi thoáng qua thì thử lại', () async {
       var opened = 0;
-      Future<OpusEncoder?> factory() async {
+      Future<OpusEncoder?> factory(int _) async {
         opened++;
         if (opened == 1) throw const FileSystemException('codec đang bận');
         return FakeOpus();
@@ -204,7 +204,7 @@ void main() {
     });
 
     test('Soniox từ chối Opus (400): phiên sau khi tự nghỉ dùng mu-law luôn, không thử lại Opus', () async {
-      SonioxStream.opusFactory = () async => FakeOpus();
+      SonioxStream.opusFactory = (_) async => FakeOpus();
       soniox.rejectAuto = true;
       final tier = SonioxTier();
       stream(tier: tier);

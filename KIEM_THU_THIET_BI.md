@@ -1,4 +1,4 @@
-# Kiểm thử KoVi Talk trên máy thật (bản 5.39)
+# Kiểm thử KoVi Talk trên máy thật (bản 5.41)
 
 Máy chủ = điện thoại Samsung có SIM (của bạn). Máy khách = máy Samsung còn lại (không cần SIM).
 Cách nối mặc định từ bản 5.7: **Điểm phát di động** của máy chủ (xem mục 0b).
@@ -78,6 +78,10 @@ Phần lớn lỗi "tự nhiên ngừng dịch" trên Samsung là do các cài �
 | 1.42 | (5.38) Hai người ngồi đối diện, cố ý nói cùng lúc 5 lần, và đáp "ừ" / "네" thật nhanh | Không câu nào bị mất. Mất câu thì gửi nhật ký máy chủ |
 | 1.43 | (5.38) Nói "Mai 7 giờ anh đi từ Daecheon lên Seoul" 3 lần | Đủ tên Daecheon và Seoul |
 | 1.44 | (5.39) Máy chủ nói 5 câu hẳn bằng tiếng Anh và 5 câu Việt chêm tiếng Anh, máy khách ngồi đối diện im lặng | Câu nào cũng được dịch và đọc ở máy khách |
+| 1.45 | (5.40) Cả hai máy cài 5.41, máy chủ để "Nén", rút sạc, tắt màn hình, dịch 30 phút. Gửi nhật ký | Có dòng "Tự nén âm thanh gửi máy chủ: Opus 64 kbps" (máy khách) và "Điện cả phiên" (máy chủ) |
+| 1.46 | (5.40) Như 1.45 nhưng chọn "Không nén", cùng chỗ, cùng độ dài | So mA với 1.45 để biết nén đỡ bao nhiêu pin |
+| 1.47 | (5.40) Máy khách nói nhỏ 10 câu tiếng Hàn, một lần Nén, một lần Không nén | Nghe đúng như nhau |
+| 1.48 | (5.41) Gửi nhật ký lỗi → Theo ngày → chọn hôm nay ở cả hai ô → Gửi… | File có đủ mọi phiên trong ngày, số phiên khớp dòng "Sẽ gửi … phiên" |
 
 ## 2. Từ phía app / người dùng
 

@@ -285,6 +285,7 @@ class AudioEngine(
         // (DE_XUAT_SUA_LOI_V523 mục 2.3).
         try { record?.stop() } catch (e: Exception) { Log.w(TAG, "record.stop", e) }
         try { track?.pause(); track?.flush(); track?.stop() } catch (e: Exception) { Log.w(TAG, "track.stop", e) }
+        playThread?.interrupt() // đang chờ âm thanh tới (playLoop)
         captureThread?.join(500)
         playThread?.join(500)
         captureThread = null
@@ -624,7 +625,7 @@ class AudioEngine(
         Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
         while (running) {
             val chunk = try {
-                playQueue.pollFirst(100, TimeUnit.MILLISECONDS)
+                playQueue.pollFirst(5, TimeUnit.SECONDS) // stop() đánh thức; bản cũ tự dậy 10 lần mỗi giây
             } catch (e: InterruptedException) {
                 null
             } ?: continue

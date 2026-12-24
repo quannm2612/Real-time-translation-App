@@ -1,15 +1,19 @@
 /// Nhật ký theo PHIÊN: mỗi phiên dịch có một file sự kiện riêng (su_kien_may_chu_<giờ>.txt / su_kien_may_khach_…),
 /// kèm biên bản (session_….md / .jsonl), độ trễ (metrics_….jsonl), âm thanh mẫu (mau_….wav) của phiên đó.
 ///
-/// - Chỉ giữ [maxSessions] phiên gần nhất: phiên mới bắt đầu thì phiên cũ nhất bị xóa (cả các file đi kèm).
+/// - Giữ mọi phiên trong [keepDays] ngày gần nhất (tối đa [maxSessions] phiên), và luôn giữ ít nhất [minSessions] phiên;
+///   phiên cũ hơn bị xóa lúc bắt đầu phiên mới (cả các file đi kèm).
 /// - File chung (crash_*.txt, loi_app.txt, ly_do_app_tat.txt) cũng được giới hạn để không phình mãi.
-/// - "Gửi nhật ký lỗi" gửi MỘT phiên (mặc định phiên gần nhất), logcat chỉ lấy dòng của phiên đó và bỏ dòng hệ thống.
+/// - "Gửi nhật ký lỗi" gửi MỘT phiên (mặc định phiên gần nhất) hoặc mọi phiên trong một khoảng ngày (5.41); logcat chỉ lấy
+///   dòng trong khoảng đó và bỏ dòng hệ thống.
 library;
 
 import 'dart:convert';
 import 'dart:io';
 
-const int maxSessions = 10;
+const int minSessions = 10;
+const int maxSessions = 100;
+const int keepDays = 14;
 const int maxCrashFiles = 10;
 
 class SessionLog {
@@ -80,10 +84,26 @@ List<SessionLog> listSessionLogs(String dir) {
   return out;
 }
 
+/// Đầu ngày (0 giờ) của [t], cộng [add] ngày.
+DateTime dayOf(DateTime t, [int add = 0]) => DateTime(t.year, t.month, t.day + add);
+
+/// Các phiên có chạy trong những ngày [fromDay]…[toDay] (tính cả hai đầu). Phiên qua nửa đêm thuộc cả hai ngày.
+List<SessionLog> sessionsInDays(List<SessionLog> all, DateTime fromDay, DateTime toDay) {
+  final from = dayOf(fromDay), to = dayOf(toDay, 1);
+  return [
+    for (final s in all)
+      if (s.start.isBefore(to) && !s.end.isBefore(from)) s,
+  ];
+}
+
+/// Những ngày có phiên dịch, mới nhất trước.
+List<DateTime> sessionDays(List<SessionLog> all) =>
+    {for (final s in all) ...[dayOf(s.start), dayOf(s.end)]}.toList()..sort((a, b) => b.compareTo(a));
+
 bool _isCompanion(String n) =>
     (n.startsWith('session_') && (n.endsWith('.md') || n.endsWith('.jsonl'))) ||
     (n.startsWith('metrics_') && n.endsWith('.jsonl')) ||
-    (n.startsWith('mau_') && n.endsWith('.wav'));
+    (n.startsWith('mau_') && (n.endsWith('.wav') || n.endsWith('.ogg')));
 
 /// File đi kèm (biên bản, độ trễ, âm thanh mẫu) mở trong khoảng [from, to).
 List<File> companionFiles(String dir, DateTime from, DateTime? to) {
@@ -109,9 +129,9 @@ void _trimText(File f, {int maxBytes = 128 * 1024, int keepLines = 400}) {
   } catch (_) {}
 }
 
-/// Giữ [keep] phiên gần nhất, xóa phiên cũ hơn cùng các file đi kèm của chúng. Trả về số file đã xóa.
+/// Xóa phiên cũ (xem đầu file) cùng các file đi kèm của chúng. Trả về số file đã xóa.
 /// Gọi lúc mở phiên mới (file sự kiện của phiên mới đã có, nên phiên mới luôn được giữ).
-int pruneSessionLogs(String dir, {int keep = maxSessions}) {
+int pruneSessionLogs(String dir, {DateTime? now}) {
   var deleted = 0;
   void del(File f) {
     try {
@@ -121,6 +141,13 @@ int pruneSessionLogs(String dir, {int keep = maxSessions}) {
   }
 
   final sessions = listSessionLogs(dir);
+  final oldest = dayOf(now ?? DateTime.now(), 1 - keepDays);
+  var keep = 0;
+  while (keep < sessions.length &&
+      keep < maxSessions &&
+      (keep < minSessions || !sessions[keep].end.isBefore(oldest))) {
+    keep++;
+  }
   if (sessions.length > keep) {
     final cutoff = sessions[keep - 1].start; // phiên cũ nhất còn giữ
     for (final s in sessions.skip(keep)) {

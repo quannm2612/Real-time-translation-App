@@ -364,7 +364,7 @@ void main() {
         'FATAL EXCEPTION',
         'Foo.kt:1',
         'Vai trò: máy chủ',
-        'Các phiên còn lưu trên máy (2/10',
+        'Các phiên còn lưu trên máy (2 phiên',
       ]) {
         expect(latest, contains(want), reason: want);
       }

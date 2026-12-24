@@ -338,7 +338,8 @@ void main() {
     final guest = LinkSession.guest(info);
     await guest.start();
     wifiEvent('available', gateway: '127.0.0.1');
-    await waitFor(() => guest.connected);
+    // Máy khách báo "đã nối" trước máy chủ một nhịp: gửi ngay lúc đó thì gói bị bỏ
+    await waitFor(() => guest.connected && fakeHost.connected);
     // 'order' sai kiểu → Caption.fromJson ném lỗi
     fakeHost.send(jsonPacket(PacketType.caption, 0, {'id': 'a', 'order': 'không phải số'}));
     fakeHost.send(Packet(PacketType.caption, 0, 0, Uint8List.fromList(utf8.encode('{hỏng'))));

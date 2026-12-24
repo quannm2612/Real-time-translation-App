@@ -16,6 +16,10 @@ import java.util.concurrent.Executors
 class OpusEncoders {
     private class Enc(val codec: MediaCodec) {
         var ptsUs = 0L
+
+        /** Âm thanh đã đưa vào / đã lấy ra (ms; mỗi gói 20 ms) – để biết còn gói nào chưa trả. */
+        val owedMs get() = ptsUs / 1000 - gotPackets * 20
+        var gotPackets = 0L
         val info = MediaCodec.BufferInfo()
     }
 
@@ -74,8 +78,14 @@ class OpusEncoders {
                 off += n
                 drain(enc, out, 0)
             }
-            // Chờ thêm chút cho bộ mã hóa trả nốt gói của phần vừa đưa vào (thường < 2 ms)
-            drain(enc, out, 2_000)
+            // Chờ bộ mã hóa trả nốt gói của phần vừa đưa vào (thường vài ms). Bản cũ chỉ chờ 2 ms: gói chưa xong phải đợi
+            // lần sau, âm thanh trễ thêm 100 ms (đo trên máy ảo ở 64 kbps, 5.40).
+            val until = System.nanoTime() + 25_000_000L
+            while (enc.owedMs >= 20) {
+                val left = (until - System.nanoTime()) / 1000
+                if (left <= 0) break
+                drain(enc, out, left)
+            }
             off >= pcm.size
         } catch (e: Exception) {
             android.util.Log.w("OpusEncoders", "encode", e)
@@ -126,6 +136,7 @@ class OpusEncoders {
                         b.position(enc.info.offset)
                         b.get(bytes)
                         out.add(bytes)
+                        enc.gotPackets++
                     }
                 }
                 val eos = enc.info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0

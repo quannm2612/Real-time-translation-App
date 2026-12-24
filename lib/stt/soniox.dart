@@ -188,15 +188,23 @@ class _OpusSink {
         if (enc == null) return _fail('không mở được bộ mã hóa Opus');
         final packets = await enc.encode(pcm);
         if (packets == null) return _fail('bộ mã hóa Opus báo lỗi');
-        if (_closed) return;
-        final out = BytesBuilder(copy: false);
-        if (!ogg.headerSent) out.add(ogg.header());
-        out.add(ogg.pages(packets));
-        if (out.isEmpty) return;
-        final bytes = out.takeBytes();
-        ws.add(bytes);
-        onSent(bytes.length);
+        _write(packets);
       });
+
+  /// Gói máy khách đã nén sẵn: chỉ đóng vỏ Ogg rồi gửi.
+  void addPackets(List<Uint8List> packets) => _then(() async {
+        if (!_failed) _write(packets);
+      });
+
+  void _write(List<Uint8List> packets) {
+    if (_closed || packets.isEmpty) return;
+    final out = BytesBuilder(copy: false);
+    if (!ogg.headerSent) out.add(ogg.header());
+    out.add(ogg.pages(packets));
+    final bytes = out.takeBytes();
+    ws.add(bytes);
+    onSent(bytes.length);
+  }
 
   void addText(String text) => _then(() async {
         if (!_closed) ws.add(text);
@@ -462,7 +470,7 @@ class RepeatGuard {
 }
 
 /// Một phiên Soniox chạy liên tục cho MỘT micro, tự nối lại khi rớt.
-class SonioxStream implements SttSource, SttTranslationSource {
+class SonioxStream implements SttSource, SttTranslationSource, OpusAudioSink {
   final String apiKey;
   final String label;
   final Map<String, Object?> startRequest;
@@ -514,6 +522,7 @@ class SonioxStream implements SttSource, SttTranslationSource {
     this.onEvent,
     this.url = sonioxUrl,
     this.pingEvery = pingInterval,
+    this.compress = false,
   }) : tier = tier ?? SonioxTier();
 
   final StreamController<SttToken> _tokens = StreamController<SttToken>.broadcast();
@@ -542,7 +551,7 @@ class SonioxStream implements SttSource, SttTranslationSource {
   Timer? _keepalive;
 
   /// Âm thanh chờ gửi trong lúc đang nối lại (tối đa ~3 giây, bỏ phần cũ nhất).
-  final List<Uint8List> _backlog = [];
+  final List<Object> _backlog = [];
   static const int _maxBacklogChunks = 30;
 
   /// "Chốt câu" được gọi lúc chưa nối xong mà đang có âm thanh chờ (bấm nói một câu ngắn rồi buông khi Soniox còn
@@ -577,7 +586,7 @@ class SonioxStream implements SttSource, SttTranslationSource {
   bool lowBandwidthDisabled = false;
 
   /// Bộ mã hóa Opus của máy (5.33). null = không có (máy tính chạy test, hoặc app chưa gán) → âm thanh nhẹ là mu-law.
-  static Future<OpusEncoder?> Function()? opusFactory;
+  static Future<OpusEncoder?> Function(int bitrate)? opusFactory;
 
   /// Kết quả thử bộ mã hóa, dùng chung cho cả app (5.34): bản cũ mở thử hai bộ mã hóa mỗi lần bắt đầu / thức dậy.
   /// Chỉ nhớ câu trả lời chắc chắn (có / không có); lỗi thoáng qua thì lần sau thử lại.
@@ -589,16 +598,36 @@ class SonioxStream implements SttSource, SttTranslationSource {
 
   /// Opus bị Soniox từ chối / bộ mã hóa hỏng → âm thanh nhẹ dùng mu-law 8 kHz như bản cũ
   bool opusDisabled = false;
-  bool _opusLogged = false;
+
+  /// Mức Opus đã ghi nhật ký gần nhất (true = nhẹ, false = thường, null = chưa ghi).
+  bool? _opusLogged;
+
+  /// Cài đặt "Nén âm thanh" (5.40): gửi Opus cả khi mạng tốt – đỡ dữ liệu 4G và pin.
+  final bool compress;
+
+  /// Phiên Opus thường (không phải mạng yếu) bị đóng mà chưa trả lời gì, liền nhau
+  int _opusSilentCloses = 0;
+
+  /// Thôi Opus chỉ vì phiên cứ đóng im lặng (có thể do mạng) → đổi mạng thì thử lại.
+  bool _opusOffByGuess = false;
   final Map<WebSocket, _OpusSink> _opusSinks = {};
 
   bool get _useOpus => _opusReady && !opusDisabled && !tier.opusRejected && opusFactory != null;
+
+  /// Phiên tới gửi Opus: luôn khi bật "Nén âm thanh" ([compress], 5.40), hoặc khi mạng gửi lên yếu.
+  bool get _nextOpus => _useOpus && (compress || lowBandwidthWanted);
+
+  /// Đang nối: phiên này có vỏ Ogg. Chưa nối: phiên tới sẽ có.
+  @override
+  bool get acceptsOpus => compress && (_ws == null ? _nextOpus : opusNow);
 
   /// Phiên hiện tại gửi Opus
   bool get opusNow {
     final ws = _ws;
     return ws != null && _opusSinks.containsKey(ws);
   }
+
+  Future<void>? _probing;
 
   Future<void> _probeOpus() async {
     final f = opusFactory;
@@ -617,8 +646,8 @@ class SonioxStream implements SttSource, SttTranslationSource {
     }
   }
 
-  static Future<bool> _tryOpus(Future<OpusEncoder?> Function() factory) async {
-    final enc = await factory().timeout(const Duration(seconds: 3));
+  static Future<bool> _tryOpus(Future<OpusEncoder?> Function(int) factory) async {
+    final enc = await factory(opusNormalBitrate).timeout(const Duration(seconds: 3));
     if (enc == null) return false;
     try {
       final ok = await enc.encode(Uint8List(3200)).timeout(const Duration(seconds: 3));
@@ -692,6 +721,11 @@ class SonioxStream implements SttSource, SttTranslationSource {
     return n == 0 || sum / n < quietRms * quietRms;
   }
 
+  static int _itemMs(Object x) => x is OpusChunk ? x.ms : (x as Uint8List).length ~/ 32; // 16 kHz × 2 byte
+
+  /// Độ to của gói nén: 0,25 ≈ -45 dBFS (cùng mức với [quietRms]).
+  static bool _quietItem(Object x) => x is OpusChunk ? x.level < 0.25 : _isQuiet(x as Uint8List);
+
   /// Âm thanh giữ lại trong app tối đa chừng này: cũ hơn thì bỏ (âm thanh trễ vài giây không còn ích cho hội thoại).
   /// Đang dùng âm thanh nhẹ (đường truyền yếu, gần hết sức): chỉ giữ 1 giây – giữ nhiều thì phải rất lâu mới gửi
   /// kịp, câu dịch trễ cả chục giây.
@@ -715,7 +749,7 @@ class SonioxStream implements SttSource, SttTranslationSource {
     _catchUpBehind = false;
   }
 
-  /// Chờ gửi, đúng thứ tự: Uint8List (âm thanh 16 kHz) hoặc String (lệnh văn bản như "chốt câu")
+  /// Chờ gửi, đúng thứ tự: Uint8List (âm thanh 16 kHz), [OpusChunk] (đã nén) hoặc String (lệnh như "chốt câu")
   final List<Object> _held = [];
   int _heldMs = 0;
 
@@ -739,29 +773,29 @@ class SonioxStream implements SttSource, SttTranslationSource {
     if (!_connected || ws == null) return;
     while (_held.isNotEmpty) {
       final item = _held.first;
-      if (item is Uint8List) {
+      if (item is! String) {
         final proc = _knownProc;
         if (proc != null &&
-            _sessionSentMs - proc > (_isQuiet(item) ? maxInFlightQuietMs : maxInFlightMs) + _extraHeldMs &&
+            _sessionSentMs - proc > (_quietItem(item) ? maxInFlightQuietMs : maxInFlightMs) + _extraHeldMs &&
             _nowMs() - _audioSentAtMs < probeEveryMs) {
           break;
         }
         _held.removeAt(0);
-        _heldMs -= item.length ~/ 32;
+        _heldMs -= _itemMs(item);
         _addAudio(ws, item);
       } else {
         _held.removeAt(0);
-        _sendTextNow(item as String);
+        _sendTextNow(item);
       }
     }
     final limit = (lowBandwidth ? maxHeldLowMs : maxHeldMs) + _extraHeldMs;
     while (_heldMs > limit) {
-      var i = _held.indexWhere((x) => x is Uint8List && _isQuiet(x));
-      if (i < 0) i = _held.indexWhere((x) => x is Uint8List);
+      var i = _held.indexWhere((x) => x is! String && _quietItem(x));
+      if (i < 0) i = _held.indexWhere((x) => x is! String);
       if (i < 0) break;
-      final old = _held.removeAt(i) as Uint8List;
-      _heldMs -= old.length ~/ 32;
-      droppedMs += old.length ~/ 32;
+      final ms = _itemMs(_held.removeAt(i));
+      _heldMs -= ms;
+      droppedMs += ms;
     }
   }
 
@@ -819,39 +853,42 @@ class SonioxStream implements SttSource, SttTranslationSource {
   static int _nowMs() => DateTime.now().millisecondsSinceEpoch;
 
   Map<String, Object?> get _request =>
-      _lowWanted && !lowBandwidthDisabled ? lowBandwidthRequest(_base, opus: _useOpus) : _base;
+      lowBandwidthWanted || _nextOpus ? lowBandwidthRequest(_base, opus: _useOpus) : _base;
 
   /// Sóng yếu: gói kiểm tra kết nối (ping) đi chung đường với âm thanh nên tới chậm – cho thêm thời gian (15 giây
   /// thay vì 5) để không đóng nhầm một kết nối chỉ đang chậm. Mất mạng hẳn vẫn được nhận ra (chậm hơn chút).
   static Duration lowPingInterval = const Duration(seconds: 15);
 
   void _newSession(WebSocket ws) {
-    if (_lowWanted && !lowBandwidthDisabled) {
+    final low = lowBandwidthWanted;
+    if (low) {
       _lowSockets.add(ws);
       ws.pingInterval = pingEvery > lowPingInterval ? pingEvery : lowPingInterval;
-      if (_useOpus) {
-        _opusSinks[ws] = _OpusSink(
-          ws,
-          opusFactory!(),
-          onSent: (n) {
-            bytesSent += n;
-            _lastSent = DateTime.now();
-          },
-          onFail: (why) {
-            // Bộ mã hóa hỏng giữa chừng: thôi Opus, đóng phiên này → nối lại bằng mu-law 8 kHz
-            opusDisabled = true;
-            onEvent?.call('Soniox (${_who()}): $why – âm thanh nhẹ chuyển về 8 kHz');
-            unawaited(_closeHard(ws));
-          },
-        );
-        if (!_opusLogged) {
-          _opusLogged = true;
-          onEvent?.call('Soniox (${_who()}): âm thanh nhẹ dùng Opus 16 kHz (~32 kbps)');
-        }
-      }
     } else {
       _lowSockets.remove(ws);
       ws.pingInterval = pingEvery;
+    }
+    if (_nextOpus) {
+      _opusSinks[ws] = _OpusSink(
+        ws,
+        opusFactory!(low ? opusLowBitrate : opusNormalBitrate),
+        onSent: (n) {
+          bytesSent += n;
+          _lastSent = DateTime.now();
+        },
+        onFail: (why) {
+          // Bộ mã hóa hỏng giữa chừng: thôi Opus, đóng phiên này → nối lại bằng âm thanh gốc (mạng yếu: mu-law 8 kHz)
+          opusDisabled = true;
+          onEvent?.call('Soniox (${_who()}): $why – ${low ? 'âm thanh nhẹ chuyển về 8 kHz' : 'gửi âm thanh không nén'}');
+          unawaited(_closeHard(ws));
+        },
+      );
+      if (_opusLogged != low) {
+        _opusLogged = low;
+        onEvent?.call(low
+            ? 'Soniox (${_who()}): âm thanh nhẹ dùng Opus 16 kHz (~32 kbps)'
+            : 'Soniox (${_who()}): gửi âm thanh nén Opus 16 kHz (~64 kbps)');
+      }
     }
     _sessionSentMs = 0;
     _procMs = null;
@@ -901,7 +938,7 @@ class SonioxStream implements SttSource, SttTranslationSource {
       }
     });
     _quality = Timer.periodic(const Duration(seconds: 1), (_) => _checkQuality());
-    unawaited(_probeOpus());
+    _probing = _probeOpus();
     unawaited(_loop());
   }
 
@@ -981,6 +1018,14 @@ class SonioxStream implements SttSource, SttTranslationSource {
       await _closeHard(ws);
       return false;
     }
+    // Luôn nén: biết chắc máy nén được chưa rồi mới chọn định dạng (thường xong trước khi nối được mạng)
+    if (compress && !_opusReady) {
+      await _probing?.timeout(const Duration(milliseconds: 1500), onTimeout: () {});
+      if (!_running) {
+        await _closeHard(ws);
+        return false;
+      }
+    }
     _ws = ws;
     _retryNow = false;
     _fastDrain = false;
@@ -998,7 +1043,7 @@ class SonioxStream implements SttSource, SttTranslationSource {
     // Âm thanh dồn lúc đang nối lại: gửi theo nhịp (xem [_pump])
     for (final chunk in _backlog) {
       _held.add(chunk);
-      _heldMs += chunk.length ~/ 32;
+      _heldMs += _itemMs(chunk);
     }
     _backlog.clear();
     if (pendingFinalize != null || _finalizeBacklog) _held.add(jsonEncode({'type': 'finalize'}));
@@ -1034,14 +1079,29 @@ class SonioxStream implements SttSource, SttTranslationSource {
     // Phiên nén bị đóng mà chưa trả lời gì: có thể Soniox từ chối định dạng mà không nói rõ – hai lần liền thì thôi
     if (wasLow && !answered && !lastErrorIsSoniox) _lowRejects++;
     if (wasLow && answered) _lowRejects = 0;
-    if (wasOpus && !opusDisabled && (lastErrorIsSoniox || _lowRejects >= 2)) {
-      // Soniox không nhận Opus → vẫn ở chế độ tiết kiệm nhưng bằng mu-law 8 kHz (cách cũ)
+    if (wasOpus && !wasLow) {
+      // Luôn nén: mạng rớt lúc vừa nối cũng "đóng mà chưa trả lời" nên phải ba lần liền; lỗi khác 400 (quá nhiều
+      // yêu cầu, máy chủ bận…) không phải do định dạng.
+      if (answered) {
+        _opusSilentCloses = 0;
+      } else if (!lastErrorIsSoniox) {
+        _opusSilentCloses++;
+      }
+    }
+    final opusRefused = wasLow
+        ? lastErrorIsSoniox || _lowRejects >= 2
+        : (lastErrorIsSoniox && lastError!.contains('[400') && !answered) || _opusSilentCloses >= 3;
+    if (wasOpus && !opusDisabled && opusRefused) {
+      // Soniox không nhận Opus → âm thanh gốc; đang mạng yếu thì mu-law 8 kHz (cách cũ)
       opusDisabled = true;
+      _opusOffByGuess = !lastErrorIsSoniox;
+      _opusSilentCloses = 0;
       if (lastErrorIsSoniox && lastError!.contains('[400')) tier.opusRejected = true;
       _lowRejects = 0;
       final e = lastError ?? 'Soniox đóng phiên';
-      lastError = '${e.startsWith('fatal: ') ? e.substring(7) : e} (Soniox không nhận Opus – dùng 8 kHz)';
-      onEvent?.call('Soniox (${_who()}) không nhận âm thanh Opus → âm thanh nhẹ dùng 8 kHz');
+      lastError = '${e.startsWith('fatal: ') ? e.substring(7) : e} (Soniox không nhận Opus – dùng ${wasLow ? '8 kHz' : 'âm thanh không nén'})';
+      onEvent?.call('Soniox (${_who()}) không nhận âm thanh Opus → '
+          '${wasLow ? 'âm thanh nhẹ dùng 8 kHz' : 'gửi âm thanh không nén'}');
     } else if (wasLow && (lastErrorIsSoniox || _lowRejects >= 2)) {
       // Soniox không nhận âm thanh nén (lỗi cấu hình) → quay về âm thanh thường, KHÔNG dừng nhận dạng
       lowBandwidthDisabled = true;
@@ -1088,7 +1148,7 @@ class SonioxStream implements SttSource, SttTranslationSource {
       }
       if (stale) continue;
       kept.add(item);
-      keptMs += (item as Uint8List).length ~/ 32;
+      keptMs += _itemMs(item);
     }
     if (stale) droppedMs += _heldMs;
     _held
@@ -1116,7 +1176,7 @@ class SonioxStream implements SttSource, SttTranslationSource {
         final parsed = parseSonioxMessage(decoded);
         if (parsed.errorMessage == null) _sessionHealthy = true;
         if (identical(ws, _ws)) _midSentence = _stillTalking(parsed, _midSentence);
-        if (parsed.errorMessage == null && _lowSockets.contains(ws)) _lowAnswered.add(ws);
+        if (parsed.errorMessage == null && _compressed(ws)) _lowAnswered.add(ws);
         if (parsed.errorMessage == null && identical(ws, _ws) && _confirmedTier != _sentTier) {
           // Soniox không báo "đã nhận cấu hình": tin nhắn đầu tiên không lỗi của phiên coi như đã chạy được
           _confirmedTier = _sentTier;
@@ -1197,6 +1257,10 @@ class SonioxStream implements SttSource, SttTranslationSource {
     if (_lowWanted) {
       _lowWanted = false;
       _lowSinceMs = null;
+    }
+    if (_opusOffByGuess) {
+      _opusOffByGuess = false;
+      opusDisabled = false;
     }
     _retryAfter = normalRetryAfter;
     _normalTriedAtMs = null;
@@ -1365,8 +1429,10 @@ class SonioxStream implements SttSource, SttTranslationSource {
     lagMs = lag < 0 ? 0 : lag;
     _noteLag(_procAtMs);
     _pump();
-    if (_lowSockets.contains(ws)) _lowAnswered.add(ws);
+    if (_compressed(ws)) _lowAnswered.add(ws);
   }
+
+  bool _compressed(WebSocket ws) => _lowSockets.contains(ws) || _opusSinks.containsKey(ws);
 
   /// Đóng phiên (chờ tối đa [wait]) rồi cắt hẳn kết nối TCP – phần âm thanh chưa gửi bị bỏ.
   static Future<void> _closeHard(WebSocket ws, {Duration wait = Duration.zero}) async {
@@ -1400,7 +1466,14 @@ class SonioxStream implements SttSource, SttTranslationSource {
   }
 
   @override
-  void sendAudio(Uint8List pcm) {
+  void sendAudio(Uint8List pcm) => _queueAudio(pcm);
+
+  @override
+  void sendOpus(OpusChunk chunk) {
+    if (chunk.packets.isNotEmpty) _queueAudio(chunk);
+  }
+
+  void _queueAudio(Object pcm) {
     final ws = _ws;
     if (!_connected || ws == null) {
       if (_running) {
@@ -1412,15 +1485,25 @@ class SonioxStream implements SttSource, SttTranslationSource {
       return;
     }
     _held.add(pcm);
-    _heldMs += pcm.length ~/ 32;
+    _heldMs += _itemMs(pcm);
     _pump();
   }
 
-  void _addAudio(WebSocket ws, Uint8List pcm) {
+  void _addAudio(WebSocket ws, Object pcm) {
     try {
-      _sessionSentMs += pcm.length ~/ 32; // 16 kHz × 2 byte = 32 byte mỗi mili giây
-      _audioSentAtMs = _nowMs();
       final sink = _opusSinks[ws];
+      if (pcm is OpusChunk && sink == null) {
+        // Phiên vừa đổi sang âm thanh không nén; máy khách đang được báo gửi lại dạng gốc
+        droppedMs += pcm.ms;
+        return;
+      }
+      _sessionSentMs += _itemMs(pcm);
+      _audioSentAtMs = _nowMs();
+      if (pcm is OpusChunk) {
+        sink!.addPackets(pcm.packets);
+        return;
+      }
+      pcm as Uint8List;
       if (sink != null) {
         sink.addPcm(pcm); // byte gửi đi được tính khi mã hóa xong
         return;

@@ -1,4 +1,4 @@
-# KoVi Talk – Hướng dẫn cài đặt và sử dụng (bản 5.39)
+# KoVi Talk – Hướng dẫn cài đặt và sử dụng (bản 5.41)
 
 KoVi Talk dịch hội thoại trực tiếp Việt ↔ Hàn. Có hai cách dùng: **một điện thoại** đặt giữa hai người (mục 5.4), hoặc
 **hai điện thoại**, mỗi người đeo **một tai nghe Bluetooth**:
@@ -37,11 +37,11 @@ Hai máy nối với nhau qua Wi-Fi (Điểm phát di động của máy chủ),
 | Thứ | Ghi chú |
 |---|---|
 | 2 điện thoại Android | Đã thử trên Samsung. Máy khách cần **Android 10 trở lên**. |
-| SIM có dữ liệu di động (4G/5G) trên **máy chủ** | Khoảng **230 MB mỗi giờ** khi nói liên tục (xem mục 10). |
+| SIM có dữ liệu di động (4G/5G) trên **máy chủ** | Khoảng **60 MB mỗi giờ** (chọn "Không nén": 230 MB) – xem mục 10. |
 | 2 tai nghe Bluetooth có micro | Mỗi máy một tai nghe. Tai nghe phải hỗ trợ **gọi điện** (có micro). |
 | API key **Soniox** | Nhận dạng giọng nói. Tạo tại console.soniox.com. |
 | API key **Anthropic** (Claude), **OpenAI** (ChatGPT) và/hoặc **Google** (Gemini) | Dịch. Nên có hai hãng: một làm model chính, một làm dự phòng. Tạo tại console.anthropic.com / platform.openai.com / aistudio.google.com. Chọn "Soniox dịch thẳng" thì chỉ cần key Soniox (vẫn nên có một key khác làm dự phòng). |
-| File `KoVi_Talk_5.39.apk` | Tự dựng từ mã nguồn (xem mục 2.0). File APK không nằm trong repo. |
+| File `KoVi_Talk_5.41.apk` | Tự dựng từ mã nguồn (xem mục 2.0). File APK không nằm trong repo. |
 
 ---
 
@@ -63,7 +63,7 @@ File cài nằm ở `build/app/outputs/flutter-apk/app-release.apk`. Hoặc ch�
 
 ### Cách A – không cần cáp (dễ nhất)
 
-1. Gửi file `KoVi_Talk_5.39.apk` sang điện thoại: qua Zalo ("Cloud của tôi"), Google Drive, Quick Share, hoặc cắm
+1. Gửi file `KoVi_Talk_5.41.apk` sang điện thoại: qua Zalo ("Cloud của tôi"), Google Drive, Quick Share, hoặc cắm
    cáp USB rồi chép vào thư mục **Download**.
 2. Trên điện thoại mở **My Files / File của bạn** → **Tải về (Download)** → bấm vào file APK.
 3. Android hỏi "Cài đặt ứng dụng không rõ nguồn gốc" → **Cài đặt** → bật **Cho phép từ nguồn này** → quay lại →
@@ -79,7 +79,7 @@ chạy trên máy tính:
 
 ```powershell
 # Chạy trong thư mục project
-& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r "apk\KoVi_Talk_5.39.apk"
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r "apk\KoVi_Talk_5.41.apk"
 ```
 
 ### Nếu báo "Ứng dụng chưa được cài đặt" / "xung đột với gói hiện có"
@@ -245,6 +245,7 @@ ký.
 | Dịch cả câu nói hoàn toàn bằng tiếng Anh | Bật nếu đôi khi hai bên nói tiếng Anh. |
 | Giữ màn hình sáng khi dịch | Bật (mặc định) khi đặt máy trên bàn để nhìn chữ. Tắt nếu để máy trong túi – app vẫn dịch khi khóa màn hình và đỡ tốn pin hơn. |
 | Tự nghỉ khi không ai nói | **Sau 5 phút** (mặc định). Đỡ tốn pin, dữ liệu và tiền Soniox; có người nói là tự chạy lại (câu đầu chậm 1–2 giây). |
+| Âm thanh gửi đi | **Nén** (mặc định): khoảng 60 MB mỗi giờ, đỡ pin và dữ liệu máy chủ. **Không nén**: âm thanh gốc, khoảng 230 MB mỗi giờ. Chọn trên máy chủ, máy khách tự làm theo. |
 | Đọc ra loa điện thoại khi không có tai nghe | Tắt (mặc định) – tránh đọc to giữa đường và tiếng vọng. |
 | File từ khóa (glossary.csv) | Tùy chọn: thuật ngữ chuyên ngành, tên riêng (cột `ko`, `vi`, `ghi_chu`). Giúp nhận dạng và dịch đúng. Địa danh phổ biến ở Hàn và Việt Nam đã có sẵn từ bản 5.38, chỉ cần thêm từ riêng của mình. |
 
@@ -476,13 +477,16 @@ Trên **từng máy** (cả hai máy nếu lỗi liên quan kết nối):
 
 1. Nút 🐞 **Gửi nhật ký lỗi** ở màn hình đầu, hoặc Chẩn đoán → **Gửi nhật ký lỗi (một file)** (bấm lúc phiên còn
    chạy thì có thêm trạng thái lúc đó).
-2. Chọn **phiên** có lỗi (mặc định phiên gần nhất; danh sách ghi ngày giờ bắt đầu, máy chủ / máy khách, dài bao lâu).
+2. Chọn cách gửi:
+   - **Một phiên**: chọn phiên có lỗi (mặc định phiên gần nhất; danh sách ghi ngày giờ bắt đầu, máy chủ / máy khách, dài bao lâu).
+   - **Theo ngày**: chọn "Từ ngày" và "Đến ngày", app gộp mọi phiên trong khoảng đó thành một file. Chỉ một ngày thì chọn hai ô
+     giống nhau (ví dụ 24/12 và 24/12).
 3. Ghi ngắn: lỗi gì, khoảng mấy giờ, đang làm gì.
 4. **Gửi…** (Zalo / Gmail / KakaoTalk / Quick Share) hoặc **Lưu vào Tải về** rồi gửi sau.
 
-- Mỗi phiên dịch có **một nhật ký riêng**. Máy giữ **10 phiên gần nhất**; bắt đầu phiên thứ 11 thì phiên cũ nhất
-  tự xóa (cả câu nói và độ trễ của phiên đó).
-- File gửi đi chỉ có **phiên đã chọn**: nhật ký sự kiện của phiên, lỗi / lần Android tắt app trong phiên, logcat
+- Mỗi phiên dịch có **một nhật ký riêng**. Máy giữ mọi phiên trong **14 ngày** gần nhất (tối đa 100 phiên, ít nhất
+  10 phiên); phiên cũ hơn tự xóa (cả câu nói và độ trễ của phiên đó).
+- File gửi đi chỉ có **phiên / những ngày đã chọn**: nhật ký sự kiện của phiên, lỗi / lần Android tắt app trong phiên, logcat
   của phiên (đã bỏ các dòng hệ thống như vẽ giao diện, card đồ họa).
 - File nhật ký **không** chứa API key và mật khẩu (đã che).
 
@@ -490,8 +494,8 @@ Trên **từng máy** (cả hai máy nếu lỗi liên quan kết nối):
 
 ## 10. Chi phí, dữ liệu di động, quyền riêng tư
 
-- **Dữ liệu di động (máy chủ):** âm thanh của cả hai micro đi qua máy chủ lên Soniox – khoảng **230 MB mỗi giờ nói
-  liên tục** (sóng yếu: ít hơn, khoảng 60 MB/giờ). **Tạm dừng** và **Tự nghỉ** không tốn dữ liệu. Nên dùng gói
+- **Dữ liệu di động (máy chủ):** âm thanh của cả hai micro đi qua máy chủ lên Soniox – khoảng **60 MB mỗi giờ nói
+  liên tục** (chọn "Không nén": khoảng 230 MB/giờ). **Tạm dừng** và **Tự nghỉ** không tốn dữ liệu. Nên dùng gói
   data đủ lớn.
 - **Tiền dịch vụ:** Soniox tính theo thời gian âm thanh gửi lên; Claude / GPT tính theo lượng chữ dịch. Tạm dừng
   và Tự nghỉ giúp đỡ tốn. Xem mức dùng trên trang console của từng dịch vụ.

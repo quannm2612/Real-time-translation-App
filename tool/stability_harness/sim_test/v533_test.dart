@@ -236,7 +236,7 @@ void main() {
 
     test('mạng chậm → chuyển sang Opus 16 kHz trong Ogg (không phải 8 kHz), Soniox theo kịp, "chốt câu" đi sau âm thanh',
         () async {
-      SonioxStream.opusFactory = () async => FakeOpus(delay: const Duration(milliseconds: 30));
+      SonioxStream.opusFactory = (_) async => FakeOpus(delay: const Duration(milliseconds: 30));
       final events = <String>[];
       startStream(events.add);
       await waitLong(() => stt.lowBandwidth && stt.opusNow, const Duration(seconds: 20));
@@ -265,7 +265,7 @@ void main() {
     }, timeout: const Timeout(Duration(seconds: 60)));
 
     test('máy không mã hóa được Opus → âm thanh nhẹ là mu-law 8 kHz như cũ', () async {
-      SonioxStream.opusFactory = () async => null;
+      SonioxStream.opusFactory = (_) async => null;
       startStream();
       await waitLong(() => stt.lowBandwidth, const Duration(seconds: 20));
       expect(stt.opusNow, isFalse);
@@ -275,7 +275,7 @@ void main() {
 
     test('Soniox không nhận Opus → vẫn tiết kiệm bằng mu-law (không quay về âm thanh nặng), nhận dạng không dừng',
         () async {
-      SonioxStream.opusFactory = () async => FakeOpus();
+      SonioxStream.opusFactory = (_) async => FakeOpus();
       soniox.rejectAuto = true;
       final statuses = <String>[];
       startStream();
@@ -289,7 +289,7 @@ void main() {
 
     test('bộ mã hóa hỏng giữa chừng → đóng phiên Opus, nối lại bằng mu-law', () async {
       var made = 0;
-      SonioxStream.opusFactory = () async => FakeOpus(failAfter: made++ == 0 ? 1 << 30 : 15);
+      SonioxStream.opusFactory = (_) async => FakeOpus(failAfter: made++ == 0 ? 1 << 30 : 15);
       startStream();
       await waitLong(() => stt.opusDisabled, const Duration(seconds: 40));
       await waitLong(() => stt.connected && stt.lowBandwidth && !stt.opusNow, const Duration(seconds: 20));

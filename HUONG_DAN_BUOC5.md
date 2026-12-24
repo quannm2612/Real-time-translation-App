@@ -348,6 +348,47 @@ không phải lúc đọc.
   câu 1, 5, 6; câu chờ quá hạn bị bỏ; tạm dừng bỏ câu chờ; bộ đọc không báo gì vẫn không kẹt) – tổng 201/201 (dart analyze không lỗi).
 - Chưa thử trên máy thật: mục 2.24 trong KIEM_THU_THIET_BI.md.
 
+## Bản 5.41 – gửi nhật ký theo ngày
+- Hộp thoại "Gửi nhật ký lỗi" có hai kiểu: **Một phiên** (như cũ) và **Theo ngày** (từ ngày … đến ngày …, chỉ liệt kê ngày có phiên).
+  Mọi phiên trong khoảng đó vào một file, mới nhất trước, mỗi phiên kèm hội thoại của nó nếu bật; lỗi app / crash / lý do Android tắt
+  app lấy cả lúc không có phiên nào chạy. Phiên qua nửa đêm thuộc cả hai ngày. Tối đa 20 MB, quá thì bỏ phiên cũ nhất và ghi rõ.
+- **Giữ nhật ký lâu hơn:** trước chỉ giữ 10 phiên nên một ngày thử nhiều là mất phiên đầu ngày. Giờ giữ mọi phiên trong 14 ngày
+  (tối đa 100 phiên, ít nhất 10 phiên dù cũ). Hội thoại vì thế cũng nằm trên máy lâu hơn.
+- Logcat (nhật ký hệ thống Android) chỉ còn của lần mở app hiện tại, nên gửi ngày cũ thường không có phần này.
+- Sửa lỗi của 5.40: mẫu âm thanh .ogg không được xóa cùng phiên.
+- test/soniox_handover_test.dart: bài "đổi mạng 2 lần liền" chờ đúng 2 lần chuyển nên thỉnh thoảng trượt lúc máy bận (5.39 cũng vậy).
+- Bài "gói phụ đề hỏng" (link_session_sim_test) gửi trước khi máy chủ giả nối xong nên cũng thỉnh thoảng trượt: đã sửa bài thử.
+- Test: sim_test/v541_test.dart (7), test/send_log_test.dart (6). Bộ đầy đủ 435/435, `flutter test` 126/126. Máy ảo: gửi ngày 24/12 đúng 2 phiên.
+
+## Bản 5.40 – tiết kiệm pin máy chủ: luôn nén âm thanh, máy khách tự nén
+Máy khách (Galaxy Tab S10+ không SIM) chỉ ra mạng qua máy chủ, nên 4G và điểm phát phải ở máy chủ. Bản này giảm lượng dữ liệu
+và việc máy chủ phải làm, kể cả lúc tắt màn hình.
+- **Cài đặt "Âm thanh gửi đi": Nén (mặc định) / Không nén.** Nén = Opus 64 kbps suốt phiên (5.33 chỉ nén khi mạng yếu): khoảng
+  60 MB mỗi giờ thay vì 230 MB. Mạng yếu thì vẫn hạ xuống 32 kbps. Chọn trên máy chủ, máy khách làm theo.
+- **Máy khách tự nén** (gói audioOpus, protocol.dart), máy chủ chỉ đóng vỏ Ogg rồi gửi Soniox, không giải nén; độ to đi kèm
+  từng gói để lọc "một tiếng nói lọt hai micro". Máy chủ xin kiểu gửi bằng lệnh {codec, kbps}; bật nghe trực tiếp máy khách,
+  Soniox không nhận Opus hoặc bộ mã hóa hỏng thì về âm thanh gốc. Hai máy khác bản vẫn nối được, máy khách gửi âm thanh gốc.
+- **Không cắt lúc im lặng:** máy khách hay nói nhỏ, cắt theo độ to dễ mất chữ.
+- **Vì sao 64 chứ không phải 32 kbps** – Soniox thật 24/12, mỗi kiểu 2 lượt. Bản nói nhỏ là bản ghi thật giảm 20 dB, có thêm ồn nền:
+
+| Bản thử | Không nén | Opus 32 kbps | Opus 64 kbps |
+|---|---:|---:|---:|
+| Yên tĩnh – số từ lệch bản đối chiếu /160 | 58–59 | 57–58 | 57–58 |
+| Nhiều gió – số từ lệch /349 | 107–113 | 95–101 | 105–112 |
+| Nói nhỏ – số từ khác bản nói to không nén /133 | 32–33 | 39–40 | 29–32 |
+| Tiếng Hàn nói nhỏ (giọng máy, 25 câu) – lỗi ký tự | 2,3% | 2,3% | 2,3% |
+
+  Bản đối chiếu cũng do máy nghe nên chỉ dùng để so ba cột với nhau. Chưa thử giọng Hàn thật nói nhỏ.
+- **Bớt việc chạy ngầm:** hẹn giờ chốt câu (20 lần/giây mỗi micro) chỉ chạy khi có câu dở; màn hình tắt thì không cập nhật giao
+  diện dày, đọc đường âm thanh 3 giây một lần; luồng phát không tự dậy 10 lần/giây.
+- **Đo điện:** nhật ký có dòng "Điện đang dùng: màn hình tắt, đang dịch, nén, dữ liệu di động ~… mA (… W)" mỗi 5 phút và "Điện cả
+  phiên" lúc kết thúc (lib/diagnostics/power_meter.dart). Lúc sạc thì không tính.
+- **Bộ mã hóa Android trả gói trễ một nhịp** ở 64 kbps (chỉ chờ 2 ms): chờ tối đa 25 ms cho đủ gói, không còn trễ thêm 100 ms.
+- Mẫu 15 giây của máy khách lưu dạng .ogg khi đang nén.
+- Test: sim_test/v540_test.dart (19). Bộ đầy đủ 428/428, `flutter test` 120/120. Máy ảo (tool/emulator_crash_test/both_main.dart, cả hai
+  vai trên một máy, bộ mã hóa thật): 64,5 kbps, giải mã đúng, 638 gói không mất gói nào, tắt màn hình vẫn chạy.
+- **Chưa đo trên hai máy thật:** đỡ được bao nhiêu pin (mục 1.45–1.47 trong KIEM_THU_THIET_BI.md).
+
 ## Bản 5.39 – không bỏ oan câu nói hẳn bằng tiếng Anh
 - Người dùng hay chêm tiếng Anh, có lúc nói cả câu tiếng Anh. Câu chêm vẫn tính là tiếng Việt nên không bị ảnh hưởng. Câu 100% tiếng
   Anh thì luật "một tiếng nói lọt vào cả hai micro" của 5.38 có thể bỏ nhầm khi micro kia nghe lọt thành tiếng Hàn. Giờ micro nghe
@@ -454,7 +495,7 @@ Từ nhật ký hai máy tối 23/12 (Galaxy S20 FE làm máy chủ, Galaxy Tab 
 **Thử với Soniox thật (23/12, tool/benchmark/stt_benchmark.dart, gửi đúng nhịp nói, cùng gói cấu hình với app):**
 - **Soniox nhận Ogg/Opus gửi dần theo thời gian thực** (audio_format "auto"): chạy trọn 163 và 256 giây, ~32–36 kbps, không
   lỗi. Có hay không có trang hết luồng (EOS) kết quả như nhau. Trên hai file ghi âm (yên tĩnh / nhiều gió, không có đáp án
-  chuẩn nên chỉ so bằng mắt) chữ của Opus, PCM và mu-law gần như nhau: lợi ích đo được của Opus là nhẹ một nửa, chưa thấy
+  chuẩn nên chỉ so bằng mắt) chữ của Opus, PCM và mu-law gần như nhau (5.40 đo lại bằng số: nói nhỏ thì Opus 32 kbps kém hơn một chút, xem bảng ở bản 5.40): lợi ích đo được của Opus là nhẹ một nửa, chưa thấy
   chính xác hơn mu-law.
 - **Soniox dịch thẳng chỉ trả chữ dịch đã chốt**, chưa từng thấy chữ dịch tạm (5 phiên). Vì vậy lỗi "khung chữ gốc xóa chữ
   dịch tạm" trong nhận xét 23/12 không xảy ra với Soniox hiện nay; vẫn sửa để phòng khi Soniox đổi cách trả.

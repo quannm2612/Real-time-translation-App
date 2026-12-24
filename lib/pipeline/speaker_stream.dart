@@ -17,6 +17,7 @@ import 'dart:typed_data';
 
 import 'package:translator_core/translator_core.dart';
 
+import '../stt/ogg_opus.dart' show OpusChunk;
 import '../stt/stt_source.dart';
 
 class SpeakerStream {
@@ -86,11 +87,19 @@ class SpeakerStream {
     _subs.add(stt.tokens.listen(_onToken));
     _subs.add(stt.status.listen(_onSttStatus));
     stt.start();
-    _silenceTimer = Timer.periodic(const Duration(milliseconds: 50), (_) {
+  }
+
+  /// Chỉ hẹn giờ khi đang có câu dở (5.40): bản cũ kiểm tra 20 lần mỗi giây cả khi không ai nói, CPU không được nghỉ.
+  void _watchSilence() {
+    if (_stopped || _segments.state == SegmentState.idle || (_silenceTimer?.isActive ?? false)) return;
+    _silenceTimer = Timer.periodic(const Duration(milliseconds: 50), (t) {
       final done = _segments.checkSilenceTimeout();
       if (done != null) _emit(done);
+      if (_segments.state == SegmentState.idle) t.cancel();
     });
   }
+
+  bool _stopped = false;
 
   bool _sttConnected = false;
 
@@ -114,6 +123,13 @@ class SpeakerStream {
   void addAudio(Uint8List pcm) {
     if (_muted) return;
     if (!_pushToTalk || _pressed || _inTail) stt.sendAudio(pcm);
+  }
+
+  /// Âm thanh máy khách đã nén sẵn (5.40), cùng quy tắc với [addAudio].
+  void addOpus(OpusChunk chunk) {
+    final sink = stt;
+    if (_muted || sink is! OpusAudioSink) return;
+    if (!_pushToTalk || _pressed || _inTail) (sink as OpusAudioSink).sendOpus(chunk);
   }
 
   bool _muted = false;
@@ -198,6 +214,7 @@ class SpeakerStream {
     final done = _segments.addToken(token, currentTime: now);
     if (token.text.isNotEmpty) _partial = '';
     if (done != null) _emit(done);
+    _watchSilence();
   }
 
   int _pendingWords() => pySplit(_pendingEn.map((t) => t.text).join()).length;
@@ -272,6 +289,7 @@ class SpeakerStream {
   }
 
   Future<void> stop() async {
+    _stopped = true;
     _silenceTimer?.cancel();
     _tailTimer?.cancel();
     for (final s in _subs) {

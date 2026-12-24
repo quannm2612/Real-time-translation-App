@@ -63,6 +63,10 @@ class AppSettings {
   /// 0 = không tự nghỉ.
   int autoSleepMin;
 
+  /// Luôn nén âm thanh gửi đi bằng Opus 64 kbps (5.40): cả lên Soniox lẫn máy khách → máy chủ. false = gửi âm thanh gốc,
+  /// chỉ nén khi mạng yếu. Chọn trên máy chủ, máy khách làm theo.
+  bool compressAudio;
+
   /// Một máy: 'auto' (tự nghe cả hai người) | 'button' (bấm nút để nói) – lựa chọn lần trước.
   String soloMode;
 
@@ -94,6 +98,7 @@ class AppSettings {
     this.tetherPassword = '',
     this.tetherSecurity = 'wpa2',
     this.autoSleepMin = 5,
+    this.compressAudio = true,
     this.soloMode = 'auto',
     this.soloSpeak = true,
   });
@@ -173,6 +178,7 @@ class AppSettings {
       tetherSsid: p.getString('tetherSsid') ?? '',
       tetherSecurity: p.getString('tetherSecurity') ?? 'wpa2',
       autoSleepMin: p.getInt('autoSleepMin') ?? 5,
+      compressAudio: p.getBool('compressAudio') ?? true,
       soloMode: p.getString('soloMode') ?? 'auto',
       soloSpeak: p.getBool('soloSpeak') ?? true,
     );
@@ -218,6 +224,7 @@ class AppSettings {
     await p.setString('tetherSsid', tetherSsid.trim());
     await p.setString('tetherSecurity', tetherSecurity);
     await p.setInt('autoSleepMin', autoSleepMin);
+    await p.setBool('compressAudio', compressAudio);
     await _secure.write(key: 'tetherPassword', value: tetherPassword);
     await _secure.write(key: 'sonioxKey', value: sonioxKey.trim());
     await _secure.write(key: 'anthropicKey', value: anthropicKey.trim());

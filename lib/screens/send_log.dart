@@ -21,6 +21,8 @@ String _sessionLabel(SessionLog x) {
   return tr(x.label, ko);
 }
 
+String _day(DateTime d) => '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}';
+
 /// Hộp thoại "Gửi nhật ký lỗi": gộp mọi nhật ký thành một file rồi gửi (Zalo, Gmail, KakaoTalk…) hoặc lưu vào Tải về.
 Future<void> showSendLogDialog(BuildContext context, {LinkSession? session, String? reason}) async {
   final note = TextEditingController();
@@ -34,6 +36,11 @@ Future<void> showSendLogDialog(BuildContext context, {LinkSession? session, Stri
     if (d != null) sessions = listSessionLogs(d);
   } catch (_) {}
   String? chosen = sessions.isEmpty ? null : sessions.first.name;
+  // Hoặc gửi mọi phiên trong một ngày / một khoảng ngày (chỉ liệt kê ngày có phiên)
+  final days = sessionDays(sessions);
+  var byDay = false;
+  var fromDay = days.isEmpty ? DateTime.now() : days.first;
+  var toDay = fromDay;
   if (!context.mounted) {
     note.dispose();
     return;
@@ -68,6 +75,8 @@ Future<void> showSendLogDialog(BuildContext context, {LinkSession? session, Stri
       note: text.join('\n'),
       includeConversation: withConversation,
       sessionFile: chosen,
+      fromDay: byDay ? fromDay : null,
+      toDay: byDay ? toDay : null,
       // Máy khách: mật khẩu Wi-Fi của máy chủ (từ mã QR) có thể nằm trong dòng hướng dẫn trên màn hình
       extraSecrets: [session?.pairing?.passphrase ?? ''],
     ));
@@ -122,14 +131,60 @@ Future<void> showSendLogDialog(BuildContext context, {LinkSession? session, Stri
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(tr(
-                    'Gộp nhật ký của MỘT phiên trên máy NÀY thành một file để gửi cho người hỗ trợ. '
+                    'Gộp nhật ký trên máy NÀY thành một file để gửi cho người hỗ trợ. '
                         'Không có API key, mật khẩu. Nếu lỗi liên quan hai máy, gửi từ cả hai máy.',
-                    '이 휴대폰에 저장된 통역 한 건의 기록을 파일 하나로 모아 보내요. API 키와 비밀번호는 들어가지 않아요. '
+                    '이 휴대폰에 저장된 기록을 파일 하나로 모아 보내요. API 키와 비밀번호는 들어가지 않아요. '
                         '두 대와 관련된 오류라면 양쪽에서 보내 주세요. (기록 내용은 베트남어예요.)')),
                 const SizedBox(height: 8),
                 if (sessions.isNotEmpty) ...[
-                  Text(tr('Phiên cần gửi (máy giữ ${sessions.length}/$maxSessions phiên gần nhất):',
-                      '보낼 통역 (최근 ${sessions.length}/$maxSessions건 보관):')),
+                  SegmentedButton<bool>(
+                    segments: [
+                      ButtonSegment(value: false, label: Text(tr('Một phiên', '통역 한 건'))),
+                      ButtonSegment(value: true, label: Text(tr('Theo ngày', '날짜별'))),
+                    ],
+                    selected: {byDay},
+                    showSelectedIcon: false,
+                    onSelectionChanged: busy ? null : (v) => setState(() => byDay = v.first),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                if (sessions.isNotEmpty && byDay) ...[
+                  for (final isFrom in [true, false])
+                    Row(children: [
+                      SizedBox(width: 88, child: Text(isFrom ? tr('Từ ngày', '시작일') : tr('Đến ngày', '종료일'))),
+                      Expanded(
+                        child: DropdownButton<DateTime>(
+                          value: isFrom ? fromDay : toDay,
+                          isExpanded: true,
+                          items: [
+                            for (final d in days)
+                              DropdownMenuItem(
+                                value: d,
+                                child: Text(tr('${_day(d)} · ${sessionsInDays(sessions, d, d).length} phiên',
+                                    '${_day(d)} · ${sessionsInDays(sessions, d, d).length}건')),
+                              ),
+                          ],
+                          onChanged: busy
+                              ? null
+                              : (v) => setState(() {
+                                    if (v == null) return;
+                                    if (isFrom) {
+                                      fromDay = v;
+                                      if (toDay.isBefore(v)) toDay = v;
+                                    } else {
+                                      toDay = v;
+                                      if (fromDay.isAfter(v)) fromDay = v;
+                                    }
+                                  }),
+                        ),
+                      ),
+                    ]),
+                  Text(tr('Sẽ gửi ${sessionsInDays(sessions, fromDay, toDay).length} phiên trong một file. Chỉ một ngày thì chọn hai ô giống nhau.',
+                      '통역 ${sessionsInDays(sessions, fromDay, toDay).length}건을 파일 하나로 보내요. 하루만 보내려면 같은 날짜를 고르세요.')),
+                  const SizedBox(height: 8),
+                ],
+                if (sessions.isNotEmpty && !byDay) ...[
+                  Text(tr('Phiên cần gửi (máy còn giữ ${sessions.length} phiên):', '보낼 통역 (${sessions.length}건 보관 중):')),
                   DropdownButton<String>(
                     value: chosen,
                     isExpanded: true,
@@ -153,7 +208,9 @@ Future<void> showSendLogDialog(BuildContext context, {LinkSession? session, Stri
                   contentPadding: EdgeInsets.zero,
                   value: withConversation,
                   onChanged: busy ? null : (v) => setState(() => withConversation = v),
-                  title: Text(tr('Kèm câu nói và bản dịch của phiên này', '이 통역의 대화와 번역도 포함')),
+                  title: Text(byDay
+                      ? tr('Kèm câu nói và bản dịch của các phiên này', '이 통역들의 대화와 번역도 포함')
+                      : tr('Kèm câu nói và bản dịch của phiên này', '이 통역의 대화와 번역도 포함')),
                   subtitle: Text(tr('Chỉ bật khi lỗi là dịch sai / nhận dạng sai (có nội dung riêng tư).',
                       '번역이나 인식이 틀렸을 때만 켜세요 (사적인 내용이 포함돼요).')),
                 ),

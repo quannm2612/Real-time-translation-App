@@ -782,6 +782,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ],
                     onChanged: (v) => _set(() => s.autoSleepMin = v ?? 5),
                   ),
+                  const SizedBox(height: Gap.lg),
+                  DropdownButtonFormField<bool>(
+                    itemHeight: null,
+                    initialValue: s.compressAudio,
+                    isExpanded: true,
+                    decoration: InputDecoration(
+                      helperMaxLines: 8,
+                      labelText: tr('Âm thanh gửi đi', '보내는 음성'),
+                      helperText: tr('Nén đỡ dữ liệu và pin máy chủ. Chọn trên máy chủ, máy khách tự làm theo. Chọn Không nén thì app vẫn tự nén khi mạng yếu.',
+                          '압축하면 호스트의 데이터와 배터리를 아껴요. 호스트에서 고르면 게스트도 따라가요. 압축 안 함이어도 신호가 약하면 자동으로 압축해요.'),
+                    ),
+                    items: [
+                      DropdownMenuItem(value: true, child: Text(tr('Nén (~60 MB/giờ)', '압축 (시간당 약 60MB)'))),
+                      DropdownMenuItem(value: false, child: Text(tr('Không nén (~230 MB/giờ)', '압축 안 함 (시간당 약 230MB)'))),
+                    ],
+                    onChanged: (v) => _set(() => s.compressAudio = v ?? true),
+                  ),
                   const SizedBox(height: Gap.sm),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,

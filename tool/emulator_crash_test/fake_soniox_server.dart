@@ -51,6 +51,7 @@ Future<void> main(List<String> args) async {
     var myChunks = 0;
     var myBytes = 0;
     var mulaw = false;
+    var opusMs = 0;
     var opus = false; // âm thanh nhẹ 5.33: Ogg/Opus ("auto") – lưu ra file để kiểm tra bằng bộ giải mã thật
     // Ngôn ngữ của micro này (gợi ý đầu tiên trong gói cấu hình) – trả chữ đúng ngôn ngữ để app dịch
     var lang = 'vi';
@@ -95,9 +96,11 @@ Future<void> main(List<String> args) async {
         if (opus) {
           final dir = Platform.environment['FAKE_SONIOX_DUMP'] ?? Directory.systemTemp.path;
           File('$dir/opus_$i.ogg').writeAsBytesSync(m, mode: FileMode.append);
+          // Trang Ogg: vị trí (mẫu 48 kHz) ở byte 6–9; tin đầu có thêm hai trang đầu luồng (vị trí 0)
+          final g = m[6] | (m[7] << 8) | (m[8] << 16) | (m[9] << 24);
+          if (g > 0) opusMs = g ~/ 48;
         }
-        // Opus ~32 kbps ≈ 4 byte mỗi mili giây (chỉ để app đo độ trễ, không cần chính xác)
-        final procMs = opus ? myBytes ~/ 4 : (mulaw ? myBytes ~/ 8 : myBytes ~/ 32);
+        final procMs = opus ? opusMs : (mulaw ? myBytes ~/ 8 : myBytes ~/ 32);
         if (myChunks % 20 != 0) {
           ws.add(jsonEncode({'tokens': [], 'total_audio_proc_ms': procMs}));
         }

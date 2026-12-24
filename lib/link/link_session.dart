@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:translator_core/translator_core.dart' show Glossary, loadGlossary;
 
 import '../audio/audio_tools.dart';
+import '../diagnostics/power_meter.dart';
 import '../diagnostics/session_logs.dart';
 import '../l10n/l10n.dart';
 import 'audio_resend.dart';
@@ -18,6 +19,8 @@ import '../native/native_bridge.dart';
 import '../pipeline/caption.dart';
 import '../pipeline/host_pipeline.dart';
 import '../settings/app_settings.dart';
+import '../stt/ogg_opus.dart';
+import '../stt/soniox.dart' show SonioxStream;
 import '../stt/stt_source.dart';
 import '../translation/translation_router.dart';
 import '../version.dart';
@@ -111,6 +114,16 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
 
   // ---------------- pin / nhiệt độ
   final DeviceHealth health = DeviceHealth();
+  final PowerMeter _power = PowerMeter();
+
+  /// Tình trạng lúc đo điện (xem [PowerMeter]).
+  String get _powerLabel {
+    final p = pipeline;
+    final use = paused ? 'tạm dừng' : (p?.sleeping ?? false) ? 'tự nghỉ' : connected ? 'đang dịch' : 'chưa nối';
+    final packed = isHost ? settings?.compressAudio ?? false : _micKbps > 0;
+    return '$use, ${packed ? 'nén' : 'không nén'}${networkType == null ? '' : ', ${_networkName(networkType)}'}';
+  }
+
   int _healthTick = 0;
 
   /// Kiểm tra pin / nhiệt độ mỗi chừng này giây (test đặt ngắn hơn)
@@ -135,6 +148,9 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
   final AudioRingBuffer _myRecent = AudioRingBuffer();
   final AudioRingBuffer _guestRecent = AudioRingBuffer();
 
+  /// ~15 giây gần nhất của máy khách khi nó gửi dạng nén.
+  final List<OpusChunk> _guestRecentOpus = [];
+
   /// 'communication' (lọc ồn, khử vọng) | 'recognition' (âm thanh gốc) – lưu riêng trên từng máy
   String audioSource = 'communication';
   String? lastSampleInfo;
@@ -154,7 +170,16 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
       }
 
       await write(isHost ? 'toi' : 'nguoi_dung_may_khach', _myRecent);
-      if (isHost) await write('doi_tac', _guestRecent);
+      if (isHost && _guestRecentOpus.isNotEmpty) {
+        final ogg = OggOpusWriter();
+        final name = 'mau_doi_tac_$stamp.ogg';
+        await File('$dir${Platform.pathSeparator}$name').writeAsBytes(
+            [...ogg.header(), ...ogg.end([for (final c in _guestRecentOpus) ...c.packets])],
+            flush: true);
+        saved.add(name);
+      } else if (isHost) {
+        await write('doi_tac', _guestRecent);
+      }
       lastSampleInfo = saved.isEmpty
           ? 'Chưa có âm thanh để lưu'
           : 'Đã lưu ${saved.join(', ')} vào Android/data/com.kovi.kovi_talk/files/logs';
@@ -502,6 +527,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     };
     _logEvent(text);
     if (lifecycle != AppLifecycleState.inactive) _onScreen = lifecycle == AppLifecycleState.resumed;
+    if (_onScreen) notifyListeners(); // lúc ẩn không cập nhật dày (xem _notifySoon)
     if (!_stopped && _serviceWanted && lifecycle == AppLifecycleState.resumed) {
       _serviceRestarts = 0;
       unawaited(_checkService(foreground: true));
@@ -750,7 +776,11 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     if (_stopped) return;
     await _startAudio();
     _tickTimer = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
-    _routeTimer = Timer.periodic(const Duration(seconds: 1), (_) => _refreshRoute());
+    // Màn hình tắt: 3 giây một lần là đủ (phần Kotlin vẫn tự canh tai nghe, và kiểm tra lại ngay trước khi đọc)
+    var routeTick = 0;
+    _routeTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (_onScreen || ++routeTick % 3 == 0) _refreshRoute();
+    });
     if (_stopped) return;
     if (isHost) {
       await _startHost();
@@ -1386,7 +1416,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     if (isHost) {
       pipeline?.setPushToTalk('host', on);
     } else {
-      _send(jsonPacket(PacketType.control, _nowMs(), {'ptt': on, 'pressed': false}));
+      _sendInOrder(jsonPacket(PacketType.control, _nowMs(), {'ptt': on, 'pressed': false}));
     }
     notifyListeners();
   }
@@ -1397,7 +1427,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     if (isHost) {
       pipeline?.press('host');
     } else {
-      _send(jsonPacket(PacketType.control, _nowMs(), {'ptt': true, 'pressed': true}));
+      _sendInOrder(jsonPacket(PacketType.control, _nowMs(), {'ptt': true, 'pressed': true}));
     }
     notifyListeners();
   }
@@ -1408,7 +1438,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     if (isHost) {
       pipeline?.release('host');
     } else {
-      _send(jsonPacket(PacketType.control, _nowMs(), {'ptt': true, 'pressed': false}));
+      _sendInOrder(jsonPacket(PacketType.control, _nowMs(), {'ptt': true, 'pressed': false}));
     }
     notifyListeners();
   }
@@ -1669,6 +1699,8 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> _stopInner() async {
     _logSessionLatency();
+    final power = _power.summary();
+    if (power != null) _logEvent(power);
     _logEvent(endedByPeer ? 'Kết thúc phiên (máy kia đã kết thúc)' : 'Kết thúc phiên');
     _stopped = true;
     // Ghép đôi cố định (Điểm phát di động): giữ thông tin máy chủ để lần sau nối lại thẳng, khỏi quét mã.
@@ -1677,6 +1709,9 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     if (identical(_activeGuest, this)) _activeGuest = null;
     _rejoinTimer?.cancel();
     _resumeTimer?.cancel();
+    _dropAudioOut();
+    _micOpus?.close();
+    _micOpus = null;
     _notifyTimer?.cancel();
     _tickTimer?.cancel();
     _routeTimer?.cancel();
@@ -1905,6 +1940,8 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> _checkHealth() async {
     final m = await _safe(NativeBridge.deviceHealth);
     if (m == null || _stopped) return;
+    final power = _power.add(m, _powerLabel, _nowMs());
+    if (power != null) _logEvent(power);
     final wasHot = health.hot;
     final changed = health.update(m);
     if (health.hot != wasHot) {
@@ -2085,6 +2122,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
 
   void _onLinkState(String linkState) {
     if (_stopped) return;
+    _dropAudioOut();
     if (linkState == 'connected') unawaited(_updateRecovery());
     _logEvent('Kết nối với máy kia: ${linkState == 'connected' ? 'đã nối' : 'mất – đang chờ nối lại'}');
     if (linkState == 'connected') {
@@ -2101,7 +2139,9 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
         _resetHostJoin();
       }
       receivedAudio.reset();
+      if (isHost) _guestKbps = _wantedGuestKbps ?? _guestKbps;
       _send(Packet.hello(isHost ? 'host' : 'guest', _nowMs(), extra: {
+        if (isHost) 'kbps': _guestKbps,
         if (!isHost) 'stream': _audioStream,
         if (isHost && _guestAudio.stream != null) ...{'stream': _guestAudio.stream, 'last': _guestAudio.last},
       }));
@@ -2163,7 +2203,104 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void _sendAudio(SentAudio a) {
-    if (_send(Packet(PacketType.audio, a.seq, a.timeMs, a.pcm))) sentAudio++;
+    if (_micKbps == 0 && _audioOutWaiting == 0) {
+      if (_send(Packet(PacketType.audio, a.seq, a.timeMs, a.pcm))) sentAudio++;
+      return;
+    }
+    _queueAudioOut((fresh) async {
+      final packets = await _micOpus?.encode(a.pcm).timeout(const Duration(seconds: 2), onTimeout: () => null);
+      if (!fresh()) return;
+      if (packets == null && _micOpus != null) {
+        _logEvent('Bộ mã hóa Opus báo lỗi – gửi âm thanh không nén');
+        _micOpus?.close();
+        _micOpus = null;
+      }
+      final p = packets == null
+          ? Packet(PacketType.audio, a.seq, a.timeMs, a.pcm)
+          : Packet(PacketType.audioOpus, a.seq, a.timeMs, OpusChunk(packets, pcmLevel(a.pcm)).encode());
+      if (_send(p)) sentAudio++;
+    });
+  }
+
+  // ---------------- máy khách tự nén âm thanh (5.40)
+  /// Máy khách: đang nén ở mức này (kbps) theo lời máy chủ; 0 = gửi âm thanh gốc.
+  int _micKbps = 0;
+  OpusEncoder? _micOpus;
+
+  /// Máy chủ: mức đã xin máy khách.
+  int _guestKbps = 0;
+
+  /// Bộ mã hóa chạy bất đồng bộ: âm thanh và lệnh "giữ để nói" đi qua một hàng đợi để giữ đúng thứ tự. Kết nối đổi thì bỏ
+  /// phần còn chờ – bộ đệm gửi bù vẫn giữ âm thanh gốc và sẽ gửi lại đúng từ gói máy chủ thiếu.
+  Future<void> _audioOut = Future<void>.value();
+  int _audioOutWaiting = 0;
+  int _audioOutEpoch = 0;
+
+  void _dropAudioOut() => _audioOutEpoch++;
+
+  void _queueAudioOut(Future<void> Function(bool Function() fresh) step) {
+    final epoch = _audioOutEpoch;
+    bool fresh() => epoch == _audioOutEpoch && !_stopped;
+    _audioOutWaiting++;
+    _audioOut = _audioOut.then((_) => fresh() ? step(fresh) : null).catchError((Object _) {}).whenComplete(() {
+      _audioOutWaiting--;
+    });
+  }
+
+  void _sendInOrder(Packet p) {
+    if (_audioOutWaiting == 0) {
+      _send(p);
+    } else {
+      _queueAudioOut((_) async => _send(p));
+    }
+  }
+
+  /// Máy khách: làm theo cách gửi máy chủ xin.
+  void _setMicCodec(Object? kbps) {
+    final want = kbps is int && kbps > 0 && SonioxStream.opusFactory != null ? kbps.clamp(16, 128) : 0;
+    if (want == _micKbps) return;
+    _micKbps = want;
+    // Không bỏ được bước này kể cả khi kết nối đổi, nên tự nối vào hàng đợi (không qua [_queueAudioOut])
+    _audioOutWaiting++;
+    _audioOut = _audioOut.then((_) async {
+      _micOpus?.close();
+      _micOpus = null;
+      if (want == 0 || _stopped || want != _micKbps) return;
+      final opening = Future<OpusEncoder?>.value(SonioxStream.opusFactory!(want * 1000));
+      final enc = await opening.timeout(const Duration(seconds: 3), onTimeout: () {
+        unawaited(opening.then((e) => e?.close(), onError: (Object _) {})); // mở được muộn thì đóng, không để sót
+        return null;
+      });
+      if (_stopped) {
+        enc?.close();
+        return;
+      }
+      _micOpus = enc;
+      _logEvent(enc == null ? 'Máy không nén được Opus – gửi âm thanh không nén' : 'Tự nén âm thanh gửi máy chủ: Opus $want kbps');
+    }).catchError((Object e) {
+      _logEvent('Không mở được bộ mã hóa Opus: $e');
+    }).whenComplete(() {
+      _audioOutWaiting--;
+    });
+  }
+
+  /// Máy chủ: đang nghe trực tiếp tiếng máy khách ([playIncoming]) thì cần âm thanh gốc.
+  int? get _wantedGuestKbps => playIncoming ? 0 : pipeline?.guestOpusKbps;
+
+  void _syncGuestCodec() {
+    final want = _wantedGuestKbps;
+    if (want == null || want == _guestKbps) return;
+    _guestKbps = want;
+    _send(jsonPacket(PacketType.control, _nowMs(), {'codec': want == 0 ? 'pcm' : 'opus', 'kbps': want}));
+  }
+
+  double? _bandSent;
+
+  /// Máy khách: máy chủ không còn âm thanh gốc để đo chất lượng micro → gửi số đo của máy này.
+  void _sendMicBand() {
+    final r = myBandwidth.ratio;
+    if (_micKbps == 0 || r == null || r == _bandSent) return;
+    if (_send(jsonPacket(PacketType.control, _nowMs(), {'mic_band': r}))) _bandSent = r;
   }
 
   /// Máy khách vừa nối (lại): gửi phần âm thanh máy chủ chưa nhận rồi gửi trực tiếp như thường.
@@ -2194,7 +2331,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     var down = false;
     void mode(bool p, bool d) {
       if (p == ptt && d == down) return;
-      _send(jsonPacket(PacketType.control, _nowMs(), {'ptt': p, 'pressed': d}));
+      _sendInOrder(jsonPacket(PacketType.control, _nowMs(), {'ptt': p, 'pressed': d}));
       ptt = p;
       down = d;
     }
@@ -2211,7 +2348,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
   Timer? _notifyTimer;
 
   void _notifySoon() {
-    if (_notifyTimer?.isActive ?? false) return;
+    if (!_onScreen || (_notifyTimer?.isActive ?? false)) return; // màn hình tắt: không ai nhìn
     _notifyTimer = Timer(const Duration(milliseconds: 160), notifyListeners);
   }
 
@@ -2225,7 +2362,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
       // Gói hỏng / lạ không được làm hỏng cả phiên
       _logEvent('Bỏ qua gói ${packet.type.name} lỗi: $e');
     }
-    if (packet.type == PacketType.audio || packet.type == PacketType.ping || packet.type == PacketType.pong) {
+    if (packet.type == PacketType.audio || packet.type == PacketType.audioOpus || packet.type == PacketType.ping || packet.type == PacketType.pong) {
       _notifySoon();
     } else {
       notifyListeners();
@@ -2234,14 +2371,23 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
 
   void _handlePacket(Packet packet) {
     switch (packet.type) {
-      case PacketType.audio:
+      case PacketType.audio || PacketType.audioOpus:
+        final opus = packet.type == PacketType.audioOpus ? OpusChunk.decode(packet.body) : null;
+        if (packet.type == PacketType.audioOpus && (!isHost || opus == null)) return;
         final resent = isHost && _guestAudio.isResent(packet.seq);
         if (isHost && !_guestAudio.accept(packet.seq)) return;
         if (!resent) receivedAudio.add(packet.seq);
-        incomingLevel = pcmLevel(packet.body);
+        incomingLevel = opus?.level ?? pcmLevel(packet.body);
         if (isHost) {
           // Âm thanh gửi bù cũ sẵn vài giây: không tính vào độ trễ đường truyền
           if (!resent) _noteGuestAudioArrival(packet.timeMs);
+          if (opus != null) {
+            pipeline?.addGuestOpus(opus);
+            _guestRecentOpus.add(opus);
+            if (_guestRecentOpus.length > 150) _guestRecentOpus.removeAt(0);
+            return;
+          }
+          _guestRecentOpus.clear();
           pipeline?.addGuestAudio(packet.body);
           guestBandwidth.add(packet.body, incomingLevel);
           _guestRecent.add(packet.body);
@@ -2278,6 +2424,14 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
           resentAudioMs += ms;
           pipeline?.expectGuestCatchUp(ms);
           _logEvent('Máy khách gửi bù ${(ms / 1000).toStringAsFixed(1)} giây âm thanh thu lúc mất kết nối');
+          return;
+        }
+        if (ctlJson != null && ctlJson['codec'] is String) {
+          if (!isHost) _setMicCodec(ctlJson['codec'] == 'opus' ? ctlJson['kbps'] : 0);
+          return;
+        }
+        if (ctlJson != null && ctlJson['mic_band'] is num) {
+          guestBandwidth.reported = (ctlJson['mic_band'] as num).toDouble();
           return;
         }
         if (ctlJson != null && ctlJson['listening'] is bool) {
@@ -2331,6 +2485,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
         if (isHost) {
           _guestAudio.open(stream is String ? stream : null);
         } else {
+          _setMicCodec(info['kbps']);
           _resumeAudio(stream == _audioStream && last is int ? last : null);
         }
       case PacketType.auth:
@@ -2370,6 +2525,11 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     }
     if (!connected) return;
     if (!isHost && _healthTick % 300 == 0) unawaited(_updateRecovery());
+    if (isHost) {
+      _syncGuestCodec();
+    } else if (_healthTick % 30 == 0) {
+      _sendMicBand();
+    }
     _pingPeer();
     final last = _lastPacketTick;
     // Đang tạm dừng: chỉ còn vài gói ping nhỏ, Wi-Fi của máy tắt màn hình "ngủ" sâu hơn và hay trễ vài giây

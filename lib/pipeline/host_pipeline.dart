@@ -23,6 +23,7 @@ import 'package:translator_core/translator_core.dart';
 import '../link/protocol.dart' show pcmLevel;
 import '../settings/app_settings.dart';
 import '../stt/builtin_terms.dart';
+import '../stt/ogg_opus.dart' show OpusChunk, opusLowBitrate, opusNormalBitrate;
 import '../stt/soniox.dart';
 import '../stt/stt_source.dart';
 import '../translation/conversation_prompt.dart';
@@ -282,6 +283,7 @@ class HostPipeline {
           fallbackRequests: ladder.sublist(1),
           tierLabels: sonioxTierLabels,
           tier: _sonioxTier,
+          compress: settings.compressAudio,
           onEvent: (line) => onEvent?.call(line),
         );
     for (final k in [..._collectors.keys.where((k) => k.startsWith('$speaker|'))]) {
@@ -359,16 +361,34 @@ class HostPipeline {
     _guest?.addAudio(pcm);
   }
 
+  /// Âm thanh máy khách đã nén sẵn (5.40): không giải nén, chỉ dùng độ to đi kèm.
+  void addGuestOpus(OpusChunk chunk) {
+    _noteLevel('guest', chunk.level);
+    if (sleeping) return _sleepAudio('guest', chunk);
+    _guest?.addOpus(chunk);
+  }
+
+  /// Máy khách nên gửi âm thanh kiểu nào: 0 = gốc, còn lại = Opus chừng này kbps; null = chưa biết (đang tạm dừng / tự
+  /// nghỉ, giữ như cũ).
+  int? get guestOpusKbps {
+    final stt = _guest?.stt;
+    if (stt == null) return null;
+    if (stt is! OpusAudioSink || !(stt as OpusAudioSink).acceptsOpus) return 0;
+    return (stt is SonioxStream && stt.lowBandwidthWanted ? opusLowBitrate : opusNormalBitrate) ~/ 1000;
+  }
+
   /// Sắp nhận [ms] âm thanh máy khách gửi bù dồn một lượt.
   void expectGuestCatchUp(int ms) {
     final stt = _guest?.stt;
     if (stt is SonioxStream) stt.expectCatchUp(ms);
   }
 
-  void _recordLevel(String speaker, Uint8List pcm) {
+  void _recordLevel(String speaker, Uint8List pcm) => _noteLevel(speaker, pcmLevel(pcm));
+
+  void _noteLevel(String speaker, double level) {
     final list = _levels[speaker]!;
     final now = _nowMs();
-    list.add((now, pcmLevel(pcm)));
+    list.add((now, level));
     while (list.isNotEmpty && now - list.first.$1 > 15000) {
       list.removeAt(0);
     }
@@ -878,7 +898,7 @@ class HostPipeline {
         weakSignal = true;
         _weakSinceMs = now;
         onEvent?.call('Mạng gửi lên chậm: ${slowWho.isEmpty ? 'vừa chuyển âm thanh nhẹ' : slowWho.join(', ')}'
-            ' · đang gửi $kbps KB/s (hai micro cần ~64 KB/s, âm thanh nhẹ ~8–16 KB/s)');
+            ' · đang gửi $kbps KB/s (hai micro cần ~${settings.compressAudio ? 16 : 64} KB/s, âm thanh nhẹ ~8–16 KB/s)');
         _notifyGuest('weak', 'Sóng yếu nên bản dịch có thể hơi chậm.');
         changed = true;
       }
@@ -974,7 +994,7 @@ class HostPipeline {
   void resume() {
     if (!paused || _stopped) return;
     final wasSleeping = sleeping;
-    final preroll = {for (final e in _preroll.entries) e.key: List<Uint8List>.of(e.value)};
+    final preroll = {for (final e in _preroll.entries) e.key: List<Object>.of(e.value)};
     if (sleeping) _clearSleep();
     paused = false;
     _lastActivityMs = _nowMs();
@@ -988,11 +1008,10 @@ class HostPipeline {
     }
     if (wasSleeping) {
       // Tiếng nói vừa đánh thức (khoảng 1 giây trước) được gửi bù – không mất chữ đầu câu
-      for (final chunk in preroll['host']!) {
-        _host?.addAudio(chunk);
-      }
-      for (final chunk in preroll['guest']!) {
-        _guest?.addAudio(chunk);
+      for (final (stream, chunks) in [(_host, preroll['host']!), (_guest, preroll['guest']!)]) {
+        for (final chunk in chunks) {
+          chunk is OpusChunk ? stream?.addOpus(chunk) : stream?.addAudio(chunk as Uint8List);
+        }
       }
     }
     onChanged();
@@ -1014,7 +1033,7 @@ class HostPipeline {
       debugAutoSleepAfter ?? (settings.autoSleepMin > 0 ? Duration(minutes: settings.autoSleepMin) : null);
 
   /// Giữ ~1 giây âm thanh gần nhất lúc nghỉ, để gửi bù khi tự chạy lại.
-  final Map<String, List<Uint8List>> _preroll = {'host': [], 'guest': []};
+  final Map<String, List<Object>> _preroll = {'host': [], 'guest': []};
   static const int prerollChunks = 10;
 
   /// Tiếng nói để đánh thức: to hơn tiếng ồn nền [wakeMargin] (≈ 9 dB) và tối thiểu [wakeMinLevel] (≈ -39 dBFS),
@@ -1048,7 +1067,7 @@ class HostPipeline {
     }
   }
 
-  void _sleepAudio(String speaker, Uint8List pcm) {
+  void _sleepAudio(String speaker, Object pcm) {
     final buf = _preroll[speaker]!..add(pcm);
     while (buf.length > prerollChunks) {
       buf.removeAt(0);

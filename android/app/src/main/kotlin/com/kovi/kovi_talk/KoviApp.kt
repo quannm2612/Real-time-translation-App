@@ -559,7 +559,13 @@ class KoviApp : Application() {
                     status == android.os.BatteryManager.BATTERY_STATUS_FULL
                 val temp = b.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
                 if (temp != Int.MIN_VALUE) out["temp_c"] = temp / 10.0
+                val volt = b.getIntExtra(android.os.BatteryManager.EXTRA_VOLTAGE, -1)
+                if (volt > 0) out["volt_mv"] = volt
             }
+            // Dòng điện để ghi nhật ký (5.40, lib/diagnostics/power_meter.dart). Đơn vị và dấu tùy hãng.
+            val bm = getSystemService(BATTERY_SERVICE) as android.os.BatteryManager
+            out["current"] = bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
+            out["screen_on"] = (getSystemService(POWER_SERVICE) as android.os.PowerManager).isInteractive
         } catch (e: Exception) {
             android.util.Log.w("KoviApp", "battery", e)
         }
