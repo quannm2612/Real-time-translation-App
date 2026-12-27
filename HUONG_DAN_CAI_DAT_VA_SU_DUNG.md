@@ -1,4 +1,4 @@
-# KoVi Talk – Hướng dẫn cài đặt và sử dụng (bản 5.42)
+# KoVi Talk – Hướng dẫn cài đặt và sử dụng (bản 5.45)
 
 KoVi Talk dịch hội thoại trực tiếp Việt ↔ Hàn. Có hai cách dùng: **một điện thoại** đặt giữa hai người (mục 5.4), hoặc
 **hai điện thoại**, mỗi người đeo **một tai nghe Bluetooth**:
@@ -41,7 +41,7 @@ Hai máy nối với nhau qua Wi-Fi (Điểm phát di động của máy chủ),
 | 2 tai nghe Bluetooth có micro | Mỗi máy một tai nghe. Tai nghe phải hỗ trợ **gọi điện** (có micro). |
 | API key **Soniox** | Nhận dạng giọng nói. Tạo tại console.soniox.com. |
 | API key **Anthropic** (Claude), **OpenAI** (ChatGPT) và/hoặc **Google** (Gemini) | Dịch. Nên có hai hãng: một làm model chính, một làm dự phòng. Tạo tại console.anthropic.com / platform.openai.com / aistudio.google.com. Chọn "Soniox dịch thẳng" thì chỉ cần key Soniox (vẫn nên có một key khác làm dự phòng). |
-| File `KoVi_Talk_5.42.apk` | Tự dựng từ mã nguồn (xem mục 2.0). File APK không nằm trong repo. |
+| File `KoVi_Talk_5.45.apk` | Tự dựng từ mã nguồn (xem mục 2.0). File APK không nằm trong repo. |
 
 ---
 
@@ -63,7 +63,7 @@ File cài nằm ở `build/app/outputs/flutter-apk/app-release.apk`. Hoặc ch�
 
 ### Cách A – không cần cáp (dễ nhất)
 
-1. Gửi file `KoVi_Talk_5.42.apk` sang điện thoại: qua Zalo ("Cloud của tôi"), Google Drive, Quick Share, hoặc cắm
+1. Gửi file `KoVi_Talk_5.45.apk` sang điện thoại: qua Zalo ("Cloud của tôi"), Google Drive, Quick Share, hoặc cắm
    cáp USB rồi chép vào thư mục **Download**.
 2. Trên điện thoại mở **My Files / File của bạn** → **Tải về (Download)** → bấm vào file APK.
 3. Android hỏi "Cài đặt ứng dụng không rõ nguồn gốc" → **Cài đặt** → bật **Cho phép từ nguồn này** → quay lại →
@@ -79,7 +79,7 @@ chạy trên máy tính:
 
 ```powershell
 # Chạy trong thư mục project
-& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r "apk\KoVi_Talk_5.42.apk"
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r "apk\KoVi_Talk_5.45.apk"
 ```
 
 ### Nếu báo "Ứng dụng chưa được cài đặt" / "xung đột với gói hiện có"
@@ -239,10 +239,11 @@ ký.
 | Chốt câu | **Cân bằng** (mặc định). "Nhanh" chốt câu sớm hơn nhưng có thể cắt giữa câu khi người nói ngập ngừng; "Chính xác" chờ lâu hơn (hợp với người nói chậm, hay ngập ngừng) nhưng bản dịch đến muộn hơn. |
 | Văn phong khi dịch sang tiếng Hàn | **Lịch sự thông thường (해요체)** cho hầu hết trường hợp; **Trang trọng (합니다체)** khi gặp đối tác lần đầu, họp công việc, người lớn tuổi; **Thân mật (반말)** chỉ với người rất thân. |
 | Xưng hô khi dịch sang tiếng Việt | Chọn đúng quan hệ hai người: **Tôi là anh, đối tác là em** (mặc định), ngược lại, mình – bạn, tớ – cậu, tao – mày, hoặc tự động |
-| Dịch theo ngữ cảnh | **Bật**: gửi kèm tối đa 4 câu vừa nói để dịch đúng "cái đó", "chỗ đó". Tắt nếu thấy bản dịch lẫn ý câu trước |
+| Dịch theo ngữ cảnh | **Bật**: gửi kèm tối đa 12 câu vừa nói (trong 3 phút) để dịch đúng "cái đó", "chỗ đó". Tắt nếu thấy bản dịch lẫn ý câu trước |
+| Tên người, nơi hay nhắc tới | Ghi tên hai người và nơi hay nói tới, cách nhau bằng dấu phẩy, nên ghi cả hai cách viết: `Tuấn (뚜언), Minji (민지)`. Chỉ ghi tên, đừng ghi cả câu. Có tác dụng từ phiên sau |
 | Model suy nghĩ trước khi dịch (Claude, Gemini – mục Model dự phòng & nâng cao) | **Tắt** cho nhanh. Thấy dịch kém thì thử "Ít" |
 | Tốc độ đọc bản dịch | 1.1 (mặc định). Giảm nếu đối tác nghe không kịp. |
-| Dịch cả câu nói hoàn toàn bằng tiếng Anh | Bật nếu đôi khi hai bên nói tiếng Anh. |
+| Tôi (máy chủ) nói / Đối tác (máy khách) nói | Chọn đúng tiếng mỗi người hay nói để nghe chính xác hơn. Mặc định: máy chủ **Việt + Anh**, máy khách **chỉ Hàn**. Bên nào không chọn tiếng Anh thì câu hoàn toàn bằng tiếng Anh của bên đó không được dịch. Có tác dụng từ phiên sau |
 | Giữ màn hình sáng khi dịch | Bật (mặc định) khi đặt máy trên bàn để nhìn chữ. Tắt nếu để máy trong túi – app vẫn dịch khi khóa màn hình và đỡ tốn pin hơn. |
 | Tự nghỉ khi không ai nói | **Sau 5 phút** (mặc định). Đỡ tốn pin, dữ liệu và tiền Soniox; có người nói là tự chạy lại (câu đầu chậm 1–2 giây). |
 | Âm thanh gửi đi | **Nén** (mặc định): khoảng 60 MB mỗi giờ, đỡ pin và dữ liệu máy chủ. **Không nén**: âm thanh gốc, khoảng 230 MB mỗi giờ. Chọn trên máy chủ, máy khách tự làm theo. |

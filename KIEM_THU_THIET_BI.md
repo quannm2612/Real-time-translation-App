@@ -1,4 +1,4 @@
-# Kiểm thử KoVi Talk trên máy thật (bản 5.42)
+# Kiểm thử KoVi Talk trên máy thật (bản 5.45)
 
 Máy chủ = điện thoại Samsung có SIM (của bạn). Máy khách = máy Samsung còn lại (không cần SIM).
 Cách nối mặc định từ bản 5.7: **Điểm phát di động** của máy chủ (xem mục 0b).
@@ -85,6 +85,9 @@ Phần lớn lỗi "tự nhiên ngừng dịch" trên Samsung là do các cài �
 | 1.49 | (5.42) Bắt đầu phiên khi tai nghe còn trong hộp, nói vài câu, rồi đeo tai nghe và nói tiếp | Lúc đầu không ra câu nào, có dải "Đang chờ tai nghe"; đeo vào khoảng 2–5 giây là dịch |
 | 1.50 | (5.42) Đang dịch thì cất tai nghe vào hộp, bấm "Dùng micro máy này", nói; rồi đeo lại | Bấm xong dịch bằng micro máy; đeo lại thì tự về tai nghe |
 | 1.51 | (5.42) Thấy câu sai: ⋮ → "Nghe sai – lưu đoạn vừa nói" → Gửi… | File .zip có âm thanh hai người và file chữ |
+| 1.52 | (5.43) Ghi tên hai người trong Cài đặt → "Tên người, nơi hay nhắc tới", bắt đầu phiên mới, gọi tên nhau vài lần | Bản dịch viết đúng tên; câu không nhắc tên thì không tự chèn tên |
+| 1.53 | (5.44) Nói chuyện ngoài đường có gió / xe cộ 5–10 phút, rồi gửi nhật ký | Có lúc im thì khoảng 10–60 giây sau ra chữ lại; nhật ký có dòng "có tiếng mà không ra chữ → mở phiên mới" |
+| 1.54 | (5.45) Để mặc định, đối tác nói 10 câu tiếng Hàn, vài câu có chêm từ tiếng Anh | Không câu nào ra tiếng Anh vô nghĩa; từ tiếng Anh chêm vẫn được dịch |
 
 ## 2. Từ phía app / người dùng
 

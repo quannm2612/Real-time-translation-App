@@ -15,6 +15,7 @@ import 'dart:typed_data';
 
 import 'package:translator_core/translator_core.dart';
 
+import '../link/protocol.dart' show pcmLevel;
 import 'ogg_opus.dart';
 import 'stt_source.dart';
 
@@ -466,6 +467,80 @@ class RepeatGuard {
     _last = text;
     _lastStartMs = start;
     return _count >= limit ? text : null;
+  }
+}
+
+/// Nhận ra lúc micro có tiếng nói mà Soniox không ra chữ nào (5.44). Đo với Soniox thật 27/12, file nhiều gió: phiên mở
+/// từ đầu im từ giây 34 tới hết (170 giây) dù người vẫn nói; phiên mới mở ở giây 95 ra chữ lại, còn mở ở giây 45 và 62
+/// (đang gió to) thì cũng im. Nên phải mở lại vài lần, thưa dần để không tốn tiền khi chỉ có tiếng ồn.
+///
+/// Thời gian tính theo âm thanh đã gửi, không theo đồng hồ.
+class SilentGuard {
+  /// Tiếng nói ít nhất chừng này trong [windowMs] gần nhất mà không ra chữ → coi là kẹt.
+  static int voiceNeedMs = 4000;
+  static int windowMs = 15000;
+
+  /// Chờ ít nhất chừng này từ chữ cuối cùng; mỗi lần mở lại mà vẫn không ra chữ thì chờ gấp đôi, tối đa [maxWaitMs].
+  static int firstWaitMs = 10000;
+  static int maxWaitMs = 60000;
+
+  /// Tiếng nói: to hơn tiếng ồn nền (mức thấp thứ 20% trong 10 giây) ít nhất [margin] (6 dB), tối thiểu [minLevel]
+  /// (-45 dBFS: máy khách hay nói nhỏ).
+  static double margin = 0.1;
+  static double minLevel = 0.25;
+
+  /// Gió to liên tục làm "tiếng ồn nền" cao nên không tách được tiếng nói: gần như cả [windowMs] đều to hơn mức này mà
+  /// quá [loudWaitMs] không ra chữ thì cũng mở lại.
+  static double loudLevel = 0.5;
+  static double loudShare = 0.8;
+  static int loudWaitMs = 20000;
+
+  final List<(int ms, double level, bool voice)> _recent = [];
+  int _recentMs = 0;
+  int _sinceMs = 0;
+  int _waitMs = firstWaitMs;
+
+  /// Âm thanh đã gửi từ chữ cuối cùng (hoặc lần mở lại gần nhất).
+  int get silentMs => _sinceMs;
+
+  /// Tiếng nói trong [windowMs] gần nhất, chỉ tính sau chữ cuối cùng.
+  int get voiceMs => _recent.fold(0, (a, x) => a + (x.$3 ? x.$1 : 0));
+
+  /// Soniox vừa trả chữ: đang chạy tốt.
+  void words() {
+    _sinceMs = 0;
+    _waitMs = firstWaitMs;
+    for (var i = 0; i < _recent.length; i++) {
+      if (_recent[i].$3) _recent[i] = (_recent[i].$1, _recent[i].$2, false);
+    }
+  }
+
+  /// Vừa mở phiên mới.
+  void restarted() {
+    final next = _waitMs * 2;
+    words();
+    _waitMs = next > maxWaitMs ? maxWaitMs : next;
+  }
+
+  /// Thêm một mẩu âm thanh; true = nên mở phiên mới.
+  bool add(int ms, double level) {
+    var from = _recent.length;
+    for (var t = 0; from > 0 && t < 10000; from--) {
+      t += _recent[from - 1].$1;
+    }
+    final levels = [for (final x in _recent.skip(from)) x.$2]..sort();
+    final floor = levels.length >= 10 ? levels[(levels.length * 0.2).floor()] : 1.0;
+    _recent.add((ms, level, level >= max(minLevel, floor + margin)));
+    _recentMs += ms;
+    while (_recentMs - _recent.first.$1 >= windowMs) {
+      _recentMs -= _recent.removeAt(0).$1;
+    }
+    _sinceMs += ms;
+    if (_sinceMs < _waitMs) return false;
+    if (voiceMs >= voiceNeedMs) return true;
+    if (_sinceMs < loudWaitMs || _recentMs < windowMs) return false;
+    final loud = _recent.fold(0, (a, x) => a + (x.$2 >= loudLevel ? x.$1 : 0));
+    return loud >= _recentMs * loudShare;
   }
 }
 
@@ -1027,6 +1102,7 @@ class SonioxStream implements SttSource, SttTranslationSource, OpusAudioSink {
       }
     }
     _ws = ws;
+    _silence.words(); // nối lại từ đầu: tính lại
     _retryNow = false;
     _fastDrain = false;
     _midSentence = false;
@@ -1187,6 +1263,11 @@ class SonioxStream implements SttSource, SttTranslationSource, OpusAudioSink {
           final code = parsed.errorCode;
           final fatal = code != null && sonioxNonRetryableCodes.contains(code);
           return '${fatal ? 'fatal: ' : ''}Soniox báo lỗi ${parsed.errorMessage}';
+        }
+        if (identical(ws, _ws) &&
+            (parsed.finalTokens.any((t) => !t.isEndpoint && t.text.trim().isNotEmpty) ||
+                (parsed.partialToken?.text ?? '').trim().isNotEmpty)) {
+          _silence.words();
         }
         if (stuck != null && (!identical(ws, _ws) || stuck.elapsed < stuckMute)) {
           if (parsed.finished) break;
@@ -1489,6 +1570,27 @@ class SonioxStream implements SttSource, SttTranslationSource, OpusAudioSink {
     _pump();
   }
 
+  // ---------------------------------------------------------------- có tiếng nói mà không ra chữ (5.44)
+
+  final SilentGuard _silence = SilentGuard();
+
+  /// Số lần mở phiên mới vì có tiếng nói mà không ra chữ.
+  int silentRestarts = 0;
+
+  /// Phiên mới KHÔNG nghe lại đoạn vừa mất: thử với Soniox thật 27/12, gửi lại 10 giây thì 7 lần không cứu được chữ nào mà
+  /// Soniox không đuổi kịp, app phải bỏ thêm 8–12 giây âm thanh đang nói.
+  void _watchSilence(Object item) {
+    final stuck = _silence.add(_itemMs(item), item is OpusChunk ? item.level : pcmLevel(item as Uint8List));
+    if (!stuck || _handingOver || _draining || _nowMs() < _catchUpUntil) return;
+    // Chỉ khi Soniox vẫn đang nhận và theo kịp âm thanh: mạng chậm thì chữ tới muộn chứ không phải kẹt
+    if (_procMs == null || _nowMs() - _procAtMs > 3000 || lagMs > 2000) return;
+    silentRestarts++;
+    onEvent?.call('Soniox (${_who()}): ${(_silence.silentMs / 1000).round()} giây có tiếng mà không ra chữ '
+        '→ mở phiên mới (lần $silentRestarts)');
+    _silence.restarted();
+    _rotate();
+  }
+
   void _addAudio(WebSocket ws, Object pcm) {
     try {
       final sink = _opusSinks[ws];
@@ -1499,6 +1601,7 @@ class SonioxStream implements SttSource, SttTranslationSource, OpusAudioSink {
       }
       _sessionSentMs += _itemMs(pcm);
       _audioSentAtMs = _nowMs();
+      _watchSilence(pcm);
       if (pcm is OpusChunk) {
         sink!.addPackets(pcm.packets);
         return;

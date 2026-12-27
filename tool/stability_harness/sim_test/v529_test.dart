@@ -126,7 +126,7 @@ void main() {
       stt[who]!.end();
     }
 
-    test('đủ người nói, tối đa 4 câu, không chờ câu trước dịch xong', () async {
+    test('đủ người nói, đúng thứ tự, không chờ câu trước dịch xong', () async {
       final p = make(AppSettings(koreanRegister: 'banmal'))..start();
       model.holdFirst = true;
       for (final (who, t) in [
@@ -144,7 +144,7 @@ void main() {
       expect(model.gate.isCompleted, isFalse, reason: 'câu 1 còn đang dịch mà câu sau vẫn được gửi');
       expect(model.messages.first, isNot(contains('<context>')));
       final last = model.messages.last;
-      expect(last, isNot(contains('Câu một')));
+      expect(last, contains('Người nghe: Câu một nhé.'));
       expect(last.indexOf('두 번째'), lessThan(last.indexOf('Câu năm')));
       expect(last, contains('Người nghe: Câu năm nhé.'));
       expect(last, contains('Người đang nói: 네 번째.'));

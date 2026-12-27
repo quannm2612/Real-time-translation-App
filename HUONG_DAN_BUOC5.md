@@ -348,6 +348,58 @@ không phải lúc đọc.
   câu 1, 5, 6; câu chờ quá hạn bị bỏ; tạm dừng bỏ câu chờ; bộ đọc không báo gì vẫn không kẹt) – tổng 201/201 (dart analyze không lỗi).
 - Chưa thử trên máy thật: mục 2.24 trong KIEM_THU_THIET_BI.md.
 
+## Bản 5.45 – mỗi bên chọn riêng tiếng hay nói
+- Trước đây một công tắc "tiếng Anh" chung cho cả hai micro, nên micro máy khách cũng bị gợi ý tiếng Anh. Nhật ký thật 25–26/12: máy chủ
+  246/1.548 câu ra tiếng Anh, máy khách chỉ 21/1.017.
+- Cài đặt → Hội thoại & giọng đọc: **"Tôi (máy chủ) nói"** (Việt + Anh mặc định / chỉ Việt; `recognizeEnglish`, giữ lựa chọn cũ) và
+  **"Đối tác (máy khách) nói"** (chỉ Hàn mặc định / Hàn + Anh; `guestEnglish`). Đi vào `language_hints` và bối cảnh của Soniox.
+- Bên không chọn tiếng Anh: câu hoàn toàn bằng tiếng Anh bị bỏ (other_language); từ tiếng Anh chêm trong câu vẫn dịch.
+- Một máy tự động: vẫn gợi ý cả Việt và Hàn, tiếng Anh theo lựa chọn của máy chủ.
+- **Chưa đo** với Soniox thật xem bỏ gợi ý tiếng Anh ở máy khách đúng hơn bao nhiêu. Soniox còn có `language_hints_strict` (ép ra đúng tiếng
+  đã chọn, không chắc tuyệt đối): chưa bật, vì tiếng người kia lọt vào micro có thể bị ép thành chữ sai thay vì bị nhận ra và bỏ.
+- Test: sim_test/v545_test.dart (3).
+
+## Bản 5.44 – có tiếng nói mà Soniox không ra chữ thì tự mở phiên mới
+- **Lỗi:** sau một đoạn gió to, phiên Soniox im luôn dù người vẫn nói. Phiên mới mở lúc gió bớt thì ra chữ lại; mở lúc gió còn to
+  thì cũng im, nên phải thử lại vài lần.
+- **`SilentGuard`** (lib/stt/soniox.dart), tính theo âm thanh đã gửi, cho từng micro. Mở phiên mới khi: 10 giây không ra chữ mà trong 15
+  giây gần nhất có 4 giây tiếng nói (to hơn nền 6 dB, tối thiểu -45 dBFS); hoặc 20 giây không ra chữ mà ~cả 15 giây đều to (≥ -30 dBFS,
+  gió liên tục). Vẫn im thì chờ 20, 40, rồi 60 giây một lần. Có chữ là tính lại từ đầu. Mạng chậm / Soniox không báo tiến độ: không mở.
+- Kẹt mãi thì tốn thêm tối đa ~0,15 USD / giờ mỗi micro (0,0025 USD mỗi lần mở); 5 phút không ai nói thì app vẫn tự nghỉ như cũ.
+- **Đo 27/12 với Soniox thật, đúng lớp SonioxStream của app** (`tool/benchmark/silence_benchmark.dart`, từ sai so với phụ đề đã sửa):
+
+| File | Không có | Có |
+|---|---:|---:|
+| Nhiều gió, 170 giây | 72% (im từ giây 35) | 44%, 54% |
+| Yên tĩnh, 163 giây | 28%, 29% | 30%, 34% |
+
+  File yên tĩnh gần như không đổi, có lượt kém hơn chút (một câu ra nhầm tiếng Hàn sau khi mở lại). Mới đo trên hai file này.
+- **Đã thử và bỏ:** cho phiên mới nghe lại 10 giây vừa mất – 7 lần không cứu được chữ nào, Soniox không đuổi kịp nên app phải bỏ thêm
+  8–12 giây âm thanh.
+- Nhật ký: "Soniox (micro …): N giây có tiếng mà không ra chữ → mở phiên mới (lần N)". Test: sim_test/v544_test.dart (8).
+
+## Bản 5.43 – ngữ cảnh dài hơn, tên riêng tự ghi
+- **Ngữ cảnh cho model dịch: 12 câu trong 3 phút** (trước: 4 câu / 60 giây). Nhật ký thật 25–26/12: 78% số câu đã chạm mức 4 câu,
+  mà 4 câu đó thường chỉ dài ~24 giây, ~15 từ.
+- **Cài đặt → Hội thoại & giọng đọc → "Tên người, nơi hay nhắc tới"** (`knownNames`, tối đa 300 ký tự), ví dụ "Tuấn (뚜언), Minji
+  (민지)". Vào bối cảnh `terms` của Soniox và một dòng trong yêu cầu dịch. Nhật ký chỉ ghi số lượng tên.
+- **Đo 27/12** (82 câu tự soạn, Gemini 3.5 flash-lite, 반말, anh – em; Claude / GPT chưa đo vì key trên máy tính báo 401):
+
+| Nhóm câu | Bản 5.42 | 12 câu | 12 câu + tên |
+|---|---:|---:|---:|
+| Đầu mối ở xa hơn 4 câu | 26/48 | 42/48 | 28/32 |
+| Tên bị nghe sai | 6/18 | 5/18 | 12/12 |
+| Từ nghe nhầm, đầu mối ở gần | 80/81 | 81/81 | 54/54 |
+| Câu đúng, dễ bị sửa oan | 72/75 | 72/75 | 48/50 |
+
+- **Đã thử và bỏ:** luật cho model tự sửa từ nghe nhầm (không đúng thêm, lại sửa oan và bịa ở câu hỏng); câu tả chủ đề trong ngày
+  (tên đúng 18/18 nhưng câu khác bị kéo theo chủ đề: "ăn phố" → đường phố, 눈이 아파 → tuyết).
+- **Soniox:** thêm tên / chủ đề không làm nhận dạng tốt hơn hay kém đi rõ. **Danh sách địa danh không gây mất chữ:** 90 giây đầu
+  file nhiều gió, đo cùng lúc 4 kiểu (77 từ, không có, 64 từ, 13 từ), mỗi kiểu 2 lần, cả 8 lần ra y hệt nhau và im từ giây 34.
+- **Phát hiện:** sau giây 34 file đó vẫn có tiếng nói to như trước, nhưng Soniox không trả chữ nào nữa. Cùng âm thanh, cùng cấu
+  hình, 23–24/12 vẫn ra chữ tới cuối, nên nhiều khả năng phía Soniox đã đổi. Sửa ở bản 5.44.
+- Test: sim_test/v543_test.dart. Chạy lại bộ câu: `benchmark.dart --cases …/ctx_cases.jsonl --labels …/ctx_labels.jsonl --names "…"`.
+
 ## Bản 5.42 – chỉ dịch tiếng từ tai nghe đã ổn định, đo micro, lưu đoạn nghe sai
 Nhật ký 25–26/12: lúc mới mở, app dịch cả tiếng thu bằng micro của máy khi tai nghe chưa nối xong. Trong 150 câu tiếng Việt lấy
 ngẫu nhiên, khoảng 1/5 có dấu hiệu nghe nhầm (đọc bằng mắt, không có ghi âm để so) dù đều thu bằng tai nghe; chưa biết lỗi ở tiếng

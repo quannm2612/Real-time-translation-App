@@ -92,10 +92,43 @@ class ContextLine {
   const ContextLine({required this.sameSpeaker, required this.text});
 }
 
-/// Số câu, khoảng thời gian và độ dài tối đa của ngữ cảnh.
-const int maxContextLines = 4;
-const int contextWindowMs = 60000;
+/// Số câu, khoảng thời gian và độ dài tối đa của ngữ cảnh. Bản 5.29–5.42 chỉ lấy 4 câu trong 60 giây: nhật ký thật
+/// 25–26/12, 78% số câu đã chạm mức 4 câu, mà 4 câu đó thường chỉ dài ~24 giây, ~15 từ. Đo 27/12 (tool/benchmark, bộ câu
+/// tự soạn, Gemini 3.5 flash-lite): câu có đầu mối ở xa đúng 26/48 → 42/48, câu khác không kém đi, chữ đầu không chậm hơn.
+const int maxContextLines = 12;
+const int contextWindowMs = 180000;
 const int maxContextLineChars = 120;
+
+/// Tên người, nơi hay nhắc tới (người dùng tự ghi trong Cài đặt), dạng "Tuấn (뚜언), Minji (민지)".
+const int maxKnownNamesChars = 300;
+
+String cleanKnownNames(String raw) {
+  final parts = <String>[];
+  var length = 0;
+  for (final p in raw.split(RegExp(r'[,;\n，、]'))) {
+    final t = p.replaceAll(RegExp(r'[<>]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (t.isEmpty || parts.contains(t)) continue;
+    if (length + t.length + 2 > maxKnownNamesChars) break;
+    parts.add(t);
+    length += t.length + 2;
+  }
+  return parts.join(', ');
+}
+
+/// Từng cách viết của các tên trên, để Soniox nghe đúng: "Minji (민지)" → Minji, 민지.
+List<String> knownNameTerms(String raw) => {
+      for (final t in cleanKnownNames(raw).split(RegExp(r'[,()/=]')))
+        if (t.trim().length > 1) t.trim(),
+    }.toList();
+
+/// Chỉ TÊN, không kèm chủ đề trong ngày: đo 27/12, thêm câu "hôm nay đi biển…" thì tên đúng hơn nhưng câu khác bị kéo theo
+/// chủ đề ("ăn phố" → đường phố, 눈이 아파 → tuyết). Chỉ ghi tên thì không bị.
+String knownNamesRule(String raw) {
+  final names = cleanKnownNames(raw);
+  return names.isEmpty
+      ? ''
+      : 'Tên riêng hay gặp (máy nghe có thể ghi sai; chỉ dùng khi câu cần dịch thật sự nhắc tới tên đó): $names';
+}
 
 String contextBlock(List<ContextLine> lines) {
   final out = <String>[];

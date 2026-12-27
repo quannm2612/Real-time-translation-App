@@ -6,7 +6,7 @@
 ///
 /// Đổi nhãn rồi muốn chấm lại một lần chạy cũ mà không gọi model: --rescore tool/benchmark/out/<thư mục>.
 /// Gói miễn phí của Gemini chỉ cho 15 câu / phút: thêm --rpm 14.
-/// Tham số khác: --label tên-lần-chạy, --address anh_em, --register banmal, --context off, --jobs 3, --limit 10.
+/// Tham số khác: --label tên-lần-chạy, --address anh_em, --register banmal, --context off, --names "Tuấn (뚜언), Minji (민지)", --jobs 3, --limit 10.
 ///
 /// Key: biến môi trường ANTHROPIC_API_KEY / OPENAI_API_KEY / GEMINI_API_KEY, hoặc file tool/benchmark/keys.env
 /// (mỗi dòng TÊN=giá trị; file này không đưa lên git). Kết quả: `tool/benchmark/out/<giờ>_<model>/report.md` và
@@ -76,6 +76,7 @@ Future<void> main(List<String> argv) async {
                   ContextLine(sameSpeaker: x['same_speaker'] == true, text: x['text'] as String)
               ]
             : const [],
+        knownNames: a['names'] ?? '',
       );
 
   // Chấm lại bản dịch đã lưu của một lần chạy cũ (không gọi model).

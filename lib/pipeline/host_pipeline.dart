@@ -193,7 +193,7 @@ class HostPipeline {
   final Map<String, List<_Heard>> _heard = {'host': [], 'guest': []};
 
   Set<String> _accepted(String speaker) =>
-      settings.recognizeEnglish ? acceptedLanguages[speaker]! : {ownLanguageOf[speaker]!};
+      settings.englishFor(speaker) ? acceptedLanguages[speaker]! : {ownLanguageOf[speaker]!};
 
   /// Đã đủ cài đặt để dịch chưa.
   bool get ready => (_router != null || _sonioxTranslates) && _host != null;
@@ -265,15 +265,21 @@ class HostPipeline {
     );
   }
 
+  /// Chỉ gợi ý ngôn ngữ của người nói (+ tiếng Anh nếu bên đó chọn): gợi ý cả ngôn ngữ của người kia làm Soniox dễ nghe
+  /// nhầm. Tiếng của người kia lọt vào micro vẫn được nhận diện đúng ngôn ngữ nhờ tự nhận diện ngôn ngữ.
+  List<String> languageHintsFor(String speaker) => [
+        ownLanguageOf[speaker]!,
+        if (autoLanguage) targetLanguageOf[speaker]!,
+        if (settings.englishFor(speaker)) 'en',
+      ];
+
   SpeakerStream _buildStream(String speaker, String own) {
     final other = own == 'vi' ? 'ko' : 'vi';
-    // Chỉ gợi ý ngôn ngữ của người nói (+ tiếng Anh): gợi ý cả ngôn ngữ của người kia làm Soniox dễ nghe nhầm.
-    // Tiếng của người kia lọt vào micro vẫn được nhận diện đúng ngôn ngữ nhờ tự nhận diện ngôn ngữ.
-    final hints = [own, if (autoLanguage) other, if (settings.recognizeEnglish) 'en'];
+    final hints = languageHintsFor(speaker);
     final ladder = buildSonioxRequestLadder(
       languageHints: hints,
       endpointPreset: settings.endpointPreset,
-      contextTerms: withBuiltinPlaces(glossary?.sttTerms([own, other]) ?? const []),
+      contextTerms: withBuiltinPlaces([...knownNameTerms(settings.knownNames), ...?glossary?.sttTerms([own, other])]),
       koreanRegister: settings.koreanRegister,
       vietnameseAddress: settings.vietnameseAddress,
       translation: settings.sonioxTranslates ? sonioxTranslationConfig(target: autoLanguage ? null : other) : null,
@@ -630,7 +636,7 @@ class HostPipeline {
     }
   }
 
-  /// Vài câu ngay trước [c] (cả hai người, trong 60 giây) để model hiểu đang nói về ai, cái gì. Chỉ dùng câu gốc đã
+  /// Các câu ngay trước [c] (cả hai người, tối đa [maxContextLines] câu trong 3 phút) để model hiểu đang nói về ai, cái gì. Chỉ dùng câu gốc đã
   /// chốt; bỏ câu không dịch (tiếng vọng, nhiễu) và câu có ký tự hỏng. Không chờ câu trước dịch xong.
   List<ContextLine> contextFor(Caption c) {
     final out = <ContextLine>[];
@@ -706,6 +712,7 @@ class HostPipeline {
       address: settings.vietnameseAddress,
       speakerIsHost: c.speaker == 'host',
       context: context,
+      knownNames: settings.knownNames,
     );
     try {
       final r = await router.translate(

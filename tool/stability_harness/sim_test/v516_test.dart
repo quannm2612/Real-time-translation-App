@@ -58,8 +58,8 @@ late Directory tmp;
 final List<SayStt> stts = [];
 SayStt sttOf(String speaker) => stts.lastWhere((s) => s.speaker == speaker);
 
-Future<(LinkSession, LinkSession)> pair() async {
-  final host = LinkSession.host(localSettings());
+Future<(LinkSession, LinkSession)> pair({bool guestEnglish = false}) async {
+  final host = LinkSession.host(localSettings()..guestEnglish = guestEnglish);
   await host.start();
   final guest = LinkSession.guest(host.pairing!);
   await guest.start();
@@ -155,7 +155,7 @@ void main() {
     });
 
     test('máy khách đang đọc tiếng Hàn → báo máy chủ; "Hi." lọt vào micro máy khách không được dịch', () async {
-      final (host, guest) = await pair();
+      final (host, guest) = await pair(guestEnglish: true); // máy khách chọn Hàn + Anh (5.45)
       sttOf('guest').sentence('Hi.', 'en');
       await waitFor(() => captionOf(host, 'Hi.')?.translatedText == 'DỊCH');
       sttOf('host').sentence('Đừng lo lắng.', 'vi');
