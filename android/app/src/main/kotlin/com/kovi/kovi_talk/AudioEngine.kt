@@ -8,6 +8,7 @@ import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioRecord
+import android.media.AudioRouting
 import android.media.AudioTrack
 import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
@@ -218,6 +219,7 @@ class AudioEngine(
                 .setBufferSizeInBytes(maxOf(minPlay, CHUNK_BYTES * 2))
                 .setTransferMode(AudioTrack.MODE_STREAM)
                 .build()
+            rec.addOnRoutingChangedListener(micRouteListener, handler)
             rec.startRecording()
             trk.play()
         } catch (e: Exception) {
@@ -345,8 +347,29 @@ class AudioEngine(
             "preferred" to preferredDeviceId,
             "source" to sourceMode,
             "restarts" to restarts,
+            "mic_kind" to micKind(),
         )
     }
+
+    /**
+     * Tiếng đang thu từ đâu: "headset" (micro tai nghe), "chosen" (micro điện thoại, đúng ý người dùng: chế độ một
+     * máy, tự chọn loa điện thoại, tai nghe dây không có micro), "device" (micro điện thoại chỉ vì tai nghe chưa sẵn
+     * sàng). Bản 5.42: "device" thì app chưa dịch – máy có thể đang nằm trong túi, thu toàn tiếng linh tinh.
+     */
+    private fun micKind(): String {
+        val input = record?.routedDevice
+        val onPhone = if (input == null) !isHeadset(currentOutput()) else input.type == AudioDeviceInfo.TYPE_BUILTIN_MIC
+        if (!onPhone) return "headset"
+        if (forceSpeaker) return "chosen"
+        val devices = candidateDevices()
+        val preferred = devices.firstOrNull { it.id == preferredDeviceId }
+        if (preferred != null && !isHeadset(preferred)) return "chosen"
+        val wiredNoMic = track?.routedDevice?.type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES
+        return if (wiredNoMic) "chosen" else "device"
+    }
+
+    /** Báo ngay khi micro đổi giữa tai nghe và điện thoại (Dart chỉ hỏi lại mỗi 1–3 giây). */
+    private val micRouteListener = AudioRouting.OnRoutingChangedListener { onState("mic_route:${micKind()}") }
 
     private fun isCallMode(mode: Int): Boolean {
         if (mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_RINGTONE) return true

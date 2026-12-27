@@ -1,4 +1,4 @@
-# KoVi Talk – Hướng dẫn cài đặt và sử dụng (bản 5.41)
+# KoVi Talk – Hướng dẫn cài đặt và sử dụng (bản 5.42)
 
 KoVi Talk dịch hội thoại trực tiếp Việt ↔ Hàn. Có hai cách dùng: **một điện thoại** đặt giữa hai người (mục 5.4), hoặc
 **hai điện thoại**, mỗi người đeo **một tai nghe Bluetooth**:
@@ -41,7 +41,7 @@ Hai máy nối với nhau qua Wi-Fi (Điểm phát di động của máy chủ),
 | 2 tai nghe Bluetooth có micro | Mỗi máy một tai nghe. Tai nghe phải hỗ trợ **gọi điện** (có micro). |
 | API key **Soniox** | Nhận dạng giọng nói. Tạo tại console.soniox.com. |
 | API key **Anthropic** (Claude), **OpenAI** (ChatGPT) và/hoặc **Google** (Gemini) | Dịch. Nên có hai hãng: một làm model chính, một làm dự phòng. Tạo tại console.anthropic.com / platform.openai.com / aistudio.google.com. Chọn "Soniox dịch thẳng" thì chỉ cần key Soniox (vẫn nên có một key khác làm dự phòng). |
-| File `KoVi_Talk_5.41.apk` | Tự dựng từ mã nguồn (xem mục 2.0). File APK không nằm trong repo. |
+| File `KoVi_Talk_5.42.apk` | Tự dựng từ mã nguồn (xem mục 2.0). File APK không nằm trong repo. |
 
 ---
 
@@ -63,7 +63,7 @@ File cài nằm ở `build/app/outputs/flutter-apk/app-release.apk`. Hoặc ch�
 
 ### Cách A – không cần cáp (dễ nhất)
 
-1. Gửi file `KoVi_Talk_5.41.apk` sang điện thoại: qua Zalo ("Cloud của tôi"), Google Drive, Quick Share, hoặc cắm
+1. Gửi file `KoVi_Talk_5.42.apk` sang điện thoại: qua Zalo ("Cloud của tôi"), Google Drive, Quick Share, hoặc cắm
    cáp USB rồi chép vào thư mục **Download**.
 2. Trên điện thoại mở **My Files / File của bạn** → **Tải về (Download)** → bấm vào file APK.
 3. Android hỏi "Cài đặt ứng dụng không rõ nguồn gốc" → **Cài đặt** → bật **Cho phép từ nguồn này** → quay lại →
@@ -79,7 +79,7 @@ chạy trên máy tính:
 
 ```powershell
 # Chạy trong thư mục project
-& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r "apk\KoVi_Talk_5.41.apk"
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r "apk\KoVi_Talk_5.42.apk"
 ```
 
 ### Nếu báo "Ứng dụng chưa được cài đặt" / "xung đột với gói hiện có"
@@ -358,7 +358,8 @@ diện đọc xuôi). Ngồi cạnh nhau thì bấm nút **Xoay** ở thanh gi�
 | 🔊 **Đọc bản dịch** | Bật/tắt đọc bản dịch vào tai nghe trên máy này (chữ vẫn hiện). |
 | **Chọn giọng đọc** | Nghe thử và chọn giọng (Android không cho biết giọng nam hay nữ). |
 | **Tự động / Giữ để nói** | Tự động: app tự nhận ra câu. Giữ để nói: giữ nút khi nói, buông ra là dịch ngay – dùng khi ồn hoặc khi tiếng người kia hay lọt vào micro. |
-| **Chẩn đoán** | Tai nghe đang dùng, chất lượng micro, kết nối, pin, Soniox, nhật ký. Có: **Tìm lại tai nghe**, **Thu âm kiểu "nhận dạng"**, **Lưu 15 giây âm thanh**, **Thử tiếng báo lỗi**, **Gửi nhật ký lỗi**. |
+| **Nghe sai – lưu đoạn vừa nói** (nút ⋮) | Bấm ngay khi thấy câu sai: lưu 30 giây âm thanh vừa rồi (máy chủ: cả hai người) và 15 câu gần nhất, rồi gửi được luôn. Bấm **Để sau** thì gửi hoặc xóa trong **Gửi nhật ký lỗi**. |
+| **Chẩn đoán** | Tai nghe đang dùng, chất lượng micro, kết nối, pin, Soniox, nhật ký. Có: **Tìm lại tai nghe**, **Thu âm kiểu "nhận dạng"**, **Lưu 30 giây vừa nói**, **Thử tiếng báo lỗi**, **Gửi nhật ký lỗi**. |
 | ⏹ **Kết thúc** | Đóng phiên. |
 
 Dải cảnh báo màu (⚠) trên màn hình cho biết đang có vấn đề gì (mất internet, sóng yếu, micro bị chiếm, pin yếu…).
@@ -467,7 +468,8 @@ hình, kể cả khi máy đang trong túi.
 | "Micro đang bị app khác dùng" | Đóng app ghi âm / gọi video / trợ lý giọng nói. App tự mở lại micro. |
 | "Máy chủ mất internet" | Kiểm tra dữ liệu di động của máy chủ. Có mạng lại app tự chạy tiếp. |
 | "Có mạng nhưng không vào được internet" | Máy chủ đang ở Wi-Fi hỏng: tắt Wi-Fi để dùng 4G. |
-| Nhận dạng sai nhiều | Nói gần micro hơn, bớt ồn, dùng Giữ để nói; thử "Thu âm kiểu nhận dạng"; thêm từ vào glossary. Bấm **Lưu 15 giây âm thanh** ngay sau câu sai để gửi kiểm tra. |
+| "Đang chờ tai nghe – chưa dịch giọng của bạn" | Từ bản 5.42 app chỉ dịch tiếng thu bằng tai nghe đã nối ổn định, để không dịch tiếng linh tinh khi máy nằm trong túi. Đeo / nối lại tai nghe là tự chạy tiếp. Muốn nói vào máy thì bấm **Dùng micro máy này**. |
+| Nhận dạng sai nhiều | Nói gần micro hơn, bớt ồn, dùng Giữ để nói; thử "Thu âm kiểu nhận dạng"; thêm từ vào glossary. Bấm ⋮ → **Nghe sai – lưu đoạn vừa nói** ngay sau câu sai để gửi kiểm tra. |
 | Tự hiện câu ngắn ("Hi.", "OK.") ngay sau khi tai nghe đọc bản dịch, dù không ai nói | Là tiếng đọc lọt lại vào micro bị nghe nhầm. Từ bản 5.16 app tự bỏ: câu rất ngắn bằng tiếng Anh (hoặc giống câu đang đọc) nghe được trong lúc máy đó đang đọc / vừa đọc xong ~1 giây thì không dịch. Muốn xem các câu bị bỏ: Chẩn đoán → "Hiện câu bị bỏ qua". Nói "OK" ngay khi vừa đọc xong có thể bị bỏ theo – chờ một nhịp rồi nói. |
 | App bị tắt bất thường | Lần mở sau có thẻ đỏ "Lần trước app bị tắt bất thường" → **Gửi nhật ký**. |
 

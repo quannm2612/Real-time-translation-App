@@ -103,7 +103,7 @@ List<DateTime> sessionDays(List<SessionLog> all) =>
 bool _isCompanion(String n) =>
     (n.startsWith('session_') && (n.endsWith('.md') || n.endsWith('.jsonl'))) ||
     (n.startsWith('metrics_') && n.endsWith('.jsonl')) ||
-    (n.startsWith('mau_') && (n.endsWith('.wav') || n.endsWith('.ogg')));
+    (n.startsWith('mau_') && (n.endsWith('.wav') || n.endsWith('.ogg') || n.endsWith('.txt')));
 
 /// File đi kèm (biên bản, độ trễ, âm thanh mẫu) mở trong khoảng [from, to).
 List<File> companionFiles(String dir, DateTime from, DateTime? to) {
@@ -119,6 +119,14 @@ List<File> companionFiles(String dir, DateTime from, DateTime? to) {
   out.sort((a, b) => _nameOf(a).compareTo(_nameOf(b)));
   return out;
 }
+
+/// Các đoạn ghi âm người dùng đã lưu khi thấy câu sai (5.42), cũ trước.
+List<File> savedClips(String dir) => companionFiles(dir, DateTime.fromMillisecondsSinceEpoch(0), null)
+    .where((f) => _nameOf(f).startsWith('mau_'))
+    .toList();
+
+/// Số lần người dùng đã lưu (mỗi lần có vài file cùng mốc giờ).
+int clipCount(Iterable<String> paths) => {for (final p in paths) stampOf(File(p).uri.pathSegments.last)}.length;
 
 void _trimText(File f, {int maxBytes = 128 * 1024, int keepLines = 400}) {
   try {

@@ -38,6 +38,9 @@ class FakeNative {
 
   /// Kênh đàm thoại (bộ đọc) ở tai nghe; null = như [headset]
   bool? ttsHeadset;
+
+  /// Micro đang thu: headset | device | chosen; null = bản Android chưa báo
+  String? micKind;
   List<Map<String, Object?>> devices = const [];
 
   /// IP của Điểm phát di động (null = đang tắt)
@@ -138,6 +141,7 @@ class FakeNative {
         'tts_headset': ttsHeadset ?? headset,
         'devices': devices,
         'sdk': 34,
+        'mic_kind': micKind,
       };
 }
 

@@ -15,7 +15,7 @@ Không cần thêm thư viện, không cần sửa pubspec.yaml.
 - Bỏ bộ lọc ồn thứ hai (lọc chồng làm méo tiếng). Chỉ giữ khử vọng.
 - Soniox chỉ được gợi ý ngôn ngữ của người nói (+ tiếng Anh nếu bật), không gợi ý ngôn ngữ của người kia.
 - Cài đặt: "Nhận diện thêm tiếng Anh" (tắt = mỗi micro một ngôn ngữ, chính xác nhất).
-- Chẩn đoán: đo micro băng rộng/hẹp, lưu 15 giây âm thanh (WAV), chọn kiểu thu âm "nhận dạng".
+- Chẩn đoán: đo micro băng rộng/hẹp, lưu 30 giây âm thanh (WAV), chọn kiểu thu âm "nhận dạng".
 
 ## Bản sửa 5.2 – chạy nền khi thoát app
 - KoviApp.kt (mới): bộ máy Flutter + âm thanh + Wi-Fi + giọng đọc chạy ở cấp ứng dụng, không phụ thuộc màn hình.
@@ -347,6 +347,46 @@ không phải lúc đọc.
 - Test máy tính: test/speech_queue_test.dart (9), sim_test/v517_test.dart (4: máy chủ nói liền 6 câu → máy khách đọc
   câu 1, 5, 6; câu chờ quá hạn bị bỏ; tạm dừng bỏ câu chờ; bộ đọc không báo gì vẫn không kẹt) – tổng 201/201 (dart analyze không lỗi).
 - Chưa thử trên máy thật: mục 2.24 trong KIEM_THU_THIET_BI.md.
+
+## Bản 5.42 – chỉ dịch tiếng từ tai nghe đã ổn định, đo micro, lưu đoạn nghe sai
+Nhật ký 25–26/12: lúc mới mở, app dịch cả tiếng thu bằng micro của máy khi tai nghe chưa nối xong. Trong 150 câu tiếng Việt lấy
+ngẫu nhiên, khoảng 1/5 có dấu hiệu nghe nhầm (đọc bằng mắt, không có ghi âm để so) dù đều thu bằng tai nghe; chưa biết lỗi ở tiếng
+tai nghe hay ở Soniox. Bản này bớt phần đầu và thu dữ liệu để trả lời phần sau.
+- **Chờ tai nghe** (mic_gate.dart, `micKind()` trong AudioEngine.kt): tai nghe thu ổn định 2 giây (vừa rớt trong 60 giây trước: 5 giây)
+  mới dịch. Trong lúc chờ vẫn gửi im lặng để luồng âm thanh liền. Quá 5 giây thì hiện dải kèm nút **Dùng micro máy này**, bíp / rung,
+  và máy kia cũng biết. Không áp dụng cho chế độ một máy, khi tự chọn loa điện thoại trong Chẩn đoán, hoặc khi bật "đọc ra loa khi
+  không có tai nghe" mà không có tai nghe nào.
+- **Đo micro mỗi phút trong nhật ký** (mic_stats.dart): nền ồn, độ to giọng, phần thời gian có tiếng, băng rộng / hẹp, vỡ tiếng, số câu,
+  độ chắc của Soniox, số câu bỏ theo lý do. Máy chủ ghi cả hai micro. Phút im lặng gộp lại. metrics_….jsonl có thêm `conf` cho từng câu.
+- **⋮ → Nghe sai – lưu đoạn vừa nói**: 30 giây âm thanh đúng như gửi Soniox + 15 câu gần nhất, gửi một file .zip. Không tự kèm nhật ký.
+- **Đo 27/12 trên hai file ghi âm bằng tai nghe** (app Ghi âm của Samsung, không qua KoVi Talk; người nói tự sửa đáp án, để trên máy):
+  tỉ lệ từ sai, chấm cùng một cách ("3만" và "3 man" tính như nhau). Đáp án gốc lấy từ Soniox rồi người nói sửa, nên có thể hơi lợi cho Soniox:
+
+| Máy nghe | Yên tĩnh /147 từ | Nhiều gió /154 từ |
+|---|---:|---:|
+| **Trực tiếp:** Soniox (như app) | 20–22% | 29–35% |
+| Trực tiếp: gemini-transcribe-live-1 | 35% | 87–90% |
+| Trực tiếp: gemini-3.5-transcribe-live | 38% | 88% |
+| Trực tiếp: gemini-4-live-translate (dịch thẳng sang tiếng Hàn) | 47% | 84% |
+| Trực tiếp: gemini-live-1 | 50–57% | 99% |
+| Trực tiếp: gemini-3.8-live | 54–67% | 95–98% |
+| Trực tiếp: gemini-4-live | 59–62% | 99% |
+| **Nghe trọn file:** Soniox | 18% | 23% |
+| gemini-4-neon (3 lần) | 20–24% | 44–47% |
+| gemini-helium (3 lần) | 20–29% | 40–55% |
+| gemini-4-hydrogen (3 lần) | 22–31% | 45–53% |
+| gemini-4-carbon (3 lần) | 25–30% | 42–57% |
+| gemini-3.8-flash (4 lần) | 26–31% | 53%, 2 lần không trả kết quả |
+| gemini-transcribe-1 / gemini-3.5-transcribe | 37–41% | 77–99% |
+
+  Neon nghe được gần đúng hai câu Soniox bỏ mất ở file yên tĩnh, nhưng hỏng nhiều câu khác. Cắt từng câu: Neon sai 26% và 57%,
+  chờ khoảng 6–7 giây mỗi câu. Khi gió to, các bản Gemini hay bịa thêm câu. Vẫn dùng Soniox.
+  Ba bản live trò chuyện thử ba cách: mặc định, tăng độ nhạy phát hiện tiếng nói, và tự báo đầu/cuối câu; cách nào khi gió to cũng bỏ gần hết.
+  Google không có chỗ chọn tiếng Việt cho ba bản này, nên hay nghe ra tiếng Tây Ban Nha, tiếng Hàn. Bản Live Translate cũng tự đoán tiếng,
+  khi gió to nó bịa cả câu tiếng Anh.
+- Nhật ký sự kiện của một phiên gửi tối đa 6000 dòng (trước 3000, phiên 10 tiếng bị cắt đầu).
+- Test: test/mic_quality_test.dart (6), sim_test/v542_test.dart (5). Bộ đầy đủ 446/446, `flutter test` 132/132. Máy ảo: dải chờ, nút dùng
+  micro máy, lưu và mở bảng chia sẻ. Chưa thử với tai nghe Bluetooth thật (máy ảo không có).
 
 ## Bản 5.41 – gửi nhật ký theo ngày
 - Hộp thoại "Gửi nhật ký lỗi" có hai kiểu: **Một phiên** (như cũ) và **Theo ngày** (từ ngày … đến ngày …, chỉ liệt kê ngày có phiên).

@@ -258,7 +258,7 @@ Future<File> buildLogBundle(LogBundleOptions o) async {
     sections.add(('Nhật ký sự kiện', '(chưa có phiên nào)'));
   }
   void addEvents(SessionLog s) =>
-      sections.add(('Nhật ký sự kiện phiên ${s.label} (${s.name})', tailFile(s.events, 3000)));
+      sections.add(('Nhật ký sự kiện phiên ${s.label} (${s.name})', tailFile(s.events, 6000)));
   if (!ranged && picked.isNotEmpty) addEvents(picked.first);
 
   final exitFile = File('${o.logDir}${Platform.pathSeparator}ly_do_app_tat.txt');

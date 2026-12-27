@@ -289,6 +289,17 @@ class KoviApp : Application() {
                     val args = call.arguments as? Map<*, *>
                     result.success(shareFile(args?.get("path") as? String, args?.get("title") as? String ?: "KoVi Talk"))
                 }
+                "zipFiles" -> {
+                    val args = call.arguments as? Map<*, *>
+                    val paths = (args?.get("paths") as? List<*>)?.filterIsInstance<String>() ?: emptyList()
+                    val name = args?.get("name") as? String ?: "kovi_doan_noi.zip"
+                    Thread {
+                        val zip = try { zipFiles(paths, name) } catch (e: Exception) {
+                            android.util.Log.w("KoviApp", "zipFiles", e); null
+                        }
+                        mainHandler.post { result.success(zip) }
+                    }.start()
+                }
                 "saveToDownloads" -> {
                     val path = (call.arguments as? Map<*, *>)?.get("path") as? String
                     Thread {
@@ -515,6 +526,23 @@ class KoviApp : Application() {
         val a = activity
         if (a != null) a.startActivity(chooser) else startActivity(chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         return true
+    }
+
+    /** Gộp các đoạn ghi âm đã lưu thành một file .zip trong thư mục chia sẻ. null = không có file nào. */
+    private fun zipFiles(paths: List<String>, name: String): String? {
+        val files = paths.map { java.io.File(it) }.filter { it.isFile }
+        if (files.isEmpty()) return null
+        val dir = LogShareProvider.dir(this)
+        dir.listFiles()?.filter { it.name.endsWith(".zip") }?.forEach { it.delete() } // bản gộp của lần gửi trước
+        val out = java.io.File(dir, name)
+        java.util.zip.ZipOutputStream(out.outputStream().buffered()).use { zip ->
+            for (f in files) {
+                zip.putNextEntry(java.util.zip.ZipEntry(f.name))
+                f.inputStream().use { it.copyTo(zip) }
+                zip.closeEntry()
+            }
+        }
+        return out.absolutePath
     }
 
     /** Chép file vào Tải về/KoVi Talk (Android 10+, không cần quyền). Trả về chỗ đã lưu, null nếu không được. */

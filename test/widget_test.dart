@@ -165,6 +165,7 @@ void main() {
         const GuestSetupScreen(),
         SettingsScreen(settings: AppSettings()),
         SessionScreen(session: LinkSession.host(AppSettings())),
+        SessionScreen(session: LinkSession.host(AppSettings())..localStatus['mic_wait'] = 'x'),
         SessionScreen(
             session: LinkSession.guest(const PairingInfo(
                 ssid: 'X', passphrase: '12345678', security: 'wpa2', hostIp: null, port: 1,
@@ -176,6 +177,10 @@ void main() {
         expect(tester.takeException(), isNull, reason: '$screen');
         expect(find.byType(Text).evaluate().length, greaterThan(3), reason: '$screen còn trống');
         if (lang == UiLang.ko) expect(leftovers(tester), isEmpty, reason: '$screen');
+        if (screen is SessionScreen && screen.session.waitingForHeadset) {
+          expect(find.textContaining(lang == UiLang.ko ? '이 기기 마이크 사용' : 'Dùng micro máy này'), findsOneWidget);
+          expect(find.textContaining(lang == UiLang.ko ? '듣는 중' : 'cứ nói tự nhiên'), findsNothing);
+        }
         if (screen is SessionScreen && !screen.session.isHost) {
           expect(find.textContaining(lang == UiLang.ko ? '다시 연결' : 'Nối lại'), findsWidgets, reason: 'nút Nối lại (5.36)');
         }

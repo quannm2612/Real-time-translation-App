@@ -1,4 +1,4 @@
-# Kiểm thử KoVi Talk trên máy thật (bản 5.41)
+# Kiểm thử KoVi Talk trên máy thật (bản 5.42)
 
 Máy chủ = điện thoại Samsung có SIM (của bạn). Máy khách = máy Samsung còn lại (không cần SIM).
 Cách nối mặc định từ bản 5.7: **Điểm phát di động** của máy chủ (xem mục 0b).
@@ -82,6 +82,9 @@ Phần lớn lỗi "tự nhiên ngừng dịch" trên Samsung là do các cài �
 | 1.46 | (5.40) Như 1.45 nhưng chọn "Không nén", cùng chỗ, cùng độ dài | So mA với 1.45 để biết nén đỡ bao nhiêu pin |
 | 1.47 | (5.40) Máy khách nói nhỏ 10 câu tiếng Hàn, một lần Nén, một lần Không nén | Nghe đúng như nhau |
 | 1.48 | (5.41) Gửi nhật ký lỗi → Theo ngày → chọn hôm nay ở cả hai ô → Gửi… | File có đủ mọi phiên trong ngày, số phiên khớp dòng "Sẽ gửi … phiên" |
+| 1.49 | (5.42) Bắt đầu phiên khi tai nghe còn trong hộp, nói vài câu, rồi đeo tai nghe và nói tiếp | Lúc đầu không ra câu nào, có dải "Đang chờ tai nghe"; đeo vào khoảng 2–5 giây là dịch |
+| 1.50 | (5.42) Đang dịch thì cất tai nghe vào hộp, bấm "Dùng micro máy này", nói; rồi đeo lại | Bấm xong dịch bằng micro máy; đeo lại thì tự về tai nghe |
+| 1.51 | (5.42) Thấy câu sai: ⋮ → "Nghe sai – lưu đoạn vừa nói" → Gửi… | File .zip có âm thanh hai người và file chữ |
 
 ## 2. Từ phía app / người dùng
 
@@ -173,7 +176,7 @@ Phần lớn lỗi "tự nhiên ngừng dịch" trên Samsung là do các cài �
    Tải về → KoVi Talk) rồi gửi sau.
 4. App bị tắt bất thường (crash, treo, Android tắt giữa phiên): lần mở sau màn hình đầu hiện thẻ đỏ
    **"Lần trước app bị tắt bất thường"** → bấm **Gửi nhật ký**.
-5. Nhận dạng sai: bấm "Lưu 15 giây âm thanh" ngay sau câu đó (file WAV riêng, vẫn ở thư mục logs).
+5. Nhận dạng sai: bấm ⋮ → "Nghe sai – lưu đoạn vừa nói" ngay sau câu đó, rồi Gửi… (file .zip riêng).
 
 File gộp có: thông tin máy + cài đặt (KHÔNG có API key, mật khẩu – đã che), trạng thái phiên, lý do Android đã tắt
 app, crash Kotlin (kèm logcat lúc crash), lỗi Dart, nhật ký sự kiện 8 phiên gần nhất, logcat của app. Tối đa ~4 MB.

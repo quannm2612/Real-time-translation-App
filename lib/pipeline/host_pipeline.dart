@@ -97,6 +97,9 @@ class HostPipeline {
   /// Ghi một dòng vào nhật ký sự kiện của phiên (sóng yếu, chuyển âm thanh nhẹ…)
   final void Function(String line)? onEvent;
 
+  /// Mỗi câu nhận được từ một micro ('host' | 'guest'): [droppedFor] = lý do bỏ (null = có dịch), để đo chất lượng micro.
+  final void Function(String mic, String? droppedFor, double? confidence)? onHeard;
+
   /// Hai người dùng chung một máy, nói lần lượt (bấm nút mới nghe, micro không mở lúc đang đọc bản dịch): không có
   /// tiếng vọng hay tiếng người kia lọt vào, nên bỏ các quy tắc đó. Giữ lại thì câu chào đáp lại bị mất: "Xin chào" →
   /// "안녕하세요", người kia đáp "안녕하세요" giống hệt bản dịch vừa đọc → bị coi là tiếng vọng.
@@ -118,6 +121,7 @@ class HostPipeline {
     this.onStatus,
     this.onBadNetwork,
     this.onEvent,
+    this.onHeard,
     this.sharedPhone = false,
     this.autoLanguage = false,
   });
@@ -569,9 +573,14 @@ class HostPipeline {
       sourceText: s.text,
       speechEndMs: (s.speechEndTime * 1000).round(),
       flags: [if (s.isFallbackSplit) 'incomplete'],
+      confidence: streamOf(micOf)?.sentenceConfidence,
     );
     var reason = _ignoreReason(s, speaker);
     if (reason == null && !sharedPhone && !autoLanguage && _dropDuplicate(caption, s, speaker)) reason = 'crosstalk';
+    onHeard?.call(micOf, reason, caption.confidence);
+    if (reason != null && reason != 'crosstalk') {
+      onEvent?.call('Bỏ một câu ở micro ${micOf == 'host' ? 'Tôi' : 'Đối tác'}: $reason (${s.language}, ${s.wordCount} chữ)');
+    }
     // Soniox dịch thẳng: câu nào cũng "nhận" phần chữ dịch của nó (câu bỏ qua cũng nhận, để chữ dịch không bị gán
     // nhầm sang câu sau)
     final collector = _collectors['$micOf|${targetLanguageOf[speaker]}'];

@@ -8,6 +8,7 @@ import '../l10n/l10n.dart';
 import '../link/link_session.dart';
 import '../native/native_bridge.dart';
 import '../settings/app_settings.dart';
+import 'send_clip.dart';
 
 /// "24/11 13:58 · máy chủ · 42 phút" theo ngôn ngữ đang hiển thị.
 String _sessionLabel(SessionLog x) {
@@ -31,8 +32,10 @@ Future<void> showSendLogDialog(BuildContext context, {LinkSession? session, Stri
   String? status;
   // Mỗi phiên một nhật ký riêng: chọn phiên cần gửi (mặc định phiên gần nhất)
   var sessions = const <SessionLog>[];
+  String? clipDir;
   try {
     final d = await NativeBridge.logDir().timeout(const Duration(seconds: 5));
+    clipDir = d;
     if (d != null) sessions = listSessionLogs(d);
   } catch (_) {}
   String? chosen = sessions.isEmpty ? null : sessions.first.name;
@@ -214,6 +217,7 @@ Future<void> showSendLogDialog(BuildContext context, {LinkSession? session, Stri
                   subtitle: Text(tr('Chỉ bật khi lỗi là dịch sai / nhận dạng sai (có nội dung riêng tư).',
                       '번역이나 인식이 틀렸을 때만 켜세요 (사적인 내용이 포함돼요).')),
                 ),
+                if (clipDir != null) SavedClipsRow(logDir: clipDir),
                 if (status != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(status!)),
               ],
             ),

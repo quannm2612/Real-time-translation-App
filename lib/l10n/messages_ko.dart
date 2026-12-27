@@ -23,6 +23,9 @@ const Map<String, String> koreanMessages = {
       '마이크를 열 수 없어요 (다른 앱이 사용 중인가요?). 말하기 버튼을 눌러 다시 시도하세요.',
   'Không mở được micro (app khác đang dùng?). Bấm Tạm dừng rồi Tiếp tục để thử lại.':
       '마이크를 열 수 없어요 (다른 앱이 사용 중인가요?). 일시 정지 후 계속을 눌러 다시 시도하세요.',
+  'Chưa nghe giọng của bạn: đang chờ tai nghe Bluetooth.': '블루투스 이어폰을 기다리는 중이라 아직 내 말을 듣지 못해요.',
+  'Máy kia đang chờ tai nghe – chưa nghe được người kia.': '상대 기기가 이어폰을 기다리는 중이에요. 아직 상대방 말을 듣지 못해요.',
+  'Máy khách đang chờ tai nghe – chưa nghe được đối tác.': '게스트 기기가 이어폰을 기다리는 중이에요. 아직 상대방 말을 듣지 못해요.',
   'Đang có cuộc gọi – tạm dừng dịch': '통화 중이라 통역이 잠시 멈췄어요',
   'Đang có cuộc gọi – tạm dừng dịch.': '통화 중이라 통역이 잠시 멈췄어요.',
   'Máy kia đang có cuộc gọi – tạm dừng': '상대방 휴대폰에 전화가 와서 잠시 멈췄어요',
@@ -223,7 +226,7 @@ const Map<String, String> koreanMessages = {
   'Tai nghe Bluetooth (nghe nhạc) – {0}': '블루투스 이어폰 (음악용) – {0}',
   'Tai nghe có dây – {0}': '유선 이어폰 – {0}',
   'Chưa có âm thanh để lưu': '저장할 소리가 없어요',
-  'Đã lưu {0} vào Android/data/com.kovi.kovi_talk/files/logs': '{0}을(를) Android/data/com.kovi.kovi_talk/files/logs에 저장했어요',
+  'Đã lưu đoạn vừa nói.': '방금 말한 부분을 저장했어요.',
   'Lỗi lưu âm thanh: {0}': '소리 저장 오류: {0}',
 
   // ---------------- lần trước app bị tắt bất thường

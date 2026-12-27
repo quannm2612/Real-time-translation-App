@@ -29,6 +29,9 @@ class AudioRoute {
   /// Số lần phần Kotlin tự mở lại micro/loa (micro "chết", sau cuộc gọi…)
   final int restarts;
 
+  /// Đang thu bằng micro nào: 'headset' | 'device' | 'chosen' – xem [MicGate]. null = bản Android chưa báo.
+  final String? micKind;
+
   const AudioRoute({
     required this.running,
     this.input,
@@ -43,6 +46,7 @@ class AudioRoute {
     this.pausedForCall = false,
     this.source = 'communication',
     this.restarts = 0,
+    this.micKind,
   }) : ttsHeadset = ttsHeadset ?? headset;
 
   factory AudioRoute.fromMap(Map<Object?, Object?>? m) {
@@ -61,6 +65,7 @@ class AudioRoute {
       pausedForCall: m['paused_for_call'] == true,
       source: (m['source'] as String?) ?? 'communication',
       restarts: (m['restarts'] as num?)?.toInt() ?? 0,
+      micKind: m['mic_kind'] as String?,
     );
   }
 }
@@ -169,6 +174,10 @@ class NativeBridge {
 
   /// Thư mục tạm để chia sẻ file (cache/share).
   static Future<String?> shareDir() => _method.invokeMethod<String>('shareDir');
+
+  /// Gộp các file thành một .zip để gửi; trả về đường dẫn, null nếu không được.
+  static Future<String?> zipFiles(List<String> paths, String name) =>
+      _method.invokeMethod<String>('zipFiles', {'paths': paths, 'name': name});
 
   /// Mở bảng "Chia sẻ" của Android cho file (Zalo, Gmail, KakaoTalk, Quick Share…).
   static Future<bool> shareFile(String path, String title) async =>

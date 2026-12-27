@@ -178,6 +178,9 @@ class SpeakerStream {
       _publishLive();
       return;
     }
+    final chars = token.text.trim().length;
+    _confidenceSum += token.confidence * chars;
+    _confidenceChars += chars;
     if (token.isEndpoint) _flushPendingEnglish('en', now);
     if (token.isEndpoint && _awaitingFin) {
       // Buông nút "Giữ để nói": mọi chữ đã nói là một câu trọn vẹn
@@ -252,7 +255,15 @@ class SpeakerStream {
         speechEndTime: s.speechEndTime,
       );
 
+  /// Độ chắc trung bình (0..1, theo Soniox) của các chữ từ câu trước tới câu đang báo ở [onSentence].
+  double? sentenceConfidence;
+  double _confidenceSum = 0;
+  int _confidenceChars = 0;
+
   void _emit(CompletedSentence s) {
+    sentenceConfidence = _confidenceChars == 0 ? null : _confidenceSum / _confidenceChars;
+    _confidenceSum = 0;
+    _confidenceChars = 0;
     onSentence(s);
     _publishLive();
   }

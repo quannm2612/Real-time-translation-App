@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:translator_core/translator_core.dart' show Glossary, loadGlossary;
 
 import '../audio/audio_tools.dart';
+import '../audio/mic_stats.dart';
 import '../diagnostics/power_meter.dart';
 import '../diagnostics/session_logs.dart';
 import '../l10n/l10n.dart';
@@ -28,6 +29,7 @@ import 'device_health.dart';
 import 'error_alert.dart';
 import 'host_pairing.dart';
 import 'latency_stats.dart';
+import 'mic_gate.dart';
 import 'protocol.dart';
 import 'guest_recovery.dart';
 import 'speech_queue.dart';
@@ -145,48 +147,163 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
   // ---------------- kiểm tra chất lượng micro
   final BandwidthMeter myBandwidth = BandwidthMeter();
   final BandwidthMeter guestBandwidth = BandwidthMeter();
-  final AudioRingBuffer _myRecent = AudioRingBuffer();
-  final AudioRingBuffer _guestRecent = AudioRingBuffer();
+  static const int clipSeconds = 30;
+  final AudioRingBuffer _myRecent = AudioRingBuffer(seconds: clipSeconds);
+  final AudioRingBuffer _guestRecent = AudioRingBuffer(seconds: clipSeconds);
 
-  /// ~15 giây gần nhất của máy khách khi nó gửi dạng nén.
+  /// [clipSeconds] giây gần nhất của máy khách khi nó gửi dạng nén.
   final List<OpusChunk> _guestRecentOpus = [];
 
   /// 'communication' (lọc ồn, khử vọng) | 'recognition' (âm thanh gốc) – lưu riêng trên từng máy
   String audioSource = 'communication';
   String? lastSampleInfo;
 
-  /// Lưu 15 giây âm thanh gần nhất (đúng như gửi cho Soniox) thành file WAV để nghe lại.
-  Future<void> saveRecentAudio() async {
+  /// Người dùng thấy câu sai: lưu [clipSeconds] giây âm thanh gần nhất (đúng như gửi cho Soniox) kèm phần chữ app nghe
+  /// được, để so xem sai từ micro hay từ nhận dạng. Trả về các file đã lưu.
+  Future<List<String>> saveRecentAudio() async {
+    final saved = <String>[];
     try {
       final dir = await NativeBridge.logDir();
-      if (dir == null) return;
+      if (dir == null) return saved;
       final stamp = DateTime.now().toIso8601String().replaceAll(':', '-').split('.').first;
-      final saved = <String>[];
+      final note = _clipNote(); // trước khi ghi file: câu mới đến trong lúc ghi không thuộc đoạn này
+      Future<void> save(String name, List<int> bytes) async {
+        final f = File('$dir${Platform.pathSeparator}$name');
+        await f.writeAsBytes(bytes, flush: true);
+        saved.add(f.path);
+      }
+
       Future<void> write(String who, AudioRingBuffer ring) async {
-        if (ring.lengthBytes == 0) return;
-        final name = 'mau_${who}_$stamp.wav';
-        await File('$dir${Platform.pathSeparator}$name').writeAsBytes(wavBytes(ring.takeAll()), flush: true);
-        saved.add(name);
+        if (ring.lengthBytes > 0) await save('mau_${who}_$stamp.wav', wavBytes(ring.takeAll()));
       }
 
       await write(isHost ? 'toi' : 'nguoi_dung_may_khach', _myRecent);
       if (isHost && _guestRecentOpus.isNotEmpty) {
         final ogg = OggOpusWriter();
-        final name = 'mau_doi_tac_$stamp.ogg';
-        await File('$dir${Platform.pathSeparator}$name').writeAsBytes(
-            [...ogg.header(), ...ogg.end([for (final c in _guestRecentOpus) ...c.packets])],
-            flush: true);
-        saved.add(name);
+        await save('mau_doi_tac_$stamp.ogg',
+            [...ogg.header(), ...ogg.end([for (final c in _guestRecentOpus) ...c.packets])]);
       } else if (isHost) {
         await write('doi_tac', _guestRecent);
       }
-      lastSampleInfo = saved.isEmpty
-          ? 'Chưa có âm thanh để lưu'
-          : 'Đã lưu ${saved.join(', ')} vào Android/data/com.kovi.kovi_talk/files/logs';
+      if (saved.isNotEmpty) await save('mau_chu_$stamp.txt', utf8.encode(note));
+      lastSampleInfo = saved.isEmpty ? 'Chưa có âm thanh để lưu' : 'Đã lưu đoạn vừa nói.';
+      if (saved.isNotEmpty) _logEvent('Người dùng lưu $clipSeconds giây vừa nói (mau_…_$stamp)');
     } catch (e) {
       lastSampleInfo = 'Lỗi lưu âm thanh: $e';
     }
     notifyListeners();
+    return saved;
+  }
+
+  /// Phần chữ đi kèm đoạn ghi âm: thu bằng gì và 15 câu gần nhất.
+  String _clipNote() {
+    String clock(int ms) => DateTime.fromMillisecondsSinceEpoch(ms).toIso8601String().substring(11, 19);
+    final all = captions;
+    return [
+      'KoVi Talk $appVersion · ${isHost ? 'máy chủ' : 'máy khách'} · lưu lúc ${clock(_nowMs())} · $clipSeconds giây cuối',
+      'Micro: ${route.input ?? '?'} · kiểu $audioSource · ${_micStats.line()}',
+      if (isHost) 'Micro Đối tác: ${_guestStats.line(bandRatio: guestBandwidth.ratio)}',
+      '',
+      for (final c in all.length > 15 ? all.sublist(all.length - 15) : all)
+        '${clock(c.speechEndMs)} ${c.speaker == 'host' ? 'Tôi (máy chủ)' : 'Đối tác'} [${c.sourceLang}'
+            '${c.confidence == null ? '' : ', độ chắc ${c.confidence!.toStringAsFixed(2)}'}'
+            '${c.ignored ? ', BỎ: ${c.ignoreReason}' : ''}] ${c.sourceText}'
+            '${c.translatedText.isEmpty ? '' : '\n         → ${c.translatedText}'}',
+      '',
+    ].join('\n');
+  }
+
+  // ---------------- chỉ dịch tiếng từ micro tai nghe (5.42)
+  final MicGate _micGate = MicGate();
+  int? _micHeldSinceMs;
+
+  /// Chờ tai nghe lâu hơn mức này mới báo (lúc mới mở, tai nghe thường nối xong trong vài giây).
+  static int micWaitNoticeMs = 5000;
+
+  /// Đang chờ tai nghe: giọng của người cầm máy này chưa được dịch.
+  bool get waitingForHeadset => localStatus.containsKey('mic_wait');
+
+  void _noteMicKind(String? kind) {
+    // Người dùng cho đọc ra loa khi không có tai nghe, và không có tai nghe nào đang nối → dùng micro máy là đúng ý
+    final alone = kind == 'device' &&
+        (settings?.speakWithoutHeadset ?? false) &&
+        !route.devices.any((d) => d['bluetooth'] == true);
+    _micGate.update(alone ? 'chosen' : kind, _nowMs());
+  }
+
+  void _setRoute(AudioRoute r) {
+    route = r;
+    if (r.running && !r.pausedForCall) _noteMicKind(r.micKind);
+  }
+
+  /// Có dịch gói âm thanh vừa thu không; chờ lâu thì báo trên cả hai máy.
+  bool _micOpen() {
+    final now = _nowMs();
+    if (_micGate.open(now)) {
+      final since = _micHeldSinceMs;
+      if (since != null) {
+        _logEvent('Bắt đầu dịch bằng ${_micGate.useDevice ? 'micro máy này (người dùng chọn)' : 'micro tai nghe'} '
+            'sau ${((now - since) / 1000).toStringAsFixed(1)} giây chờ');
+      }
+      _clearMicWait();
+      return true;
+    }
+    final since = _micHeldSinceMs;
+    if (since == null) {
+      _micHeldSinceMs = now;
+      _logEvent('Chờ tai nghe ổn định – chưa dịch tiếng thu lúc này');
+    } else if (now - since >= micWaitNoticeMs && !waitingForHeadset) {
+      localStatus['mic_wait'] = 'Chưa nghe giọng của bạn: đang chờ tai nghe Bluetooth.';
+      _sendMicWait();
+    }
+    return false;
+  }
+
+  void _clearMicWait() {
+    _micHeldSinceMs = null;
+    if (localStatus.remove('mic_wait') != null) _sendMicWait();
+  }
+
+  void _sendMicWait() {
+    if (!connected) return;
+    const guestText = 'Máy kia đang chờ tai nghe – chưa nghe được người kia.';
+    const hostText = 'Máy khách đang chờ tai nghe – chưa nghe được đối tác.';
+    _send(jsonPacket(
+        PacketType.notice,
+        _nowMs(),
+        isHost
+            ? _guestNotice('peer_mic', waitingForHeadset ? guestText : null)
+            : {'key': 'peer_mic', 'text': waitingForHeadset ? hostText : null}));
+  }
+
+  /// Nút "Dùng micro máy này": dịch bằng micro máy cho tới khi tai nghe dùng được trở lại.
+  void useDeviceMic() {
+    _micGate.useDevice = true;
+    _logEvent('Người dùng bấm "Dùng micro máy này"');
+    _clearMicWait();
+    notifyListeners();
+  }
+
+  // ---------------- số đo micro ghi vào nhật ký mỗi phút (5.42)
+  MicStats _micStats = MicStats();
+  MicStats _guestStats = MicStats();
+  final Map<String, int> _quietMinutes = {};
+
+  void _logMicStats() {
+    void log(String who, MicStats s, {double? band}) {
+      if (s.frames == 0 && s.sentences == 0 && s.dropped.isEmpty) return;
+      if (s.quiet) {
+        _quietMinutes[who] = (_quietMinutes[who] ?? 0) + 1;
+        return;
+      }
+      final quiet = _quietMinutes.remove(who);
+      _logEvent('Đo micro $who: ${quiet == null ? '' : '(trước đó im lặng $quiet phút) '}${s.line(bandRatio: band)}');
+    }
+
+    log(isHost ? 'Tôi' : 'máy khách', _micStats);
+    if (isHost) log('Đối tác', _guestStats, band: guestBandwidth.ratio);
+    _micStats = MicStats();
+    _guestStats = MicStats();
   }
 
   /// Đổi kiểu thu âm và khởi động lại micro ngay.
@@ -334,7 +451,8 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
 
   List<String> get warnings => [
         for (final e in localStatus.entries)
-          if (e.key != 'host_wifi') e.value,
+          // 'mic_wait' có dải riêng kèm nút trên màn hình
+          if (e.key != 'host_wifi' && e.key != 'mic_wait') e.value,
         if (ttsProblem != null) ttsProblem!,
         ...?pipeline?.status.values,
         ...?pipeline?.warnings,
@@ -696,7 +814,8 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> _startAudio() async {
     try {
-      route = await NativeBridge.audioStart(audioSource).timeout(nativeTimeout);
+      _setRoute(await NativeBridge.audioStart(audioSource).timeout(nativeTimeout));
+      _logEvent('Mở micro kiểu ${audioSource == 'recognition' ? 'nhận dạng (âm thanh gốc)' : 'đàm thoại (lọc ồn)'}');
       if (_audioFailed) _logEvent('Đã mở lại được micro');
       _audioFailed = false;
       _nativeRetrying = false;
@@ -1005,6 +1124,8 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
       glossary: glossary,
       sttFactory: debugSttFactory,
       routerOverride: debugRouterFactory?.call(),
+      onHeard: (mic, droppedFor, confidence) =>
+          (mic == 'host' ? _micStats : _guestStats).addSentence(droppedFor: droppedFor, confidence: confidence),
       onStatus: (key, text) => _send(jsonPacket(PacketType.notice, _nowMs(), _guestNotice(key, text))),
       onCaption: (c) {
         _noteTranslated(c);
@@ -1096,6 +1217,10 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void _onAudioEvent(String event) {
+    if (event.startsWith('mic_route:')) {
+      _noteMicKind(event.substring(10));
+      return;
+    }
     _logEvent('Âm thanh: $event');
     if (event.startsWith('audio_restarted')) {
       // Phần Kotlin vừa tự mở lại micro/loa (micro "chết", sau cuộc gọi…)
@@ -1114,6 +1239,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     }
     switch (event) {
       case 'phone_call':
+        _clearMicWait();
         localStatus['call'] = 'Đang có cuộc gọi – tạm dừng dịch';
         _send(jsonPacket(
             PacketType.notice,
@@ -1205,13 +1331,13 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> selectAudioDevice(int? id) async {
     final r = await _safe(() => NativeBridge.audioSelect(id), 'chọn thiết bị âm thanh');
-    if (r != null) route = r;
+    if (r != null) _setRoute(r);
     notifyListeners();
   }
 
   Future<void> reselectAudio() async {
     final r = await _safe(NativeBridge.audioReselect, 'tìm lại tai nghe');
-    if (r != null) route = r;
+    if (r != null) _setRoute(r);
     notifyListeners();
   }
 
@@ -1339,6 +1465,8 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
     if (on) {
       micLevel = 0;
+      _clearMicWait();
+      _logMicStats();
       await pipeline?.pause();
       await _stopSpeaking();
       await _safe(NativeBridge.audioStop, 'tắt micro');
@@ -1394,6 +1522,8 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
     if (on) {
       micLevel = 0;
+      _clearMicWait();
+      _logMicStats();
       _resendBuffer.clear();
       await _stopSpeaking();
       await _safe(NativeBridge.audioStop, 'tắt micro');
@@ -1698,6 +1828,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
   Future<void>? _stopFuture;
 
   Future<void> _stopInner() async {
+    _logMicStats();
     _logSessionLatency();
     final power = _power.summary();
     if (power != null) _logEvent(power);
@@ -2165,6 +2296,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
         _send(jsonPacket(PacketType.control, _nowMs(), {'ptt': pushToTalk, 'pressed': false}));
       }
       _setState('connected');
+      _sendMicWait();
       if (_speech.busy) _sendListening(true);
       if (health.lowBattery) _sendHealth();
     } else if (state == 'connected') {
@@ -2178,6 +2310,10 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
 
   void _onMic(Uint8List pcm) {
     if (_stopped) return;
+    final open = _micOpen();
+    _micStats.add(pcmLevel(pcm), pcm: pcm, held: !open);
+    // Chưa có tai nghe: gửi im lặng thay cho tiếng thu được, để luồng âm thanh vẫn liền
+    if (!open) pcm = Uint8List(pcm.length);
     micLevel = pcmLevel(pcm);
     myBandwidth.add(pcm, micLevel);
     _myRecent.add(pcm);
@@ -2378,13 +2514,14 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
         if (isHost && !_guestAudio.accept(packet.seq)) return;
         if (!resent) receivedAudio.add(packet.seq);
         incomingLevel = opus?.level ?? pcmLevel(packet.body);
+        if (isHost) _guestStats.add(incomingLevel, pcm: opus == null ? packet.body : null);
         if (isHost) {
           // Âm thanh gửi bù cũ sẵn vài giây: không tính vào độ trễ đường truyền
           if (!resent) _noteGuestAudioArrival(packet.timeMs);
           if (opus != null) {
             pipeline?.addGuestOpus(opus);
             _guestRecentOpus.add(opus);
-            if (_guestRecentOpus.length > 150) _guestRecentOpus.removeAt(0);
+            if (_guestRecentOpus.length > clipSeconds * 10) _guestRecentOpus.removeAt(0);
             return;
           }
           _guestRecentOpus.clear();
@@ -2462,6 +2599,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
         final key = '${noticeJson?['key'] ?? 'general'}';
         final text = noticeJson?['vi'] ?? noticeJson?['text'];
         if (text is String && text.isNotEmpty) {
+          if (key == 'peer_mic' && notices[key] == null) _logEvent('Máy kia đang chờ tai nghe – giọng bên đó chưa được dịch');
           notices[key] = text;
         } else {
           notices.remove(key);
@@ -2515,6 +2653,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     if (++_healthTick % healthEverySeconds == 1 % healthEverySeconds) unawaited(_checkHealth());
     if (_serviceWanted && _healthTick % 10 == 5) unawaited(_checkService());
     if (isHost) _latencyTick();
+    if (_healthTick % 60 == 0) _logMicStats();
     if (tetherMode) _tetherHealth();
     if (_healthTick % wifiSampleSeconds == 0) unawaited(_sampleWifi());
     // Micro chưa mở được → thử lại (3 giây, 5 lần đầu; sau đó 10 giây), kể cả khi chưa nối với máy kia.
@@ -2745,7 +2884,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     if (_stopped) return;
     try {
       final previous = route;
-      route = await NativeBridge.audioRoute();
+      _setRoute(await NativeBridge.audioRoute());
       if (previous.output != route.output || previous.input != route.input) {
         _logEvent('Âm thanh: thu ${route.input ?? '?'} • phát ${route.output ?? '?'}');
         final out = route.output ?? '';
