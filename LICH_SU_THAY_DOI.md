@@ -1,4 +1,8 @@
-# Bước 5 – Độ ổn định khi dùng ngoài đường
+# KoVi Talk – Lịch sử thay đổi
+
+Thứ tự: bản 5.1 → 5.17 từ cũ đến mới, sau đó bản 5.35 → 5.18 từ mới nhất về cũ.
+
+## Bước 5 – độ ổn định khi dùng ngoài đường
 
 - Chạy nền (SessionService.kt): thông báo thường trực, giữ CPU + Wi-Fi độ trễ thấp; khóa màn hình vẫn dịch.
 - Âm thanh (AudioEngine.kt): kiểm tra mỗi 2 giây – cuộc gọi (tạm dừng / tự chạy lại), mất chế độ đàm thoại
@@ -304,7 +308,7 @@ Ba chỗ người dùng gặp khi thử trên hai máy Samsung thật (nhật k�
     "Mạng gửi lên ổn lại (chậm khoảng N giây)" – lần sau xem được là mạng thật hay không.
   - Nhật ký 28/11: lần báo 09:47:52 xảy ra 26 giây trước khi máy chủ rời Wi-Fi sang 4G (09:48:18) → nhiều khả năng là
     Wi-Fi yếu dần thật (vạch sóng 4G vẫn đầy). Lần 09:51:03 (đang 4G) không đủ dữ liệu để kết luận.
-- **Câu "Hi." tự hiện → máy khách bị đọc "안녕".** Sau mỗi câu "걱정하지 마 → Đừng lo lắng" đọc vào Galaxy Buds, micro
+- **Câu "Hi." tự hiện → máy khách bị đọc "안녕".** Sau mỗi câu "걱정하지 마 → Đừng lo lắng" đọc vào tai nghe Bluetooth, micro
   máy chủ nghe tiếng đọc lọt lại, Soniox (gợi ý vi + en) nghe nhầm thành "Hi.". Luật chống vọng cũ chỉ so chữ với bản
   dịch ("Hi." ≠ "Đừng lo lắng") nên không chặn. Sửa: app ghi lại lúc mỗi máy đang đọc (máy khách báo máy chủ bằng gói
   điều khiển `{'tts': 'start'|'done'}`); câu RẤT NGẮN (≤ 3 từ, ≤ 15 chữ cái) nghe được trong lúc máy đó đang đọc hoặc
@@ -323,7 +327,7 @@ Ba chỗ người dùng gặp khi thử trên hai máy Samsung thật (nhật k�
   chuyển âm thanh nhẹ; sóng yếu bíp sau 20 giây; giữ 10 phiên; gửi nhật ký chỉ một phiên, logcat lọc) – tổng 188/188.
 - Máy ảo hai máy: 69/69 (thêm: sau cả bài, thư mục nhật ký thật trên từng máy còn đúng 10 phiên, phiên cũ nhất đã
   xóa). Bản cài release chạy trên máy ảo: hộp "Gửi nhật ký lỗi" có ô chọn phiên, file tạo ra chỉ có phiên đã chọn,
-  logcat giữ 5 dòng / bỏ 47 dòng hệ thống. Chưa thử được trên máy thật: câu "Hi." ma với Galaxy Buds (mục 2.20–2.21).
+  logcat giữ 5 dòng / bỏ 47 dòng hệ thống. Chưa thử được trên máy thật: câu "Hi." ma với tai nghe Bluetooth (mục 2.20–2.21).
 
 ## Bản 5.17 – tai nghe không còn đọc trễ dần khi người kia nói liền nhiều câu
 (Cách bỏ câu của bản này không hợp với hội thoại thật – đã thay ở bản 5.18.)
@@ -453,7 +457,7 @@ tai nghe hay ở Soniox. Bản này bớt phần đầu và thu dữ liệu đ�
 - Test: sim_test/v541_test.dart (7), test/send_log_test.dart (6). Bộ đầy đủ 435/435, `flutter test` 126/126. Máy ảo: gửi ngày 24/12 đúng 2 phiên.
 
 ## Bản 5.40 – tiết kiệm pin máy chủ: luôn nén âm thanh, máy khách tự nén
-Máy khách (Galaxy Tab S10+ không SIM) chỉ ra mạng qua máy chủ, nên 4G và điểm phát phải ở máy chủ. Bản này giảm lượng dữ liệu
+Máy khách (máy tính bảng không SIM) chỉ ra mạng qua máy chủ, nên 4G và điểm phát phải ở máy chủ. Bản này giảm lượng dữ liệu
 và việc máy chủ phải làm, kể cả lúc tắt màn hình.
 - **Cài đặt "Âm thanh gửi đi": Nén (mặc định) / Không nén.** Nén = Opus 64 kbps suốt phiên (5.33 chỉ nén khi mạng yếu): khoảng
   60 MB mỗi giờ thay vì 230 MB. Mạng yếu thì vẫn hạ xuống 32 kbps. Chọn trên máy chủ, máy khách làm theo.
@@ -553,7 +557,7 @@ màn hình thì tự nối lại sau 10–13 giây. App bị ẩn hoặc màn h�
   nên cảnh "điểm phát tắt lâu rồi bật lại" mới chỉ có test mô phỏng.
 
 ## Bản 5.36 – nối lại không cần quét mã, hết báo nhầm "mạng chậm"
-Từ nhật ký hai máy tối 23/12 (Galaxy S20 FE làm máy chủ, Galaxy Tab S10+ làm máy khách, bản 5.35).
+Từ nhật ký hai máy tối 23/12 (điện thoại làm máy chủ, máy tính bảng làm máy khách, bản 5.35).
 - **Máy khách nhảy sang Wi-Fi khác rồi ở lì đó** (3/4 lần rớt, 30–58 giây): điểm phát tắt vài giây, Android chuyển sang
   Wi-Fi khác có internet và không tự quay lại dù mạng của máy chủ đã lưu. Quét lại mã hay "Lưu Wi-Fi" đều không đổi được mạng.
   Giờ app xin Android chuyển thẳng sang điểm phát (WifiLink.joinHost, WifiNetworkSpecifier): tự xin sau 8 giây nếu app đang
@@ -805,7 +809,7 @@ Số liệu dưới đây lấy từ 1.063 câu của 5 phiên máy chủ trong 
   đọc lại được sau khi dừng.
 - **Chưa thử với tai nghe Bluetooth thật** (máy ảo không có Bluetooth): mục 4.2f và 4.2i trong KIEM_THU_THIET_BI.md.
 
-## Bản 5.26 – đợt 3 trong DE_XUAT_SUA_LOI_V523.md: dọn các lỗi nhỏ còn lại
+## Bản 5.26 – đợt 3 theo đề xuất sửa lỗi ngày 09/12: dọn các lỗi nhỏ còn lại
 - **Hủy bản dịch đang trả dở (mục 2.5).** Bài thử viết trước xác nhận lỗi: sau `abort()` kết nối HTTP tới model vẫn mở
   hơn 5 giây (tới khi máy chủ tự đóng). Giờ đọc phản hồi bằng `StreamSubscription` và hủy nó ngay khi `abort()`:
   kết nối đóng trong vòng 1 giây. Áp dụng cho cả lúc hết giờ, lúc model trả lời lan man và lúc kết thúc phiên.
@@ -829,7 +833,7 @@ Số liệu dưới đây lấy từ 1.063 câu của 5 phiên máy chủ trong 
 - Máy ảo (bản release): bắt đầu phiên máy chủ, Chẩn đoán, Gửi nhật ký → Lưu vào Tải về (file có logcat và dòng
   "ping nhận 0 / gửi 0"), Kết thúc: dịch vụ nền tắt, khóa giữ máy thức nhả, không crash.
 
-## Bản 5.25 – đợt 2 trong DE_XUAT_SUA_LOI_V523.md: ổn định và trải nghiệm
+## Bản 5.25 – đợt 2 theo đề xuất sửa lỗi ngày 09/12: ổn định và trải nghiệm
 - **Máy khách dùng Cài đặt của chính nó (mục 1.4).** Trước đây phiên khách không nhận Cài đặt, nên tốc độ đọc luôn 1.1,
   không đọc ra loa khi thiếu tai nghe, và luôn giữ màn hình sáng. Giờ `LinkSession.guest(info, settings)` dùng tốc độ đọc,
   "Đọc ra loa khi không có tai nghe" và "Giữ màn hình sáng" của máy khách.
@@ -852,7 +856,7 @@ Số liệu dưới đây lấy từ 1.063 câu của 5 phiên máy chủ trong 
   ngay; câu dài không thẻ không bị coi là lan man; Soniox rớt ngắn / rớt lâu). Bộ đầy đủ 235/235, `dart analyze` không lỗi.
 - Chưa thử trên máy thật.
 
-## Bản 5.24 – đợt 1 trong DE_XUAT_SUA_LOI_V523.md: dự phòng Soniox 3 nấc, hội thoại từ .jsonl, logcat qua giao thừa
+## Bản 5.24 – đợt 1 theo đề xuất sửa lỗi ngày 09/12: dự phòng Soniox 3 nấc, hội thoại từ .jsonl, logcat qua giao thừa
 - **Dự phòng Soniox 3 nấc + ghi nhật ký (mục 1.3).**
   - Lỗi của bản 5.22: khi Soniox từ chối cấu hình mới (lỗi 400), dòng "Soniox không nhận cấu hình mới" bị nuốt mất.
     Nguyên nhân: `_connectOnce()` trả `true`, nên `_failures = 0` và app phát trạng thái "connecting" thay cho dòng đó.
@@ -903,28 +907,27 @@ lại; (3) Soniox nhận tiếng Hàn / tiếng Việt chưa tốt với câu n�
   400) thì tự nối lại bằng đúng cấu hình 5.21 (v5, chỉ `terms`) – không dừng nhận dạng. Lỗi 401/402/403 vẫn dừng như cũ.
   Chưa thử với Soniox thật (máy tính không có key) – (bản 5.22 không ghi được dòng này – đã sửa ở 5.24: dòng "Soniox (…): đang dùng …").
 - Đọc 66 câu tiếng Hàn / 382 câu tiếng Việt dài trong nhật ký: tiếng Việt phần lớn đúng; tiếng Hàn sai nhiều hơn
-  ("성적력으로", "어제 내일을 외울게"). Âm thanh của máy khách đi đường dài hơn (micro tai nghe soundcore qua Bluetooth
+  (một số câu ra chữ vô nghĩa). Âm thanh của máy khách đi đường dài hơn (micro tai nghe Bluetooth
   hoặc micro máy tính bảng → Wi-Fi → máy chủ → Soniox) và hay bị chuyển "âm thanh nhẹ" 8 kHz khi mạng gửi lên chậm
   (26 lần trong ngày, cả hai micro) – 8 kHz làm nhận dạng kém đi rõ. Hướng tiếp: nén âm thanh bằng Opus thay cho
   8 kHz (nhẹ hơn mà giữ 16 kHz) – chưa làm.
 - Test máy tính: sim_test/v522_test.dart (6) – tổng 221/221.
 
 ## Bản 5.21 – sửa 5 lỗi từ nhật ký dùng thật cả ngày 29/11
-Nhật ký 29/11 (5 phiên, 08:56–19:34, máy chủ Galaxy S20 FE SM-G780G Android 13 + Galaxy Buds, máy khách Galaxy Tab
-S10+ SM-X820 Android 16 + soundcore P31i, bản 5.20). Phiên 10:54 chạy 7,5 tiếng gần như không rớt; phiên 19:10 không
+Nhật ký 29/11 (5 phiên, 08:56–19:34, máy chủ điện thoại Android 13 + tai nghe Bluetooth, máy khách máy tính bảng Android 16 + tai nghe Bluetooth, bản 5.20). Phiên 10:54 chạy 7,5 tiếng gần như không rớt; phiên 19:10 không
 rớt lần nào.
 - **Hai phiên máy chủ chạy cùng lúc (18:21).** Màn hình app bị đóng (18:21:09) rồi mở lại (18:21:19). Phiên cũ vẫn chạy
   nền, vẫn nối máy khách, nhưng 18:21:50 một phiên máy chủ MỚI được bắt đầu. 18:21:59 phiên cũ kết thúc (máy khách
   bấm Kết thúc) và tắt luôn micro + dịch vụ chạy nền mà hai phiên dùng chung. Từ đó, cứ app xuống nền 5–6 giây là
   Android tắt micro: "mic_silenced", 8 lần. Đây đúng là luật "chỉ dùng micro khi đang mở app" của Android khi không có
-  dịch vụ chạy nền. Máy khách nói "근데 네 소리 안 들려" (không nghe thấy anh). 18:36:13 app bị dọn vì thiếu RAM ở mức
+  dịch vụ chạy nền. Người dùng máy khách báo không nghe thấy tiếng máy chủ. 18:36:13 app bị dọn vì thiếu RAM ở mức
   ưu tiên 400, tức app nền thường, không có dịch vụ chạy nền. Chưa tái hiện được cách phiên mới được mở: máy ảo vuốt
   tắt rồi mở lại thì vẫn về đúng màn hình phiên cũ. Sửa phòng hờ:
   - Mỗi lúc chỉ cho chạy một phiên: bắt đầu phiên mới thì kết thúc phiên cũ trước.
   - Mỗi 10 giây kiểm tra dịch vụ chạy nền. Bị tắt giữa phiên thì bật lại (tối đa 3 lần), có ghi nhật ký.
 - **Tai nghe kẹt ở loa thoại sau cuộc gọi (18:54–19:10, 16 phút).**
   - Sau cuộc gọi điện thoại, app mở lại âm thanh, nhưng tiếng ra loa thoại điện thoại.
-  - App chuyển sang Buds hơn 40 lần (mỗi 2 giây, rồi mỗi 30 giây). Android lần nào cũng báo thành công nhưng tiếng không
+  - App chuyển sang tai nghe hơn 40 lần (mỗi 2 giây, rồi mỗi 30 giây). Android lần nào cũng báo thành công nhưng tiếng không
     sang.
   - Phiên mới lúc 19:10, mở âm thanh từ đầu, thì chạy ngay.
   - Sửa: 3 lần chuyển liền nhau mà tiếng không hề sang tai nghe thì mở lại micro + loa từ đầu (tối đa 2 lần, cách nhau
@@ -960,7 +963,7 @@ rớt lần nào.
 - Máy ảo (bản 5.21 release): bắt đầu phiên máy chủ → vuốt app khỏi đa nhiệm → mở lại: về đúng phiên cũ, dịch vụ chạy nền vẫn bật, không có phiên thứ hai. Chưa thử được trên máy ảo: tai nghe kẹt sau cuộc gọi (máy ảo không có Bluetooth), dò lại Wi-Fi (máy ảo không có điểm phát), bật lại dịch vụ chạy nền khi bị tắt.
 
 ## Bản 5.20 – âm thanh không còn nhảy qua lại giữa tai nghe và điện thoại; giữ Wi-Fi khi tắt màn hình
-Từ nhật ký thử thật 28/11 (máy chủ Galaxy S20 FE SM-G780G, Android 13, Galaxy Buds, bản 5.19):
+Từ nhật ký thử thật 28/11 (máy chủ điện thoại Android 13, tai nghe Bluetooth, bản 5.19):
 - **Âm thanh nhảy qua lại (lỗi do bản 5.19).** 18:31:57–18:33:22: cứ ~2 giây app chuyển sang tai nghe, ~1 giây sau
   Android / tai nghe lại trả âm thanh về loa thoại điện thoại, rồi app chuyển lại… suốt 1,5 phút (micro cũng nhảy
   theo). Watchdog của 5.19 thử lại mỗi 2 giây và đếm lại từ đầu mỗi lần chuyển được. Giờ: tai nghe "nhả" trong vòng
@@ -972,8 +975,8 @@ Từ nhật ký thử thật 28/11 (máy chủ Galaxy S20 FE SM-G780G, Android 1
   (Android hướng dẫn giữ cả hai). Chỉ có tác dụng trên Android 13 trở xuống: từ Android 14 khóa này bị bỏ, Android tự
   đổi nó thành khóa "độ trễ thấp" (máy ảo Android 17: `dumpsys wifi` ghi "0 full high perf, 2 full low latency",
   tắt màn hình thì "Current operation mode: 0").
-- **Máy khách rớt rồi nối lại – đã đối chiếu nhật ký hai máy, nguyên nhân gốc CHƯA chắc.** Máy khách: Galaxy Tab S10+
-  bản Wi-Fi (SM-X820, Android 16) → khóa Wi-Fi ở trên không giúp được máy này.
+- **Máy khách rớt rồi nối lại – đã đối chiếu nhật ký hai máy, nguyên nhân gốc CHƯA chắc.** Máy khách: máy tính bảng
+  bản Wi-Fi (Android 16) → khóa Wi-Fi ở trên không giúp được máy này.
   - Mỗi lần rớt, CẢ HAI máy cùng ghi "Không nhận được dữ liệu 5 giây" trong cùng 1–2 giây (18:33:39/40, 18:34:02/03,
     18:35:12/13, 18:39:05/07…) → đường truyền giữa hai máy nghẽn cả hai chiều, không phải app một bên bị treo. Wi-Fi
     máy khách KHÔNG rớt (không có "Wi-Fi máy khách: lost" sau 18:31:26).

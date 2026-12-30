@@ -59,7 +59,7 @@ object CrashGuard {
             "logcat", "-d", "-v", "time", "-t", lines.coerceIn(10, 20000).toString(),
             "--pid=${android.os.Process.myPid()}",
         ).redirectErrorStream(true).start()
-        // StringBuffer: luồng đọc có thể còn ghi khi join() hết giờ (DE_XUAT_SUA_LOI_V523 mục 2.6)
+        // StringBuffer: luồng đọc có thể còn ghi khi join() hết giờ (bản 5.26)
         val out = StringBuffer()
         val reader = Thread {
             try {

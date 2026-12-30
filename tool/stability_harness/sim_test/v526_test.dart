@@ -1,4 +1,4 @@
-// BẢN 5.26 (đợt 3 trong DE_XUAT_SUA_LOI_V523.md):
+// BẢN 5.26 (đợt 3 theo đề xuất sửa lỗi ngày 09/12):
 // 2.5 – hủy (abort) khi model đang trả lời dở → kết nối HTTP phải đóng ngay, không treo tới khi máy chủ đóng.
 // Mục 3 – máy chủ từ chối kết nối thứ N+1 chưa xác thực; Wi-Fi đã lưu ở máy khách giữ dạng băm.
 import 'dart:async';

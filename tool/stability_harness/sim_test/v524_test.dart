@@ -1,4 +1,4 @@
-// BẢN 5.24 (đợt 1 trong DE_XUAT_SUA_LOI_V523.md):
+// BẢN 5.24 (đợt 1 theo đề xuất sửa lỗi ngày 09/12):
 // 1.3 – Soniox từ chối cấu hình (lỗi 400) → lùi 3 nấc (v6 + bối cảnh → v6 không bối cảnh → v5), hai micro chung nấc,
 //       mỗi lần lùi và cấu hình đã chạy được đều có dòng nhật ký (bản 5.22 nuốt mất dòng này).
 // 2.2 – Gửi nhật ký giữa phiên / sau khi app bị tắt: hội thoại đọc từ session_*.jsonl.

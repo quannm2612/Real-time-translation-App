@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 /// SHA-256 (FIPS 180-4) gọn, đủ cho việc so "đã lưu mạng Wi-Fi này chưa" mà không giữ mật khẩu dạng chữ thường
-/// trong SharedPreferences (DE_XUAT_SUA_LOI_V523 mục 3). Dự án không có gói `crypto` nên tự viết.
+/// trong SharedPreferences (bản 5.26). Dự án không có gói `crypto` nên tự viết.
 String sha256Hex(String text) => _hex(sha256Bytes(utf8.encode(text)));
 
 String _hex(List<int> b) => b.map((x) => x.toRadixString(16).padLeft(2, '0')).join();

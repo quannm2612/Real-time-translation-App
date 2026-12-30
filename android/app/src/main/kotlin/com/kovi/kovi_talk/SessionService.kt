@@ -219,7 +219,7 @@ class SessionService : Service() {
     private fun acquireLocks() {
         // Giữ CPU suốt phiên, KHÔNG giới hạn thời gian: bản cũ acquire(6 giờ) rồi không gia hạn → phiên dài hơn 6 giờ
         // (máy thật 29/11: 7,5 giờ) mất khóa, lúc tạm dừng (không thu âm) CPU có thể ngủ. onDestroy() luôn nhả khóa.
-        // (DE_XUAT_SUA_LOI_V523 mục 1.2)
+        // (bản 5.25)
         if (wakeLock == null) {
             val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
             wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "kovi:session").apply {

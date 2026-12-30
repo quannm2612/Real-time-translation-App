@@ -172,7 +172,7 @@ class TcpHostLink {
   FramedConnection? _active;
   bool _closed = false;
 
-  /// Số kết nối chưa xác thực được mở cùng lúc (DE_XUAT_SUA_LOI_V523 mục 3). Đầy thì đóng kết nối chờ CŨ NHẤT
+  /// Số kết nối chưa xác thực được mở cùng lúc (bản 5.26). Đầy thì đóng kết nối chờ CŨ NHẤT
   /// để nhận kết nối mới: từ chối kết nối mới thì vài kết nối "nối rồi im lặng" chặn máy khách thật tới
   /// [authTimeout] (bài chaos_test "rác trước khi xác thực" bắt được).
   static int maxPendingAuth = 5;

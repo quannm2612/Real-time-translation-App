@@ -102,7 +102,7 @@ class WifiLink(context: Context, private val onEvent: (Map<String, Any?>) -> Uni
                     info["sta_ap_concurrency"] = staApConcurrency()
                     waitForHotspotIp(15) { ip ->
                         if (generation != hotspotGeneration) {
-                            // Tắt / bật lần mới trong lúc chờ IP (DE_XUAT_SUA_LOI_V523 mục 2.7): không báo điểm phát đã đóng
+                            // Tắt / bật lần mới trong lúc chờ IP (bản 5.26): không báo điểm phát đã đóng
                             reply { result.error("hotspot_failed", "Điểm phát đã bị tắt trong lúc chờ địa chỉ IP", null) }
                             return@waitForHotspotIp
                         }
