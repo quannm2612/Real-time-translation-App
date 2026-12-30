@@ -230,7 +230,9 @@ void main() {
     final mic = Timer.periodic(const Duration(milliseconds: 20), (_) => FakePlatform.emit('kovi/mic', numbered(n++)));
     List<int> seqs(int peer) =>
         [for (final p in server.peers[peer].received) if (p.type == PacketType.audio) ByteData.sublistView(p.body).getUint32(0)];
-    await waitFor(() => seqs(0).length > 10, timeout: const Duration(seconds: 1));
+    LinkSession.resumeWait = const Duration(seconds: 20); // phải gửi ngay khi có hello, không nhờ hết giờ chờ
+    addTearDown(() => LinkSession.resumeWait = const Duration(seconds: 2));
+    await waitFor(() => seqs(0).length > 10, timeout: const Duration(seconds: 6));
     await server.peers[0].close();
     await waitFor(() => server.peers.length > 1 && seqs(1).length > 10, timeout: const Duration(seconds: 6));
     mic.cancel();

@@ -1,4 +1,4 @@
-# KoVi Talk – Hướng dẫn cài đặt và sử dụng (bản 5.35)
+# KoVi Talk – Hướng dẫn cài đặt và sử dụng (bản 5.45)
 
 KoVi Talk dịch hội thoại trực tiếp Việt ↔ Hàn. Có hai cách dùng: **một điện thoại** đặt giữa hai người (mục 5.4), hoặc
 **hai điện thoại**, mỗi người đeo **một tai nghe Bluetooth**:
@@ -37,11 +37,11 @@ Hai máy nối với nhau qua Wi-Fi (Điểm phát di động của máy chủ),
 | Thứ | Ghi chú |
 |---|---|
 | 2 điện thoại Android | Đã thử trên Samsung. Máy khách cần **Android 10 trở lên**. |
-| SIM có dữ liệu di động (4G/5G) trên **máy chủ** | Khoảng **230 MB mỗi giờ** khi nói liên tục (xem mục 10). |
+| SIM có dữ liệu di động (4G/5G) trên **máy chủ** | Khoảng **60 MB mỗi giờ** (chọn "Không nén": 230 MB) – xem mục 10. |
 | 2 tai nghe Bluetooth có micro | Mỗi máy một tai nghe. Tai nghe phải hỗ trợ **gọi điện** (có micro). |
 | API key **Soniox** | Nhận dạng giọng nói. Tạo tại console.soniox.com. |
 | API key **Anthropic** (Claude), **OpenAI** (ChatGPT) và/hoặc **Google** (Gemini) | Dịch. Nên có hai hãng: một làm model chính, một làm dự phòng. Tạo tại console.anthropic.com / platform.openai.com / aistudio.google.com. Chọn "Soniox dịch thẳng" thì chỉ cần key Soniox (vẫn nên có một key khác làm dự phòng). |
-| File `KoVi_Talk_5.35.apk` | Tự dựng từ mã nguồn (xem mục 2.0). File APK không nằm trong repo. |
+| File `KoVi_Talk_5.45.apk` | Tự dựng từ mã nguồn (xem mục 2.0). File APK không nằm trong repo. |
 
 ---
 
@@ -63,7 +63,7 @@ File cài nằm ở `build/app/outputs/flutter-apk/app-release.apk`. Hoặc ch�
 
 ### Cách A – không cần cáp (dễ nhất)
 
-1. Gửi file `KoVi_Talk_5.35.apk` sang điện thoại: qua Zalo ("Cloud của tôi"), Google Drive, Quick Share, hoặc cắm
+1. Gửi file `KoVi_Talk_5.45.apk` sang điện thoại: qua Zalo ("Cloud của tôi"), Google Drive, Quick Share, hoặc cắm
    cáp USB rồi chép vào thư mục **Download**.
 2. Trên điện thoại mở **My Files / File của bạn** → **Tải về (Download)** → bấm vào file APK.
 3. Android hỏi "Cài đặt ứng dụng không rõ nguồn gốc" → **Cài đặt** → bật **Cho phép từ nguồn này** → quay lại →
@@ -79,7 +79,7 @@ chạy trên máy tính:
 
 ```powershell
 # Chạy trong thư mục project
-& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r "apk\KoVi_Talk_5.35.apk"
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r "apk\KoVi_Talk_5.45.apk"
 ```
 
 ### Nếu báo "Ứng dụng chưa được cài đặt" / "xung đột với gói hiện có"
@@ -239,14 +239,16 @@ ký.
 | Chốt câu | **Cân bằng** (mặc định). "Nhanh" chốt câu sớm hơn nhưng có thể cắt giữa câu khi người nói ngập ngừng; "Chính xác" chờ lâu hơn (hợp với người nói chậm, hay ngập ngừng) nhưng bản dịch đến muộn hơn. |
 | Văn phong khi dịch sang tiếng Hàn | **Lịch sự thông thường (해요체)** cho hầu hết trường hợp; **Trang trọng (합니다체)** khi gặp đối tác lần đầu, họp công việc, người lớn tuổi; **Thân mật (반말)** chỉ với người rất thân. |
 | Xưng hô khi dịch sang tiếng Việt | Chọn đúng quan hệ hai người: **Tôi là anh, đối tác là em** (mặc định), ngược lại, mình – bạn, tớ – cậu, tao – mày, hoặc tự động |
-| Dịch theo ngữ cảnh | **Bật**: gửi kèm tối đa 4 câu vừa nói để dịch đúng "cái đó", "chỗ đó". Tắt nếu thấy bản dịch lẫn ý câu trước |
+| Dịch theo ngữ cảnh | **Bật**: gửi kèm tối đa 12 câu vừa nói (trong 3 phút) để dịch đúng "cái đó", "chỗ đó". Tắt nếu thấy bản dịch lẫn ý câu trước |
+| Tên người, nơi hay nhắc tới | Ghi tên hai người và nơi hay nói tới, cách nhau bằng dấu phẩy, nên ghi cả hai cách viết: `Tuấn (뚜언), Minji (민지)`. Chỉ ghi tên, đừng ghi cả câu. Có tác dụng từ phiên sau |
 | Model suy nghĩ trước khi dịch (Claude, Gemini – mục Model dự phòng & nâng cao) | **Tắt** cho nhanh. Thấy dịch kém thì thử "Ít" |
 | Tốc độ đọc bản dịch | 1.1 (mặc định). Giảm nếu đối tác nghe không kịp. |
-| Dịch cả câu nói hoàn toàn bằng tiếng Anh | Bật nếu đôi khi hai bên nói tiếng Anh. |
+| Tôi (máy chủ) nói / Đối tác (máy khách) nói | Chọn đúng tiếng mỗi người hay nói để nghe chính xác hơn. Mặc định: máy chủ **Việt + Anh**, máy khách **chỉ Hàn**. Bên nào không chọn tiếng Anh thì câu hoàn toàn bằng tiếng Anh của bên đó không được dịch. Có tác dụng từ phiên sau |
 | Giữ màn hình sáng khi dịch | Bật (mặc định) khi đặt máy trên bàn để nhìn chữ. Tắt nếu để máy trong túi – app vẫn dịch khi khóa màn hình và đỡ tốn pin hơn. |
 | Tự nghỉ khi không ai nói | **Sau 5 phút** (mặc định). Đỡ tốn pin, dữ liệu và tiền Soniox; có người nói là tự chạy lại (câu đầu chậm 1–2 giây). |
+| Âm thanh gửi đi | **Nén** (mặc định): khoảng 60 MB mỗi giờ, đỡ pin và dữ liệu máy chủ. **Không nén**: âm thanh gốc, khoảng 230 MB mỗi giờ. Chọn trên máy chủ, máy khách tự làm theo. |
 | Đọc ra loa điện thoại khi không có tai nghe | Tắt (mặc định) – tránh đọc to giữa đường và tiếng vọng. |
-| File từ khóa (glossary.csv) | Tùy chọn: thuật ngữ chuyên ngành, tên riêng (cột `ko`, `vi`, `ghi_chu`). Giúp nhận dạng và dịch đúng. Hay nói tên địa danh Hàn thì nạp file mẫu `tu_khoa_dia_danh.csv` (file mới thay file cũ). |
+| File từ khóa (glossary.csv) | Tùy chọn: thuật ngữ chuyên ngành, tên riêng (cột `ko`, `vi`, `ghi_chu`). Giúp nhận dạng và dịch đúng. Địa danh phổ biến ở Hàn và Việt Nam đã có sẵn từ bản 5.38, chỉ cần thêm từ riêng của mình. |
 
 Bấm **Lưu cài đặt**. Màn hình **Hai điện thoại → Máy chủ** có dấu ✓ xanh ở API key và Điểm phát di động là đủ.
 
@@ -270,6 +272,15 @@ Bấm **Lưu cài đặt**. Màn hình **Hai điện thoại → Máy chủ** c�
    - Máy nào còn bản cũ hơn 5.33 thì không nối được với bản mới; nên cài cùng một bản cho cả hai máy.
    - Từ bản 5.35, Wi-Fi giữa hai máy khựng vài giây rồi nối lại thì lời máy khách nói trong lúc đó (tối đa 12 giây cuối) được
      gửi bù và dịch muộn vài giây. Cần 5.35 trên cả hai máy.
+   - Từ bản 5.37 (máy khách Android 13 trở lên): đã bấm "Kết nối" một lần với điểm phát này thì các lần sau máy khách **tự nối lại**
+     khi điểm phát có lại, kể cả khi tắt màn hình. Trong phiên, máy khách luôn được kéo về điểm phát của máy chủ.
+   - Từ bản 5.36, máy khách mất kết nối thì bấm **"Nối lại"**, không cần quét mã. Nếu máy khách đã nhảy sang Wi-Fi khác, app xin
+     Android chuyển về điểm phát của máy chủ: lần đầu bấm "Kết nối" trên hộp thoại, những lần sau thường không hỏi nữa. Trong
+     lúc đó app khác trên máy khách có thể không có internet; kết thúc phiên thì máy về Wi-Fi bình thường.
+   - Trên máy chủ, đừng bật Wi-Fi trong lúc dùng: nhiều máy bật Wi-Fi là tắt luôn Điểm phát. Muốn đổi chế độ tối thì đổi trước
+     khi bắt đầu phiên.
+   - Hai máy cùng tài khoản Samsung: có thể bật "Điểm truy cập tự động" (Auto Hotspot) trên máy chủ, rồi trên máy khách bấm tên
+     điện thoại trong danh sách Wi-Fi để vào điểm phát.
 4. Trong khoảng 10 giây cả hai máy hiện **Đã kết nối**. Bắt đầu nói chuyện.
 
 ### 5.2. Trong lúc nói
@@ -348,7 +359,8 @@ diện đọc xuôi). Ngồi cạnh nhau thì bấm nút **Xoay** ở thanh gi�
 | 🔊 **Đọc bản dịch** | Bật/tắt đọc bản dịch vào tai nghe trên máy này (chữ vẫn hiện). |
 | **Chọn giọng đọc** | Nghe thử và chọn giọng (Android không cho biết giọng nam hay nữ). |
 | **Tự động / Giữ để nói** | Tự động: app tự nhận ra câu. Giữ để nói: giữ nút khi nói, buông ra là dịch ngay – dùng khi ồn hoặc khi tiếng người kia hay lọt vào micro. |
-| **Chẩn đoán** | Tai nghe đang dùng, chất lượng micro, kết nối, pin, Soniox, nhật ký. Có: **Tìm lại tai nghe**, **Thu âm kiểu "nhận dạng"**, **Lưu 15 giây âm thanh**, **Thử tiếng báo lỗi**, **Gửi nhật ký lỗi**. |
+| **Nghe sai – lưu đoạn vừa nói** (nút ⋮) | Bấm ngay khi thấy câu sai: lưu 30 giây âm thanh vừa rồi (máy chủ: cả hai người) và 15 câu gần nhất, rồi gửi được luôn. Bấm **Để sau** thì gửi hoặc xóa trong **Gửi nhật ký lỗi**. |
+| **Chẩn đoán** | Tai nghe đang dùng, chất lượng micro, kết nối, pin, Soniox, nhật ký. Có: **Tìm lại tai nghe**, **Thu âm kiểu "nhận dạng"**, **Lưu 30 giây vừa nói**, **Thử tiếng báo lỗi**, **Gửi nhật ký lỗi**. |
 | ⏹ **Kết thúc** | Đóng phiên. |
 
 Dải cảnh báo màu (⚠) trên màn hình cho biết đang có vấn đề gì (mất internet, sóng yếu, micro bị chiếm, pin yếu…).
@@ -457,7 +469,8 @@ hình, kể cả khi máy đang trong túi.
 | "Micro đang bị app khác dùng" | Đóng app ghi âm / gọi video / trợ lý giọng nói. App tự mở lại micro. |
 | "Máy chủ mất internet" | Kiểm tra dữ liệu di động của máy chủ. Có mạng lại app tự chạy tiếp. |
 | "Có mạng nhưng không vào được internet" | Máy chủ đang ở Wi-Fi hỏng: tắt Wi-Fi để dùng 4G. |
-| Nhận dạng sai nhiều | Nói gần micro hơn, bớt ồn, dùng Giữ để nói; thử "Thu âm kiểu nhận dạng"; thêm từ vào glossary. Bấm **Lưu 15 giây âm thanh** ngay sau câu sai để gửi kiểm tra. |
+| "Đang chờ tai nghe – chưa dịch giọng của bạn" | Từ bản 5.42 app chỉ dịch tiếng thu bằng tai nghe đã nối ổn định, để không dịch tiếng linh tinh khi máy nằm trong túi. Đeo / nối lại tai nghe là tự chạy tiếp. Muốn nói vào máy thì bấm **Dùng micro máy này**. |
+| Nhận dạng sai nhiều | Nói gần micro hơn, bớt ồn, dùng Giữ để nói; thử "Thu âm kiểu nhận dạng"; thêm từ vào glossary. Bấm ⋮ → **Nghe sai – lưu đoạn vừa nói** ngay sau câu sai để gửi kiểm tra. |
 | Tự hiện câu ngắn ("Hi.", "OK.") ngay sau khi tai nghe đọc bản dịch, dù không ai nói | Là tiếng đọc lọt lại vào micro bị nghe nhầm. Từ bản 5.16 app tự bỏ: câu rất ngắn bằng tiếng Anh (hoặc giống câu đang đọc) nghe được trong lúc máy đó đang đọc / vừa đọc xong ~1 giây thì không dịch. Muốn xem các câu bị bỏ: Chẩn đoán → "Hiện câu bị bỏ qua". Nói "OK" ngay khi vừa đọc xong có thể bị bỏ theo – chờ một nhịp rồi nói. |
 | App bị tắt bất thường | Lần mở sau có thẻ đỏ "Lần trước app bị tắt bất thường" → **Gửi nhật ký**. |
 
@@ -467,13 +480,16 @@ Trên **từng máy** (cả hai máy nếu lỗi liên quan kết nối):
 
 1. Nút 🐞 **Gửi nhật ký lỗi** ở màn hình đầu, hoặc Chẩn đoán → **Gửi nhật ký lỗi (một file)** (bấm lúc phiên còn
    chạy thì có thêm trạng thái lúc đó).
-2. Chọn **phiên** có lỗi (mặc định phiên gần nhất; danh sách ghi ngày giờ bắt đầu, máy chủ / máy khách, dài bao lâu).
+2. Chọn cách gửi:
+   - **Một phiên**: chọn phiên có lỗi (mặc định phiên gần nhất; danh sách ghi ngày giờ bắt đầu, máy chủ / máy khách, dài bao lâu).
+   - **Theo ngày**: chọn "Từ ngày" và "Đến ngày", app gộp mọi phiên trong khoảng đó thành một file. Chỉ một ngày thì chọn hai ô
+     giống nhau (ví dụ 24/12 và 24/12).
 3. Ghi ngắn: lỗi gì, khoảng mấy giờ, đang làm gì.
 4. **Gửi…** (Zalo / Gmail / KakaoTalk / Quick Share) hoặc **Lưu vào Tải về** rồi gửi sau.
 
-- Mỗi phiên dịch có **một nhật ký riêng**. Máy giữ **10 phiên gần nhất**; bắt đầu phiên thứ 11 thì phiên cũ nhất
-  tự xóa (cả câu nói và độ trễ của phiên đó).
-- File gửi đi chỉ có **phiên đã chọn**: nhật ký sự kiện của phiên, lỗi / lần Android tắt app trong phiên, logcat
+- Mỗi phiên dịch có **một nhật ký riêng**. Máy giữ mọi phiên trong **14 ngày** gần nhất (tối đa 100 phiên, ít nhất
+  10 phiên); phiên cũ hơn tự xóa (cả câu nói và độ trễ của phiên đó).
+- File gửi đi chỉ có **phiên / những ngày đã chọn**: nhật ký sự kiện của phiên, lỗi / lần Android tắt app trong phiên, logcat
   của phiên (đã bỏ các dòng hệ thống như vẽ giao diện, card đồ họa).
 - File nhật ký **không** chứa API key và mật khẩu (đã che).
 
@@ -481,8 +497,8 @@ Trên **từng máy** (cả hai máy nếu lỗi liên quan kết nối):
 
 ## 10. Chi phí, dữ liệu di động, quyền riêng tư
 
-- **Dữ liệu di động (máy chủ):** âm thanh của cả hai micro đi qua máy chủ lên Soniox – khoảng **230 MB mỗi giờ nói
-  liên tục** (sóng yếu: ít hơn, khoảng 60 MB/giờ). **Tạm dừng** và **Tự nghỉ** không tốn dữ liệu. Nên dùng gói
+- **Dữ liệu di động (máy chủ):** âm thanh của cả hai micro đi qua máy chủ lên Soniox – khoảng **60 MB mỗi giờ nói
+  liên tục** (chọn "Không nén": khoảng 230 MB/giờ). **Tạm dừng** và **Tự nghỉ** không tốn dữ liệu. Nên dùng gói
   data đủ lớn.
 - **Tiền dịch vụ:** Soniox tính theo thời gian âm thanh gửi lên; Claude / GPT tính theo lượng chữ dịch. Tạm dừng
   và Tự nghỉ giúp đỡ tốn. Xem mức dùng trên trang console của từng dịch vụ.

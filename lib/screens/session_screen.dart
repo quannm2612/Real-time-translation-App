@@ -13,6 +13,7 @@ import '../pipeline/caption.dart';
 import '../ui/kovi_theme.dart';
 import '../ui/widgets.dart';
 import 'scan_screen.dart';
+import 'send_clip.dart';
 import 'send_log.dart';
 
 /// Màn hình hội thoại. Chữ của app theo ngôn ngữ hiển thị đã chọn; nội dung hội thoại theo người cầm máy (máy chủ: tiếng
@@ -231,6 +232,8 @@ class _SessionScreenState extends State<SessionScreen> {
             icon: const Icon(Icons.more_vert),
             onSelected: (v) {
               switch (v) {
+                case 'clip':
+                  saveClipAndAsk(context, s);
                 case 'voice':
                   _openVoicePicker();
                 case 'diag':
@@ -240,6 +243,7 @@ class _SessionScreenState extends State<SessionScreen> {
               }
             },
             itemBuilder: (_) => [
+              _menuItem('clip', Icons.hearing_disabled_outlined, tr('Nghe sai – lưu đoạn vừa nói', '잘못 들었어요 – 방금 말 저장', stack: true)),
               _menuItem('voice', Icons.record_voice_over_outlined, tr('Chọn giọng đọc', '목소리 선택')),
               _menuItem('diag', Icons.tune, tr('Chẩn đoán', '진단')),
               _menuItem('log', Icons.bug_report_outlined, tr('Gửi nhật ký lỗi', '오류 기록 보내기')),
@@ -265,7 +269,12 @@ class _SessionScreenState extends State<SessionScreen> {
       body: Column(
         children: [
           if (!s.connected && !pairingView) _connectionNotice(captions.isNotEmpty),
-          if (notices.isNotEmpty) _noticeArea(notices),
+          // Máy nhỏ + hai thứ tiếng: thông báo cao thì cuộn trong phần của nó, không đẩy tràn màn hình
+          if (notices.isNotEmpty)
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.35),
+              child: SingleChildScrollView(child: _noticeArea(notices)),
+            ),
           Expanded(
             child: pairingView
                 ? _pairingView()
@@ -281,7 +290,7 @@ class _SessionScreenState extends State<SessionScreen> {
 
   PopupMenuItem<String> _menuItem(String value, IconData icon, String text) => PopupMenuItem(
         value: value,
-        child: Row(children: [Icon(icon, size: 22), const SizedBox(width: Gap.md), Text(text)]),
+        child: Row(children: [Icon(icon, size: 22), const SizedBox(width: Gap.md), Flexible(child: Text(text))]),
       );
 
   // ------------------------------------------------------------------ trạng thái kết nối
@@ -303,7 +312,8 @@ class _SessionScreenState extends State<SessionScreen> {
   Widget _connectionNotice(bool hasConversation) {
     final isError = _errorStates.contains(s.state);
     final actions = <NoticeAction>[
-      if (!s.isHost) NoticeAction(tr('Quét lại mã', 'QR 다시 스캔'), _rescan, primary: true),
+      if (!s.isHost) NoticeAction(tr('Quét lại mã', 'QR 다시 스캔'), _rescan),
+      if (!s.isHost) NoticeAction(tr('Nối lại', '다시 연결'), s.reconnect, primary: true),
       if (s.isHost && s.state == 'hotspot_failed') NoticeAction(tr('Thử lại', '다시 시도'), s.retryHotspot, primary: true),
       if (s.isHost && s.state == 'tether_off') NoticeAction(tr('Bật điểm phát', '핫스팟 켜기'), s.openTetherSettings, primary: true),
       if (s.isHost && s.pairing != null && hasConversation) NoticeAction(tr('Hiện mã QR', 'QR 코드 보기'), _openQrSheet),
@@ -314,7 +324,12 @@ class _SessionScreenState extends State<SessionScreen> {
         level: isError ? NoticeLevel.error : NoticeLevel.warning,
         icon: isError ? Icons.wifi_off_rounded : Icons.sync_rounded,
         title: _stateLabel,
-        body: s.message == null ? null : loc(s.message!),
+        body: [
+          if (s.message != null) loc(s.message!),
+          if (s.isHost && s.state == 'tether_off')
+            tr('Hai máy cùng tài khoản Samsung: có thể bấm tên điện thoại này ở mục Auto Hotspot trong Wi-Fi của máy kia.',
+                '두 기기가 같은 삼성 계정이면 상대 기기의 Wi-Fi 목록 "자동 핫스팟"에서 이 휴대폰을 눌러도 돼요.'),
+        ].join('\n'),
         actions: actions,
       ),
     );
@@ -325,6 +340,17 @@ class _SessionScreenState extends State<SessionScreen> {
   /// [full] = trong bảng "Xem thêm": hiện đủ chữ. Trên màn hình hội thoại: lỗi dài rút gọn 2 dòng, bấm để xem đủ.
   /// Lỗi trùng nhau (ví dụ cùng lỗi Soniox cho cả hai micro) chỉ hiện một lần.
   List<Widget> _notices({bool full = false}) => [
+        if (s.waitingForHeadset)
+          Notice(
+            level: NoticeLevel.warning,
+            icon: Icons.headset_off,
+            title: tr('Đang chờ tai nghe – chưa dịch giọng của bạn', '이어폰을 기다리는 중 – 내 말은 아직 통역하지 않아요'),
+            body: tr('Đeo hoặc nối lại tai nghe là tự chạy tiếp.', '이어폰을 끼거나 다시 연결하면 자동으로 이어져요.'),
+            actions: [
+              NoticeAction(tr('Dùng micro máy này', '이 기기 마이크 사용'), s.useDeviceMic),
+              NoticeAction(tr('Tìm lại', '다시 찾기'), s.reselectAudio, primary: true),
+            ],
+          ),
         for (final w in s.warnings.toSet())
           Notice(
             level: NoticeLevel.error,
@@ -352,13 +378,16 @@ class _SessionScreenState extends State<SessionScreen> {
             level: NoticeLevel.warning,
             icon: Icons.wifi_find,
             title: tr('Wi-Fi của máy chủ: ${s.pairing?.ssid ?? ''}', '호스트 Wi-Fi: ${s.pairing?.ssid ?? ''}'),
-            body: tr('Chưa tự vào được: lưu mạng này hoặc chọn tay trong cài đặt Wi-Fi.', '자동으로 연결되지 않으면 Wi-Fi를 저장하거나 직접 선택하세요.'),
+            body: s.hostWifiSaved
+                ? tr('Mạng này đã lưu. Bấm "Nối lại" ở trên, hoặc chọn tay trong cài đặt Wi-Fi.',
+                    '이미 저장된 네트워크예요. 위의 "다시 연결"을 누르거나 Wi-Fi 설정에서 직접 선택하세요.')
+                : tr('Chưa tự vào được: lưu mạng này hoặc chọn tay trong cài đặt Wi-Fi.', '자동으로 연결되지 않으면 Wi-Fi를 저장하거나 직접 선택하세요.'),
             actions: [
-              NoticeAction(tr('Lưu Wi-Fi', 'Wi-Fi 저장'), s.saveHostWifi, primary: true),
+              if (!s.hostWifiSaved) NoticeAction(tr('Lưu Wi-Fi', 'Wi-Fi 저장'), s.saveHostWifi, primary: true),
               NoticeAction(tr('Cài đặt Wi-Fi', 'Wi-Fi 설정'), () => NativeBridge.openWifiSettings()),
             ],
           ),
-        if (s.route.running && !s.route.bluetooth)
+        if (s.route.running && !s.route.bluetooth && !s.waitingForHeadset)
           Notice(
             level: NoticeLevel.warning,
             icon: Icons.headset_off,
@@ -947,7 +976,9 @@ class _SessionScreenState extends State<SessionScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  tr('Đang nghe – cứ nói tự nhiên', '듣는 중 – 자연스럽게 말씀하세요'),
+                  s.waitingForHeadset
+                      ? tr('Đang chờ tai nghe', '이어폰을 기다리는 중')
+                      : tr('Đang nghe – cứ nói tự nhiên', '듣는 중 – 자연스럽게 말씀하세요'),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5, color: cs.onSurface),
@@ -1080,9 +1111,9 @@ class _SessionScreenState extends State<SessionScreen> {
             onChanged: (v) => s.setAudioSource(v ? 'recognition' : 'communication'),
           ),
           OutlinedButton.icon(
-            onPressed: s.saveRecentAudio,
+            onPressed: () => saveClipAndAsk(context, s),
             icon: const Icon(Icons.save_alt),
-            label: Text(tr('Lưu 15 giây âm thanh gần nhất (WAV)', '최근 15초 소리 저장 (WAV)')),
+            label: Text(tr('Lưu ${LinkSession.clipSeconds} giây vừa nói', '최근 ${LinkSession.clipSeconds}초 저장')),
           ),
           if (s.lastSampleInfo != null)
             Padding(

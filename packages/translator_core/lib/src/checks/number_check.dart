@@ -26,6 +26,7 @@ final RegExp _viUnitRe = RegExp(
   unicode: true,
   caseSensitive: false,
 );
+final RegExp _viGrouped = RegExp(r'^[0-9]{1,3}(\.[0-9]{3})+$');
 final RegExp _viHalfRe = RegExp(
   '[$pyWhitespaceClass]*rưỡi(?![\\p{L}\\p{N}_])',
   unicode: true,
@@ -286,6 +287,13 @@ List<NumberMention> _scanWithWordUnits(String text, RegExp unitRe, Map<String, i
         if (look != null && units[pyLower(look.group(1)!)]! < multiplier) {
           next = nm.group(1)!;
           pos = nm.end;
+        } else if (look == null && halfRe != null && _viGrouped.hasMatch(nm.group(1)!)) {
+          // "1 triệu 322.400" = 1.322.400 (Soniox viết nửa chữ nửa số; không có trong bản Python)
+          final rest = double.parse(nm.group(1)!.replaceAll('.', ''));
+          if (rest < multiplier) {
+            groups.add((rest, 1.0));
+            pos = nm.end;
+          }
         }
       }
       current = next;

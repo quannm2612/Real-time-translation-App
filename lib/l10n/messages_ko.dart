@@ -23,6 +23,9 @@ const Map<String, String> koreanMessages = {
       '마이크를 열 수 없어요 (다른 앱이 사용 중인가요?). 말하기 버튼을 눌러 다시 시도하세요.',
   'Không mở được micro (app khác đang dùng?). Bấm Tạm dừng rồi Tiếp tục để thử lại.':
       '마이크를 열 수 없어요 (다른 앱이 사용 중인가요?). 일시 정지 후 계속을 눌러 다시 시도하세요.',
+  'Chưa nghe giọng của bạn: đang chờ tai nghe Bluetooth.': '블루투스 이어폰을 기다리는 중이라 아직 내 말을 듣지 못해요.',
+  'Máy kia đang chờ tai nghe – chưa nghe được người kia.': '상대 기기가 이어폰을 기다리는 중이에요. 아직 상대방 말을 듣지 못해요.',
+  'Máy khách đang chờ tai nghe – chưa nghe được đối tác.': '게스트 기기가 이어폰을 기다리는 중이에요. 아직 상대방 말을 듣지 못해요.',
   'Đang có cuộc gọi – tạm dừng dịch': '통화 중이라 통역이 잠시 멈췄어요',
   'Đang có cuộc gọi – tạm dừng dịch.': '통화 중이라 통역이 잠시 멈췄어요.',
   'Máy kia đang có cuộc gọi – tạm dừng': '상대방 휴대폰에 전화가 와서 잠시 멈췄어요',
@@ -105,6 +108,8 @@ const Map<String, String> koreanMessages = {
   'Đang tìm Điểm phát di động…': '모바일 핫스팟을 찾는 중…',
   'Bật Điểm phát di động "{0}" (kéo thanh thông báo xuống → Điểm phát di động).':
       '모바일 핫스팟 "{0}"을 켜세요 (알림창을 내려 → 모바일 핫스팟).',
+  'Wi-Fi của máy này đang bật, có thể đã làm tắt Điểm phát di động "{0}". Hãy tắt Wi-Fi rồi bật lại Điểm phát di động.':
+      '이 휴대폰의 Wi-Fi가 켜져 있어서 모바일 핫스팟 "{0}"이 꺼졌을 수 있어요. Wi-Fi를 끄고 핫스팟을 다시 켜세요.',
   'Máy này không chạy được Wi-Fi và điểm phát cùng lúc: nếu máy chủ lấy internet qua '
           'Wi-Fi thì bật điểm phát sẽ mất internet. Hãy dùng dữ liệu di động (4G/5G) trên máy chủ.':
       '이 휴대폰은 Wi-Fi와 핫스팟을 동시에 쓸 수 없어요. Wi-Fi로 인터넷을 쓰면 핫스팟을 켤 때 끊겨요. '
@@ -125,12 +130,21 @@ const Map<String, String> koreanMessages = {
   'Chưa lưu được Wi-Fi "{0}". Bấm "Lưu Wi-Fi" hoặc nối tay trong Cài đặt Wi-Fi.':
       'Wi-Fi "{0}"을 저장하지 못했어요. "Wi-Fi 저장"을 누르거나 Wi-Fi 설정에서 직접 연결하세요.',
   'Đã vào Wi-Fi, đang nối tới máy chủ…': 'Wi-Fi에 연결됐어요. 호스트에 연결하는 중…',
-  'Mất Wi-Fi "{0}" – máy sẽ tự nối lại khi ở gần máy chủ (không cần quét lại mã).':
-      'Wi-Fi "{0}"이 끊겼어요. 호스트 가까이 가면 자동으로 다시 연결돼요 (다시 스캔할 필요 없어요).',
+  'Mất Wi-Fi "{0}" – đang chờ vào lại. Chờ lâu thì bấm "Nối lại", không cần quét mã.':
+      'Wi-Fi "{0}"이 끊겼어요. 다시 연결되기를 기다리는 중이에요. 오래 걸리면 "다시 연결"을 누르세요 (스캔할 필요 없어요).',
+  'Đang chuyển sang Wi-Fi "{0}". Android hỏi thì chọn mạng này rồi bấm "Kết nối".':
+      'Wi-Fi "{0}"로 바꾸는 중이에요. Android가 물어보면 이 네트워크를 선택하고 "연결"을 누르세요.',
+  'Đang tự tìm lại Wi-Fi "{0}" của máy chủ. Máy chủ bật Điểm phát di động là tự nối, không cần bấm gì.':
+      '호스트 Wi-Fi "{0}"를 자동으로 찾는 중이에요. 호스트가 모바일 핫스팟을 켜면 자동으로 연결돼요. 누를 필요 없어요.',
+  'Mở Cài đặt Wi-Fi và chọn "{0}".': 'Wi-Fi 설정에서 "{0}"을 선택하세요.',
+  'Chưa vào được Wi-Fi "{0}". Máy chủ phải đang bật Điểm phát di động; bật rồi thì bấm "Nối lại".':
+      'Wi-Fi "{0}"에 연결하지 못했어요. 호스트의 모바일 핫스팟을 켠 뒤 "다시 연결"을 누르세요.',
+  'Đã vào Wi-Fi của máy chủ nhưng máy chủ chưa trả lời. Xem app trên máy chủ có đang mở không, rồi bấm "Nối lại".':
+      '호스트 Wi-Fi에 연결됐지만 호스트가 응답하지 않아요. 호스트에서 앱이 열려 있는지 확인하고 "다시 연결"을 누르세요.',
   'Mất Wi-Fi của máy chủ – đang chờ vào lại…': '호스트 Wi-Fi가 끊겼어요. 다시 연결되기를 기다리는 중…',
   'Đang thử vào lại Wi-Fi của máy chủ (lần {0}/{1})…': '호스트 Wi-Fi에 다시 연결하는 중 ({0}/{1}번째)…',
-  'Không vào lại được Wi-Fi của máy chủ. Bấm "Quét lại mã" và quét mã đang hiện trên máy chủ.':
-      '호스트 Wi-Fi에 다시 연결하지 못했어요. "QR 다시 스캔"을 누르고 호스트 화면의 코드를 스캔하세요.',
+  'Không vào lại được Wi-Fi của máy chủ. Bấm "Nối lại"; vẫn không được thì "Quét lại mã" đang hiện trên máy chủ.':
+      '호스트 Wi-Fi에 다시 연결하지 못했어요. "다시 연결"을 누르고, 그래도 안 되면 "QR 다시 스캔"으로 호스트 화면의 코드를 스캔하세요.',
   'Chưa vào được Wi-Fi của máy chủ.': '호스트 Wi-Fi에 연결하지 못했어요.',
   'Chưa vào được Wi-Fi của máy chủ': '호스트 Wi-Fi에 연결하지 못했어요',
   'Hãy bật Wi-Fi trên máy này': '이 휴대폰의 Wi-Fi를 켜 주세요',
@@ -138,12 +152,11 @@ const Map<String, String> koreanMessages = {
   'Không xin vào được Wi-Fi: {0}': 'Wi-Fi 연결을 요청하지 못했어요: {0}',
   'Mất kết nối – đang nối lại…': '연결이 끊겼어요. 다시 연결하는 중…',
   'Đã nối Wi-Fi nhưng không thấy máy chủ – có thể đang nối nhầm mạng. '
-          'Mở Cài đặt Wi-Fi và chọn "{0}". Máy chủ phải đang bật Điểm phát di động.':
-      'Wi-Fi는 연결됐지만 호스트가 보이지 않아요. 다른 네트워크일 수 있어요. Wi-Fi 설정에서 "{0}"을 선택하세요. '
+          'Bấm "Nối lại" để chuyển sang "{0}". Máy chủ phải đang bật Điểm phát di động.':
+      'Wi-Fi는 연결됐지만 호스트가 보이지 않아요. 다른 네트워크일 수 있어요. "다시 연결"을 눌러 "{0}"로 바꾸세요. '
           '호스트의 모바일 핫스팟이 켜져 있어야 해요.',
-  'Chưa vào được Wi-Fi "{0}". Kiểm tra máy chủ đã bật Điểm phát di động, '
-          'rồi mở Cài đặt Wi-Fi trên máy này và chọn mạng đó.':
-      'Wi-Fi "{0}"에 연결하지 못했어요. 호스트의 모바일 핫스팟이 켜져 있는지 확인하고 이 휴대폰의 Wi-Fi 설정에서 선택하세요.',
+  'Chưa vào được Wi-Fi "{0}". Kiểm tra máy chủ đã bật Điểm phát di động, rồi bấm "Nối lại".':
+      'Wi-Fi "{0}"에 연결하지 못했어요. 호스트의 모바일 핫스팟이 켜져 있는지 확인하고 "다시 연결"을 누르세요.',
 
   // ---------------- điểm phát (phần Android)
   'Hãy bật Vị trí (GPS) rồi thử lại – Android cần Vị trí để bật điểm phát Wi-Fi.':
@@ -213,7 +226,7 @@ const Map<String, String> koreanMessages = {
   'Tai nghe Bluetooth (nghe nhạc) – {0}': '블루투스 이어폰 (음악용) – {0}',
   'Tai nghe có dây – {0}': '유선 이어폰 – {0}',
   'Chưa có âm thanh để lưu': '저장할 소리가 없어요',
-  'Đã lưu {0} vào Android/data/com.kovi.kovi_talk/files/logs': '{0}을(를) Android/data/com.kovi.kovi_talk/files/logs에 저장했어요',
+  'Đã lưu đoạn vừa nói.': '방금 말한 부분을 저장했어요.',
   'Lỗi lưu âm thanh: {0}': '소리 저장 오류: {0}',
 
   // ---------------- lần trước app bị tắt bất thường

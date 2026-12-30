@@ -39,14 +39,19 @@ enum PacketType {
   /// Máy chủ → máy khách: chữ đang nghe được {speaker, text}
   live(8),
 
-  /// Máy khách → máy chủ: điều khiển {ptt: bool, pressed: bool}; {resend: số gói cuối, ms} = sắp gửi bù âm thanh
+  /// Máy khách → máy chủ: điều khiển {ptt: bool, pressed: bool}; {resend: số gói cuối, ms} = sắp gửi bù âm thanh.
+  /// Máy chủ → máy khách: {codec: 'pcm' | 'opus', kbps} = cách gửi âm thanh micro (5.40)
   control(9),
 
   /// Máy chủ → máy khách: thông báo trạng thái {text}
   notice(10),
 
   /// Máy khách → máy chủ: bằng chứng biết khóa (bước 3 của bắt tay hai chiều)
-  authProof(11);
+  authProof(11),
+
+  /// Máy khách → máy chủ (5.40): âm thanh micro đã nén Opus (OpusChunk trong stt/ogg_opus.dart). Đếm số chung với
+  /// [audio]. Chỉ gửi khi máy chủ xin bằng {codec: 'opus', kbps}; bản cũ không xin nên vẫn nhận PCM.
+  audioOpus(12);
 
   const PacketType(this.code);
   final int code;

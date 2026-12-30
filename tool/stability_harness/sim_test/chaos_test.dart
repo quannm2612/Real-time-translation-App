@@ -474,7 +474,7 @@ void main() {
       const wifiStates = ['available', 'lost', 'unavailable', 'wifi_off', 'stopped', 'failed', 'xyz', null];
       const gateways = ['127.0.0.1', null, '', 'abc', '999.1.1.1', '::1', '10.255.255.1'];
       const audioEvents = [
-        'phone_call', 'resumed', 'mic_silenced', 'mic_ok', 'audio_restarted:x', 'audio_failed:y', '', 'zzz',
+        'phone_call', 'resumed', 'mic_silenced', 'mic_ok', 'audio_restarted:x', 'audio_failed:y', '', 'zzz', 'mic_route:device', 'mic_route:headset', 'mic_route:',
       ];
       for (var i = 0; i < 3000; i++) {
         switch (rnd.nextInt(6)) {

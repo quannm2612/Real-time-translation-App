@@ -38,6 +38,9 @@ class FakeNative {
 
   /// Kênh đàm thoại (bộ đọc) ở tai nghe; null = như [headset]
   bool? ttsHeadset;
+
+  /// Micro đang thu: headset | device | chosen; null = bản Android chưa báo
+  String? micKind;
   List<Map<String, Object?>> devices = const [];
 
   /// IP của Điểm phát di động (null = đang tắt)
@@ -49,7 +52,9 @@ class FakeNative {
   Map<String, Object?> health = {'level': 80, 'charging': false, 'temp_c': 30.0, 'thermal': 0};
   final String dir;
 
-  FakeNative(this.dir);
+  FakeNative(this.dir) {
+    currentGateway = null;
+  }
 
   int count(String m) => log.where((e) => e == m).length;
 
@@ -59,6 +64,9 @@ class FakeNative {
   /// Tham số lần gọi gần nhất của mỗi lệnh; trả lời của wifiInfo (null = không có số đo)
   final Map<String, Object?> lastArgs = {};
   Map<String, Object?>? wifi;
+
+  /// Wi-Fi máy khách đang nối (cổng mạng): theo dõi lại (wifiWatch) thì Android báo "available" lại ngay như máy thật.
+  static String? currentGateway;
 
   Future<Object?> handle(String method, Object? args) async {
     final d = delays[method];
@@ -103,6 +111,10 @@ class FakeNative {
         return null;
       case 'ttsSetVoice':
         return true;
+      case 'wifiWatch':
+        final g = currentGateway;
+        if (g != null) scheduleMicrotask(() => FakePlatform.emit('kovi/wifi_events', {'type': 'wifi', 'state': 'available', 'gateway': g}));
+        return null;
       case 'serviceStart':
         return true;
       case 'serviceMode':
@@ -129,11 +141,15 @@ class FakeNative {
         'tts_headset': ttsHeadset ?? headset,
         'devices': devices,
         'sdk': 34,
+        'mic_kind': micKind,
       };
 }
 
-void wifiEvent(String state, {String? gateway}) =>
-    FakePlatform.emit('kovi/wifi_events', {'type': 'wifi', 'state': state, 'gateway': gateway});
+void wifiEvent(String state, {String? gateway}) {
+  if (state == 'available') FakeNative.currentGateway = gateway ?? FakeNative.currentGateway;
+  if (state == 'lost') FakeNative.currentGateway = null;
+  FakePlatform.emit('kovi/wifi_events', {'type': 'wifi', 'state': state, 'gateway': gateway});
+}
 
 late FakeNative native;
 
@@ -326,7 +342,8 @@ void main() {
     final guest = LinkSession.guest(info);
     await guest.start();
     wifiEvent('available', gateway: '127.0.0.1');
-    await waitFor(() => guest.connected);
+    // Máy khách báo "đã nối" trước máy chủ một nhịp: gửi ngay lúc đó thì gói bị bỏ
+    await waitFor(() => guest.connected && fakeHost.connected);
     // 'order' sai kiểu → Caption.fromJson ném lỗi
     fakeHost.send(jsonPacket(PacketType.caption, 0, {'id': 'a', 'order': 'không phải số'}));
     fakeHost.send(Packet(PacketType.caption, 0, 0, Uint8List.fromList(utf8.encode('{hỏng'))));

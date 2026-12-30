@@ -36,6 +36,9 @@ class Caption {
   int? translatedMs;
   int? firstTokenMs;
 
+  /// Soniox chắc tới đâu về phần chữ nghe được (0..1); chỉ để ghi nhật ký.
+  double? confidence;
+
   /// Vị trí con số không khớp (để tô đỏ)
   List<List<int>> sourceHighlights;
   List<List<int>> targetHighlights;
@@ -58,6 +61,7 @@ class Caption {
     this.usedFallback = false,
     this.translatedMs,
     this.firstTokenMs,
+    this.confidence,
     List<List<int>>? sourceHighlights,
     List<List<int>>? targetHighlights,
   })  : flags = flags ?? <String>[],
@@ -85,6 +89,7 @@ class Caption {
         'speech_end_ms': speechEndMs,
         'translated_ms': translatedMs,
         'first_token_ms': firstTokenMs,
+        if (confidence != null) 'conf': double.parse(confidence!.toStringAsFixed(3)),
         'src_hl': sourceHighlights,
         'tgt_hl': targetHighlights,
       };
@@ -113,6 +118,7 @@ class Caption {
         speechEndMs: (m['speech_end_ms'] as num?)?.toInt() ?? 0,
         translatedMs: (m['translated_ms'] as num?)?.toInt(),
         firstTokenMs: (m['first_token_ms'] as num?)?.toInt(),
+        confidence: (m['conf'] as num?)?.toDouble(),
         sourceHighlights: _ranges(m['src_hl']),
         targetHighlights: _ranges(m['tgt_hl']),
       );

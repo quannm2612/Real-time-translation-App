@@ -498,6 +498,8 @@ class WifiLink(context: Context, private val onEvent: (Map<String, Any?>) -> Uni
 
             override fun onAvailable(network: Network) {
                 if (!current()) return
+                // Đang ở trong điểm phát do app xin vào: bỏ qua Wi-Fi khác (máy nối được hai Wi-Fi cùng lúc)
+                if (hostNetwork != null && network != hostNetwork) return
                 boundWifi = network
                 searching = false // mạng mới: phần Dart thử máy chủ trước, không thấy thì bật dò lại
                 stopScanning()
@@ -563,6 +565,104 @@ class WifiLink(context: Context, private val onEvent: (Map<String, Any?>) -> Uni
 
     // ---------------------------------------------------------------- máy khách
 
+    // ---- "Nối lại": xin Android chuyển sang điểm phát của máy chủ (5.36)
+
+    private var hostRequest: ConnectivityManager.NetworkCallback? = null
+    private var hostNetwork: Network? = null
+
+    /**
+     * Chế độ Điểm phát di động, máy đang ở Wi-Fi khác hoặc chưa có Wi-Fi: xin vào thẳng điểm phát của máy chủ.
+     * Mạng đã lưu thì Android cũng KHÔNG tự rời một Wi-Fi đang có internet (nhật ký 23/12: 3 lần, tới 58 giây).
+     * Lần đầu Android hỏi "Kết nối"; đã đồng ý thì những lần sau với cùng điểm phát không hỏi nữa.
+     * Vẫn giữ [watchWifi] chạy song song. Kết quả: {type: host_join, state: joined | unavailable}.
+     */
+    fun joinHost(ssid: String, passphrase: String?, security: String): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
+        if (!wifi.isWifiEnabled) {
+            onEvent(mapOf("type" to "wifi", "state" to "wifi_off", "message" to "Hãy bật Wi-Fi trên máy này"))
+            return false
+        }
+        releaseHost()
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            private fun current() = hostRequest === this
+
+            override fun onAvailable(network: Network) {
+                if (!current()) return
+                hostNetwork = network
+                boundWifi = network
+                searching = false
+                stopScanning()
+                try { cm.bindProcessToNetwork(network) } catch (e: Exception) { Log.w(TAG, "bind host", e) }
+                safely("host available") {
+                    onEvent(mapOf("type" to "host_join", "state" to "joined"))
+                    onEvent(mapOf("type" to "wifi", "state" to "available", "gateway" to gatewayOf(cm.getLinkProperties(network))))
+                }
+            }
+
+            override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
+                if (!current() || network != hostNetwork) return
+                safely("host link") {
+                    onEvent(mapOf("type" to "wifi", "state" to "available", "gateway" to gatewayOf(linkProperties)))
+                }
+            }
+
+            override fun onLost(network: Network) {
+                if (!current() || network != hostNetwork) return
+                val reported = boundWifi != network // phần theo dõi đã báo "lost" rồi
+                boundWifi = null
+                releaseHost() // còn giữ yêu cầu thì Android không tự nối lại mạng đã lưu
+                try { cm.bindProcessToNetwork(null) } catch (e: Exception) { Log.w(TAG, "unbind host", e) }
+                if (!reported) onEvent(mapOf("type" to "wifi", "state" to "lost"))
+                // Theo dõi lại từ đầu: máy có thể đang ở sẵn một Wi-Fi khác đã bị bỏ qua ở trên
+                if (wifiWatchCallback != null) {
+                    watchWifi(watchedSsid)
+                    handler.postDelayed(scanNudge, 4000)
+                }
+            }
+
+            override fun onUnavailable() {
+                if (!current()) return
+                releaseHost()
+                onEvent(mapOf("type" to "host_join", "state" to "unavailable"))
+            }
+        }
+        hostRequest = callback
+        return try {
+            cm.requestNetwork(hostSpecifier(ssid, passphrase, security), callback, handler, 45000)
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "requestNetwork host", e)
+            hostRequest = null
+            false
+        }
+    }
+
+    /** Hai máy đã tự nối được trong lúc còn chờ: thôi xin (đóng hộp thoại), không rời mạng đang dùng. */
+    fun cancelJoinHost() {
+        if (hostRequest != null && hostNetwork == null) releaseHost()
+    }
+
+    private fun releaseHost() {
+        val callback = hostRequest
+        hostRequest = null
+        hostNetwork = null
+        if (callback == null) return
+        try { cm.unregisterNetworkCallback(callback) } catch (e: Exception) { Log.w(TAG, "release host", e) }
+    }
+
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
+    private fun hostSpecifier(ssid: String, passphrase: String?, security: String): NetworkRequest {
+        val builder = WifiNetworkSpecifier.Builder().setSsid(ssid)
+        if (!passphrase.isNullOrEmpty() && security != "open") {
+            if (security == "wpa3") builder.setWpa3Passphrase(passphrase) else builder.setWpa2Passphrase(passphrase)
+        }
+        return NetworkRequest.Builder()
+            .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+            .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .setNetworkSpecifier(builder.build())
+            .build()
+    }
+
     fun join(ssid: String, passphrase: String?, security: String) {
         leave()
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
@@ -572,15 +672,7 @@ class WifiLink(context: Context, private val onEvent: (Map<String, Any?>) -> Uni
         if (!wifi.isWifiEnabled) {
             onEvent(mapOf("type" to "wifi", "state" to "wifi_off", "message" to "Hãy bật Wi-Fi trên máy này"))
         }
-        val builder = WifiNetworkSpecifier.Builder().setSsid(ssid)
-        if (!passphrase.isNullOrEmpty() && security != "open") {
-            if (security == "wpa3") builder.setWpa3Passphrase(passphrase) else builder.setWpa2Passphrase(passphrase)
-        }
-        val request = NetworkRequest.Builder()
-            .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
-            .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-            .setNetworkSpecifier(builder.build())
-            .build()
+        val request = hostSpecifier(ssid, passphrase, security)
         // Callback chạy trên luồng chính (handler); callback của lệnh cũ (đã leave) thì bỏ qua
         val callback = object : ConnectivityManager.NetworkCallback() {
             private fun current() = networkCallback === this
@@ -623,6 +715,7 @@ class WifiLink(context: Context, private val onEvent: (Map<String, Any?>) -> Uni
     }
 
     fun leave() {
+        releaseHost()
         val callback = networkCallback ?: return
         networkCallback = null
         try {

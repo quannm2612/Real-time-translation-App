@@ -318,6 +318,27 @@ class TcpGuestLink {
   int hostProofFailed = 0;
   int _lastProblemMs = 0;
 
+  /// Vì sao chưa nối được (5.36) – để ghi nhật ký. Báo khi lý do đổi, còn cùng lý do thì mỗi 15 giây một lần.
+  void Function(String message)? onConnectFail;
+  final Map<String, ({int count, int loggedMs})> _fails = {}; // theo từng "địa chỉ: lý do"
+
+  void _noteFail(String host, String why) {
+    final now = _nowMs();
+    final reason = '$host: $why';
+    final last = _fails[reason];
+    final count = (last?.count ?? 0) + 1;
+    final log = last == null || now - last.loggedMs >= 15000;
+    _fails[reason] = (count: count, loggedMs: log ? now : last.loggedMs);
+    if (log) onConnectFail?.call('Chưa nối được tới $reason${count > 1 ? ' (lần $count)' : ''}');
+  }
+
+  static String _connectError(Object e) {
+    if (e is! SocketException) return '$e';
+    final os = e.osError;
+    if (os?.errorCode == 110 || e.message.contains('timed out')) return 'không trả lời, hết giờ chờ';
+    return os == null ? e.message : '${os.message} (${os.errorCode})';
+  }
+
   /// Kết nối đang bắt tay, chờ máy chủ trả authOk (chưa phải [_conn]).
   FramedConnection? _pendingConn;
 
@@ -413,8 +434,9 @@ class TcpGuestLink {
     Socket? connected;
     try {
       connected = await Socket.connect(host, port, timeout: connectTimeout);
-    } catch (_) {
+    } catch (e) {
       connected = null;
+      if (current()) _noteFail(host, _connectError(e));
     }
     final socket = connected;
     if (socket == null) return null;
@@ -464,7 +486,14 @@ class TcpGuestLink {
     }));
     _pendingConn = conn;
     conn.send(Packet(PacketType.auth, 0, _nowMs(), LinkAuth.body({'v': 2, 'n': guestNonce})));
-    final ok = await authed.future.timeout(authTimeout, onTimeout: () => false);
+    var timedOut = false;
+    final ok = await authed.future.timeout(authTimeout, onTimeout: () {
+      timedOut = true;
+      return false;
+    });
+    if (!ok && current()) {
+      _noteFail(host, timedOut ? 'mở được kết nối nhưng app máy chủ không trả lời' : 'máy kia đóng kết nối lúc bắt tay');
+    }
     if (identical(_pendingConn, conn)) _pendingConn = null;
     // authOk đến sau khi Wi-Fi đã mất / đã đổi mạng: socket của mạng cũ, không công nhận
     if (!ok || !current()) {
@@ -474,6 +503,7 @@ class TcpGuestLink {
     _conn = conn;
     connectedHost = host;
     _lastGood = host;
+    _fails.clear();
     _emitState('connected');
     return conn;
   }

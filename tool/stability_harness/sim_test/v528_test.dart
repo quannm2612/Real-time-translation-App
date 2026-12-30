@@ -146,7 +146,7 @@ void main() {
       await guest.stop();
       sim.native.lastArgs.remove('wifiSearch');
       final lostGuest = LinkSession.guest(PairingInfo(
-          ssid: info.ssid, passphrase: info.passphrase, security: info.security, hostIp: '127.0.0.1',
+          ssid: info.ssid, passphrase: info.passphrase, security: info.security, hostIp: '127.0.0.9',
           port: deadPort, secret: info.secret, code: info.code, mode: info.mode));
       await lostGuest.start();
       sim.wifiEvent('available', gateway: '127.0.0.1');

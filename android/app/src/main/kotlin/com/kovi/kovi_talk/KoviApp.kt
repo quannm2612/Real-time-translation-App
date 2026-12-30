@@ -213,6 +213,17 @@ class KoviApp : Application() {
                     wifiLink.watchWifi(call.arguments as? String)
                     result.success(null)
                 }
+                "wifiJoinHost" -> result.success(
+                    wifiLink.joinHost(
+                        call.argument<String>("ssid") ?: "",
+                        call.argument<String>("passphrase"),
+                        call.argument<String>("security") ?: "wpa2",
+                    ),
+                )
+                "wifiCancelJoinHost" -> {
+                    wifiLink.cancelJoinHost()
+                    result.success(null)
+                }
                 "wifiSearch" -> {
                     wifiLink.setSearching(call.arguments as? Boolean == true)
                     result.success(null)
@@ -277,6 +288,17 @@ class KoviApp : Application() {
                 "shareFile" -> {
                     val args = call.arguments as? Map<*, *>
                     result.success(shareFile(args?.get("path") as? String, args?.get("title") as? String ?: "KoVi Talk"))
+                }
+                "zipFiles" -> {
+                    val args = call.arguments as? Map<*, *>
+                    val paths = (args?.get("paths") as? List<*>)?.filterIsInstance<String>() ?: emptyList()
+                    val name = args?.get("name") as? String ?: "kovi_doan_noi.zip"
+                    Thread {
+                        val zip = try { zipFiles(paths, name) } catch (e: Exception) {
+                            android.util.Log.w("KoviApp", "zipFiles", e); null
+                        }
+                        mainHandler.post { result.success(zip) }
+                    }.start()
                 }
                 "saveToDownloads" -> {
                     val path = (call.arguments as? Map<*, *>)?.get("path") as? String
@@ -506,6 +528,23 @@ class KoviApp : Application() {
         return true
     }
 
+    /** Gộp các đoạn ghi âm đã lưu thành một file .zip trong thư mục chia sẻ. null = không có file nào. */
+    private fun zipFiles(paths: List<String>, name: String): String? {
+        val files = paths.map { java.io.File(it) }.filter { it.isFile }
+        if (files.isEmpty()) return null
+        val dir = LogShareProvider.dir(this)
+        dir.listFiles()?.filter { it.name.endsWith(".zip") }?.forEach { it.delete() } // bản gộp của lần gửi trước
+        val out = java.io.File(dir, name)
+        java.util.zip.ZipOutputStream(out.outputStream().buffered()).use { zip ->
+            for (f in files) {
+                zip.putNextEntry(java.util.zip.ZipEntry(f.name))
+                f.inputStream().use { it.copyTo(zip) }
+                zip.closeEntry()
+            }
+        }
+        return out.absolutePath
+    }
+
     /** Chép file vào Tải về/KoVi Talk (Android 10+, không cần quyền). Trả về chỗ đã lưu, null nếu không được. */
     private fun saveToDownloads(path: String?): String? {
         if (path == null || Build.VERSION.SDK_INT < 29) return null
@@ -548,7 +587,13 @@ class KoviApp : Application() {
                     status == android.os.BatteryManager.BATTERY_STATUS_FULL
                 val temp = b.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
                 if (temp != Int.MIN_VALUE) out["temp_c"] = temp / 10.0
+                val volt = b.getIntExtra(android.os.BatteryManager.EXTRA_VOLTAGE, -1)
+                if (volt > 0) out["volt_mv"] = volt
             }
+            // Dòng điện để ghi nhật ký (5.40, lib/diagnostics/power_meter.dart). Đơn vị và dấu tùy hãng.
+            val bm = getSystemService(BATTERY_SERVICE) as android.os.BatteryManager
+            out["current"] = bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
+            out["screen_on"] = (getSystemService(POWER_SERVICE) as android.os.PowerManager).isInteractive
         } catch (e: Exception) {
             android.util.Log.w("KoviApp", "battery", e)
         }

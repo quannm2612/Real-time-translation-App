@@ -30,6 +30,9 @@ class AppSettings {
   /// Gửi kèm vài câu vừa nói để model hiểu đang nói về ai, cái gì.
   bool useContext;
 
+  /// Tên người, nơi hay nhắc tới, ví dụ "Tuấn (뚜언), Minji (민지)": gửi cho cả nhận dạng lẫn model dịch.
+  String knownNames;
+
   /// Model suy nghĩ trước khi dịch: 'off' (nhanh nhất) | 'low' | 'default' (theo mặc định của model).
   String thinkingMode;
   int firstTokenTimeoutS;
@@ -43,9 +46,13 @@ class AppSettings {
   /// Đọc bản dịch ra loa điện thoại khi không có tai nghe (mặc định tắt: tránh đọc to giữa đường)
   bool speakWithoutHeadset;
 
-  /// Nhận diện thêm tiếng Anh ở cả hai micro. Tắt đi thì Soniox chỉ nghe đúng một ngôn ngữ mỗi micro
-  /// (giống bản Windows) → nhận dạng tiếng Việt/Hàn chính xác hơn một chút.
+  /// Micro nào nghe thêm tiếng Anh (5.45, trước đó một công tắc chung cho cả hai). Không nghe thêm thì Soniox chỉ được
+  /// gợi ý đúng một tiếng, và câu hoàn toàn bằng tiếng Anh ở micro đó bị bỏ. Mặc định: máy chủ Việt + Anh, máy khách chỉ
+  /// Hàn. Nhật ký thật 25–26/12: máy chủ 246/1.548 câu tiếng Anh, máy khách 21/1.017.
   bool recognizeEnglish;
+  bool guestEnglish;
+
+  bool englishFor(String speaker) => speaker == 'guest' ? guestEnglish : recognizeEnglish;
 
   /// Cách nối hai máy: 'tether' = Điểm phát di động của máy chủ (khuyên dùng: tên cố định, máy khách tự nối lại,
   /// không bị Samsung kéo khỏi mạng) | 'local' = điểm phát riêng của app (cách cũ, không cần nhập gì).
@@ -62,6 +69,10 @@ class AppSettings {
   /// Không ai nói chừng này phút → tự nghỉ nhận dạng (đóng Soniox, micro vẫn nghe), có tiếng nói là chạy lại.
   /// 0 = không tự nghỉ.
   int autoSleepMin;
+
+  /// Luôn nén âm thanh gửi đi bằng Opus 64 kbps (5.40): cả lên Soniox lẫn máy khách → máy chủ. false = gửi âm thanh gốc,
+  /// chỉ nén khi mạng yếu. Chọn trên máy chủ, máy khách làm theo.
+  bool compressAudio;
 
   /// Một máy: 'auto' (tự nghe cả hai người) | 'button' (bấm nút để nói) – lựa chọn lần trước.
   String soloMode;
@@ -83,17 +94,20 @@ class AppSettings {
     this.koreanRegister = 'haeyo',
     this.vietnameseAddress = 'anh_em',
     this.useContext = true,
+    this.knownNames = '',
     this.thinkingMode = 'off',
     this.firstTokenTimeoutS = 4,
     this.ttsRate = 1.1,
     this.keepScreenOn = true,
     this.speakWithoutHeadset = false,
     this.recognizeEnglish = true,
+    this.guestEnglish = false,
     this.linkMode = 'tether',
     this.tetherSsid = '',
     this.tetherPassword = '',
     this.tetherSecurity = 'wpa2',
     this.autoSleepMin = 5,
+    this.compressAudio = true,
     this.soloMode = 'auto',
     this.soloSpeak = true,
   });
@@ -163,16 +177,19 @@ class AppSettings {
       koreanRegister: p.getString('koreanRegister') ?? 'haeyo',
       vietnameseAddress: p.getString('vietnameseAddress') ?? 'anh_em',
       useContext: p.getBool('useContext') ?? true,
+      knownNames: p.getString('knownNames') ?? '',
       thinkingMode: p.getString('thinkingMode') ?? 'off',
       firstTokenTimeoutS: p.getInt('firstTokenTimeoutS') ?? 4,
       ttsRate: p.getDouble('ttsRate') ?? 1.1,
       keepScreenOn: p.getBool('keepScreenOn') ?? true,
       speakWithoutHeadset: p.getBool('speakWithoutHeadset') ?? false,
       recognizeEnglish: p.getBool('recognizeEnglish') ?? true,
+      guestEnglish: p.getBool('guestEnglish') ?? false,
       linkMode: p.getString('linkMode') ?? 'tether',
       tetherSsid: p.getString('tetherSsid') ?? '',
       tetherSecurity: p.getString('tetherSecurity') ?? 'wpa2',
       autoSleepMin: p.getInt('autoSleepMin') ?? 5,
+      compressAudio: p.getBool('compressAudio') ?? true,
       soloMode: p.getString('soloMode') ?? 'auto',
       soloSpeak: p.getBool('soloSpeak') ?? true,
     );
@@ -208,16 +225,19 @@ class AppSettings {
     await p.setString('koreanRegister', koreanRegister);
     await p.setString('vietnameseAddress', vietnameseAddress);
     await p.setBool('useContext', useContext);
+    await p.setString('knownNames', knownNames.trim());
     await p.setString('thinkingMode', thinkingMode);
     await p.setInt('firstTokenTimeoutS', firstTokenTimeoutS);
     await p.setDouble('ttsRate', ttsRate);
     await p.setBool('keepScreenOn', keepScreenOn);
     await p.setBool('speakWithoutHeadset', speakWithoutHeadset);
     await p.setBool('recognizeEnglish', recognizeEnglish);
+    await p.setBool('guestEnglish', guestEnglish);
     await p.setString('linkMode', linkMode);
     await p.setString('tetherSsid', tetherSsid.trim());
     await p.setString('tetherSecurity', tetherSecurity);
     await p.setInt('autoSleepMin', autoSleepMin);
+    await p.setBool('compressAudio', compressAudio);
     await _secure.write(key: 'tetherPassword', value: tetherPassword);
     await _secure.write(key: 'sonioxKey', value: sonioxKey.trim());
     await _secure.write(key: 'anthropicKey', value: anthropicKey.trim());

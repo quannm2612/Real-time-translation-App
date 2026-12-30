@@ -15,13 +15,15 @@ library;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math' show max;
+import 'dart:math' show max, min;
 import 'dart:typed_data';
 
 import 'package:translator_core/translator_core.dart';
 
 import '../link/protocol.dart' show pcmLevel;
 import '../settings/app_settings.dart';
+import '../stt/builtin_terms.dart';
+import '../stt/ogg_opus.dart' show OpusChunk, opusLowBitrate, opusNormalBitrate;
 import '../stt/soniox.dart';
 import '../stt/stt_source.dart';
 import '../translation/conversation_prompt.dart';
@@ -95,6 +97,9 @@ class HostPipeline {
   /// Ghi một dòng vào nhật ký sự kiện của phiên (sóng yếu, chuyển âm thanh nhẹ…)
   final void Function(String line)? onEvent;
 
+  /// Mỗi câu nhận được từ một micro ('host' | 'guest'): [droppedFor] = lý do bỏ (null = có dịch), để đo chất lượng micro.
+  final void Function(String mic, String? droppedFor, double? confidence)? onHeard;
+
   /// Hai người dùng chung một máy, nói lần lượt (bấm nút mới nghe, micro không mở lúc đang đọc bản dịch): không có
   /// tiếng vọng hay tiếng người kia lọt vào, nên bỏ các quy tắc đó. Giữ lại thì câu chào đáp lại bị mất: "Xin chào" →
   /// "안녕하세요", người kia đáp "안녕하세요" giống hệt bản dịch vừa đọc → bị coi là tiếng vọng.
@@ -116,6 +121,7 @@ class HostPipeline {
     this.onStatus,
     this.onBadNetwork,
     this.onEvent,
+    this.onHeard,
     this.sharedPhone = false,
     this.autoLanguage = false,
   });
@@ -176,8 +182,18 @@ class HostPipeline {
   static const double crosstalkMargin = 0.1;
   static const double echoSimilarity = 0.6;
 
+  /// Hai câu ở hai micro dừng cách nhau không quá chừng này (và bắt đầu cách nhau không quá [sameSpeechStartMs]) là
+  /// cùng một tiếng nói lọt vào cả hai. Máy thật 24/12: 18/20 câu của máy khách là như vậy, hầu hết lệch
+  /// dưới 0,45 giây. Rộng hơn thì câu đáp rất nhanh ("OK") bị bỏ oan.
+  static int sameSpeechMs = 500;
+  static int sameSpeechStartMs = 1500;
+  static const double foreignLouderMargin = 0.05;
+
+  /// Các câu vừa nghe được ở mỗi micro (để tìm câu trùng ở micro kia).
+  final Map<String, List<_Heard>> _heard = {'host': [], 'guest': []};
+
   Set<String> _accepted(String speaker) =>
-      settings.recognizeEnglish ? acceptedLanguages[speaker]! : {ownLanguageOf[speaker]!};
+      settings.englishFor(speaker) ? acceptedLanguages[speaker]! : {ownLanguageOf[speaker]!};
 
   /// Đã đủ cài đặt để dịch chưa.
   bool get ready => (_router != null || _sonioxTranslates) && _host != null;
@@ -249,15 +265,21 @@ class HostPipeline {
     );
   }
 
+  /// Chỉ gợi ý ngôn ngữ của người nói (+ tiếng Anh nếu bên đó chọn): gợi ý cả ngôn ngữ của người kia làm Soniox dễ nghe
+  /// nhầm. Tiếng của người kia lọt vào micro vẫn được nhận diện đúng ngôn ngữ nhờ tự nhận diện ngôn ngữ.
+  List<String> languageHintsFor(String speaker) => [
+        ownLanguageOf[speaker]!,
+        if (autoLanguage) targetLanguageOf[speaker]!,
+        if (settings.englishFor(speaker)) 'en',
+      ];
+
   SpeakerStream _buildStream(String speaker, String own) {
     final other = own == 'vi' ? 'ko' : 'vi';
-    // Chỉ gợi ý ngôn ngữ của người nói (+ tiếng Anh): gợi ý cả ngôn ngữ của người kia làm Soniox dễ nghe nhầm.
-    // Tiếng của người kia lọt vào micro vẫn được nhận diện đúng ngôn ngữ nhờ tự nhận diện ngôn ngữ.
-    final hints = [own, if (autoLanguage) other, if (settings.recognizeEnglish) 'en'];
+    final hints = languageHintsFor(speaker);
     final ladder = buildSonioxRequestLadder(
       languageHints: hints,
       endpointPreset: settings.endpointPreset,
-      contextTerms: glossary?.sttTerms([own, other]) ?? const [],
+      contextTerms: withBuiltinPlaces([...knownNameTerms(settings.knownNames), ...?glossary?.sttTerms([own, other])]),
       koreanRegister: settings.koreanRegister,
       vietnameseAddress: settings.vietnameseAddress,
       translation: settings.sonioxTranslates ? sonioxTranslationConfig(target: autoLanguage ? null : other) : null,
@@ -271,6 +293,7 @@ class HostPipeline {
           fallbackRequests: ladder.sublist(1),
           tierLabels: sonioxTierLabels,
           tier: _sonioxTier,
+          compress: settings.compressAudio,
           onEvent: (line) => onEvent?.call(line),
         );
     for (final k in [..._collectors.keys.where((k) => k.startsWith('$speaker|'))]) {
@@ -348,16 +371,34 @@ class HostPipeline {
     _guest?.addAudio(pcm);
   }
 
+  /// Âm thanh máy khách đã nén sẵn (5.40): không giải nén, chỉ dùng độ to đi kèm.
+  void addGuestOpus(OpusChunk chunk) {
+    _noteLevel('guest', chunk.level);
+    if (sleeping) return _sleepAudio('guest', chunk);
+    _guest?.addOpus(chunk);
+  }
+
+  /// Máy khách nên gửi âm thanh kiểu nào: 0 = gốc, còn lại = Opus chừng này kbps; null = chưa biết (đang tạm dừng / tự
+  /// nghỉ, giữ như cũ).
+  int? get guestOpusKbps {
+    final stt = _guest?.stt;
+    if (stt == null) return null;
+    if (stt is! OpusAudioSink || !(stt as OpusAudioSink).acceptsOpus) return 0;
+    return (stt is SonioxStream && stt.lowBandwidthWanted ? opusLowBitrate : opusNormalBitrate) ~/ 1000;
+  }
+
   /// Sắp nhận [ms] âm thanh máy khách gửi bù dồn một lượt.
   void expectGuestCatchUp(int ms) {
     final stt = _guest?.stt;
     if (stt is SonioxStream) stt.expectCatchUp(ms);
   }
 
-  void _recordLevel(String speaker, Uint8List pcm) {
+  void _recordLevel(String speaker, Uint8List pcm) => _noteLevel(speaker, pcmLevel(pcm));
+
+  void _noteLevel(String speaker, double level) {
     final list = _levels[speaker]!;
     final now = _nowMs();
-    list.add((now, pcmLevel(pcm)));
+    list.add((now, level));
     while (list.isNotEmpty && now - list.first.$1 > 15000) {
       list.removeAt(0);
     }
@@ -468,6 +509,61 @@ class HostPipeline {
     return null;
   }
 
+  /// Quy tắc 3 – một tiếng nói lọt vào cả hai micro: chỉ giữ một câu. Trước 5.38 cả hai cùng được dịch và đọc, câu ở
+  /// micro nghe lọt còn hay sai hẳn ("안녕하세요" → "I know I see you").
+  /// - Nhỏ hơn rõ rệt (6 dB) → câu lọt. Hai câu rất ngắn, mỗi người nói tiếng của mình ("Ừ" / "네") thì giữ cả hai.
+  /// - To ngang nhau (tiếng Anh không to hơn 3 dB): giữ câu đúng tiếng của người dùng micro đó, bỏ câu tiếng Anh; hoặc một trong hai câu giống nhau.
+  /// - Còn lại (hai người thật sự nói cùng lúc) → giữ cả hai.
+  /// Trả về true nếu bỏ câu mới [c]; câu cũ ở micro kia thua thì được rút lại (thường chưa dịch xong).
+  bool _dropDuplicate(Caption c, CompletedSentence s, String speaker) {
+    final me = _Heard(((s.timestamp - s.durationS) * 1000).round(), (s.speechEndTime * 1000).round(), _isShort(s), c);
+    final mine = _heard[speaker]!..add(me);
+    if (mine.length > 6) mine.removeAt(0);
+    final other = speaker == 'host' ? 'guest' : 'host';
+    for (final o in _heard[other]!.reversed) {
+      if (o.caption.ignored || (o.end - me.end).abs() > sameSpeechMs || (o.start - me.start).abs() > sameSpeechStartMs) {
+        continue;
+      }
+      final from = min(o.start, me.start) - 800;
+      final to = max(o.end, me.end);
+      final a = _meanLevel(speaker, from, to);
+      final b = _meanLevel(other, from, to);
+      final louder = a == null || b == null ? 0.0 : a - b;
+      final own = s.language == ownLanguageOf[speaker];
+      final otherOwn = o.caption.sourceLang == ownLanguageOf[other];
+      final bool dropMe;
+      if (own && otherOwn) {
+        if (louder.abs() <= crosstalkMargin || (me.short && o.short)) continue;
+        dropMe = louder < 0;
+      } else if (louder.abs() > crosstalkMargin) {
+        dropMe = louder < 0;
+      } else if (own != otherOwn) {
+        // Người dùng cũng hay nói hẳn bằng tiếng Anh: micro nghe tiếng Anh to hơn (3 dB) thì đó là người nói thật, câu
+        // tiếng Hàn / Việt ở micro kia mới là nghe nhầm.
+        final foreignLouder = own ? -louder : louder;
+        dropMe = foreignLouder > foreignLouderMargin ? own : !own;
+      } else if (textSimilarity(s.text, o.caption.sourceText) >= echoSimilarity) {
+        dropMe = louder <= 0;
+      } else {
+        continue;
+      }
+      final tooLate = !dropMe && o.caption.isFinal; // câu kia đã dịch xong, có thể đang đọc: không rút được nữa
+      if (tooLate && !own) return true; // đã đọc một câu rồi, đừng đọc thêm câu nghe nhầm
+      if (tooLate) continue;
+      onEvent?.call('Một tiếng nói lọt vào cả hai micro → bỏ câu ở micro '
+          '${(dropMe ? speaker : other) == 'host' ? 'Tôi' : 'Đối tác'} (chênh ${(louder.abs() * 60).round()} dB)');
+      if (dropMe) return true;
+      _queue.remove(o.caption);
+      o.caption
+        ..ignored = true
+        ..ignoreReason = 'crosstalk'
+        ..isFinal = true;
+      _publish(o.caption, force: true);
+      return false;
+    }
+    return false;
+  }
+
   // ---------------------------------------------------------------- câu → dịch
 
   void _onSentence(CompletedSentence s, String speaker, String own) {
@@ -483,8 +579,14 @@ class HostPipeline {
       sourceText: s.text,
       speechEndMs: (s.speechEndTime * 1000).round(),
       flags: [if (s.isFallbackSplit) 'incomplete'],
+      confidence: streamOf(micOf)?.sentenceConfidence,
     );
-    final reason = _ignoreReason(s, speaker);
+    var reason = _ignoreReason(s, speaker);
+    if (reason == null && !sharedPhone && !autoLanguage && _dropDuplicate(caption, s, speaker)) reason = 'crosstalk';
+    onHeard?.call(micOf, reason, caption.confidence);
+    if (reason != null && reason != 'crosstalk') {
+      onEvent?.call('Bỏ một câu ở micro ${micOf == 'host' ? 'Tôi' : 'Đối tác'}: $reason (${s.language}, ${s.wordCount} chữ)');
+    }
     // Soniox dịch thẳng: câu nào cũng "nhận" phần chữ dịch của nó (câu bỏ qua cũng nhận, để chữ dịch không bị gán
     // nhầm sang câu sau)
     final collector = _collectors['$micOf|${targetLanguageOf[speaker]}'];
@@ -534,7 +636,7 @@ class HostPipeline {
     }
   }
 
-  /// Vài câu ngay trước [c] (cả hai người, trong 60 giây) để model hiểu đang nói về ai, cái gì. Chỉ dùng câu gốc đã
+  /// Các câu ngay trước [c] (cả hai người, tối đa [maxContextLines] câu trong 3 phút) để model hiểu đang nói về ai, cái gì. Chỉ dùng câu gốc đã
   /// chốt; bỏ câu không dịch (tiếng vọng, nhiễu) và câu có ký tự hỏng. Không chờ câu trước dịch xong.
   List<ContextLine> contextFor(Caption c) {
     final out = <ContextLine>[];
@@ -555,11 +657,11 @@ class HostPipeline {
     try {
       text = await claim;
     } catch (_) {}
-    if (_stopped) return true;
+    if (_stopped || c.ignored) return true;
     final problem = text == null ? 'Soniox không trả bản dịch' : suspiciousTranslation(c.sourceText, text, c.targetLang!);
     if (problem == null) {
       c
-        ..translatedText = text!
+        ..translatedText = localThousands(text!, c.sourceText, c.targetLang!)
         ..modelName = 'Soniox'
         ..firstTokenMs = _nowMs() - started;
       _checkNumbers(c);
@@ -610,30 +712,35 @@ class HostPipeline {
       address: settings.vietnameseAddress,
       speakerIsHost: c.speaker == 'host',
       context: context,
+      knownNames: settings.knownNames,
     );
     try {
       final r = await router.translate(
         message,
         onPartial: (text, model) {
-          c.translatedText = text;
+          if (c.ignored) return;
+          c.translatedText = localThousands(text, c.sourceText, c.targetLang!);
           c.modelName = model;
           _publish(c);
         },
         validate: (text) =>
             suspiciousTranslation(c.sourceText, text, c.targetLang!, withContext: context.isNotEmpty),
       );
+      if (c.ignored) return; // trong lúc dịch mới biết là tiếng người kia lọt vào micro
       c
-        ..translatedText = r.text
+        ..translatedText = localThousands(r.text, c.sourceText, c.targetLang!)
         ..modelName = r.modelName
         ..usedFallback = r.usedFallback || viaSoniox
         ..firstTokenMs = r.firstTokenMs;
       if (r.truncated) c.flags.add('truncated');
       _checkNumbers(c);
     } on TranslationError catch (e) {
+      if (c.ignored) return;
       c.flags.add('translation_error');
       c.error = e.message;
       if (!e.fatal) _retryable.add(c.id);
     } catch (e) {
+      if (c.ignored) return;
       c.flags.add('translation_error');
       c.error = '$e';
     }
@@ -807,7 +914,7 @@ class HostPipeline {
         weakSignal = true;
         _weakSinceMs = now;
         onEvent?.call('Mạng gửi lên chậm: ${slowWho.isEmpty ? 'vừa chuyển âm thanh nhẹ' : slowWho.join(', ')}'
-            ' · đang gửi $kbps KB/s (hai micro cần ~64 KB/s, âm thanh nhẹ ~8–16 KB/s)');
+            ' · đang gửi $kbps KB/s (hai micro cần ~${settings.compressAudio ? 16 : 64} KB/s, âm thanh nhẹ ~8–16 KB/s)');
         _notifyGuest('weak', 'Sóng yếu nên bản dịch có thể hơi chậm.');
         changed = true;
       }
@@ -903,7 +1010,7 @@ class HostPipeline {
   void resume() {
     if (!paused || _stopped) return;
     final wasSleeping = sleeping;
-    final preroll = {for (final e in _preroll.entries) e.key: List<Uint8List>.of(e.value)};
+    final preroll = {for (final e in _preroll.entries) e.key: List<Object>.of(e.value)};
     if (sleeping) _clearSleep();
     paused = false;
     _lastActivityMs = _nowMs();
@@ -917,11 +1024,10 @@ class HostPipeline {
     }
     if (wasSleeping) {
       // Tiếng nói vừa đánh thức (khoảng 1 giây trước) được gửi bù – không mất chữ đầu câu
-      for (final chunk in preroll['host']!) {
-        _host?.addAudio(chunk);
-      }
-      for (final chunk in preroll['guest']!) {
-        _guest?.addAudio(chunk);
+      for (final (stream, chunks) in [(_host, preroll['host']!), (_guest, preroll['guest']!)]) {
+        for (final chunk in chunks) {
+          chunk is OpusChunk ? stream?.addOpus(chunk) : stream?.addAudio(chunk as Uint8List);
+        }
       }
     }
     onChanged();
@@ -943,7 +1049,7 @@ class HostPipeline {
       debugAutoSleepAfter ?? (settings.autoSleepMin > 0 ? Duration(minutes: settings.autoSleepMin) : null);
 
   /// Giữ ~1 giây âm thanh gần nhất lúc nghỉ, để gửi bù khi tự chạy lại.
-  final Map<String, List<Uint8List>> _preroll = {'host': [], 'guest': []};
+  final Map<String, List<Object>> _preroll = {'host': [], 'guest': []};
   static const int prerollChunks = 10;
 
   /// Tiếng nói để đánh thức: to hơn tiếng ồn nền [wakeMargin] (≈ 9 dB) và tối thiểu [wakeMinLevel] (≈ -39 dBFS),
@@ -977,7 +1083,7 @@ class HostPipeline {
     }
   }
 
-  void _sleepAudio(String speaker, Uint8List pcm) {
+  void _sleepAudio(String speaker, Object pcm) {
     final buf = _preroll[speaker]!..add(pcm);
     while (buf.length > prerollChunks) {
       buf.removeAt(0);
@@ -1120,4 +1226,14 @@ class _Playback {
   int? endMs;
   final String text;
   _Playback(this.startMs, this.text);
+}
+
+/// Một câu vừa nghe được ở một micro.
+class _Heard {
+  final int start;
+  final int end;
+  final bool short;
+  final Caption caption;
+
+  const _Heard(this.start, this.end, this.short, this.caption);
 }

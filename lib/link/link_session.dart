@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' show max, min;
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
@@ -10,6 +11,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:translator_core/translator_core.dart' show Glossary, loadGlossary;
 
 import '../audio/audio_tools.dart';
+import '../audio/mic_stats.dart';
+import '../diagnostics/power_meter.dart';
 import '../diagnostics/session_logs.dart';
 import '../l10n/l10n.dart';
 import 'audio_resend.dart';
@@ -17,6 +20,8 @@ import '../native/native_bridge.dart';
 import '../pipeline/caption.dart';
 import '../pipeline/host_pipeline.dart';
 import '../settings/app_settings.dart';
+import '../stt/ogg_opus.dart';
+import '../stt/soniox.dart' show SonioxStream;
 import '../stt/stt_source.dart';
 import '../translation/translation_router.dart';
 import '../version.dart';
@@ -24,6 +29,7 @@ import 'device_health.dart';
 import 'error_alert.dart';
 import 'host_pairing.dart';
 import 'latency_stats.dart';
+import 'mic_gate.dart';
 import 'protocol.dart';
 import 'guest_recovery.dart';
 import 'speech_queue.dart';
@@ -84,7 +90,9 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
         secret: secret,
         port: info.port,
         candidates: [if (info.hostIp != null) info.hostIp!],
-      )..onAuthProblem = _logEvent;
+      )
+        ..onAuthProblem = _logEvent
+        ..onConnectFail = _logEvent;
 
   factory LinkSession.host(AppSettings settings) {
     final (code, secret) = newSessionKeys();
@@ -108,6 +116,16 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
 
   // ---------------- pin / nhiệt độ
   final DeviceHealth health = DeviceHealth();
+  final PowerMeter _power = PowerMeter();
+
+  /// Tình trạng lúc đo điện (xem [PowerMeter]).
+  String get _powerLabel {
+    final p = pipeline;
+    final use = paused ? 'tạm dừng' : (p?.sleeping ?? false) ? 'tự nghỉ' : connected ? 'đang dịch' : 'chưa nối';
+    final packed = isHost ? settings?.compressAudio ?? false : _micKbps > 0;
+    return '$use, ${packed ? 'nén' : 'không nén'}${networkType == null ? '' : ', ${_networkName(networkType)}'}';
+  }
+
   int _healthTick = 0;
 
   /// Kiểm tra pin / nhiệt độ mỗi chừng này giây (test đặt ngắn hơn)
@@ -129,36 +147,163 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
   // ---------------- kiểm tra chất lượng micro
   final BandwidthMeter myBandwidth = BandwidthMeter();
   final BandwidthMeter guestBandwidth = BandwidthMeter();
-  final AudioRingBuffer _myRecent = AudioRingBuffer();
-  final AudioRingBuffer _guestRecent = AudioRingBuffer();
+  static const int clipSeconds = 30;
+  final AudioRingBuffer _myRecent = AudioRingBuffer(seconds: clipSeconds);
+  final AudioRingBuffer _guestRecent = AudioRingBuffer(seconds: clipSeconds);
+
+  /// [clipSeconds] giây gần nhất của máy khách khi nó gửi dạng nén.
+  final List<OpusChunk> _guestRecentOpus = [];
 
   /// 'communication' (lọc ồn, khử vọng) | 'recognition' (âm thanh gốc) – lưu riêng trên từng máy
   String audioSource = 'communication';
   String? lastSampleInfo;
 
-  /// Lưu 15 giây âm thanh gần nhất (đúng như gửi cho Soniox) thành file WAV để nghe lại.
-  Future<void> saveRecentAudio() async {
+  /// Người dùng thấy câu sai: lưu [clipSeconds] giây âm thanh gần nhất (đúng như gửi cho Soniox) kèm phần chữ app nghe
+  /// được, để so xem sai từ micro hay từ nhận dạng. Trả về các file đã lưu.
+  Future<List<String>> saveRecentAudio() async {
+    final saved = <String>[];
     try {
       final dir = await NativeBridge.logDir();
-      if (dir == null) return;
+      if (dir == null) return saved;
       final stamp = DateTime.now().toIso8601String().replaceAll(':', '-').split('.').first;
-      final saved = <String>[];
+      final note = _clipNote(); // trước khi ghi file: câu mới đến trong lúc ghi không thuộc đoạn này
+      Future<void> save(String name, List<int> bytes) async {
+        final f = File('$dir${Platform.pathSeparator}$name');
+        await f.writeAsBytes(bytes, flush: true);
+        saved.add(f.path);
+      }
+
       Future<void> write(String who, AudioRingBuffer ring) async {
-        if (ring.lengthBytes == 0) return;
-        final name = 'mau_${who}_$stamp.wav';
-        await File('$dir${Platform.pathSeparator}$name').writeAsBytes(wavBytes(ring.takeAll()), flush: true);
-        saved.add(name);
+        if (ring.lengthBytes > 0) await save('mau_${who}_$stamp.wav', wavBytes(ring.takeAll()));
       }
 
       await write(isHost ? 'toi' : 'nguoi_dung_may_khach', _myRecent);
-      if (isHost) await write('doi_tac', _guestRecent);
-      lastSampleInfo = saved.isEmpty
-          ? 'Chưa có âm thanh để lưu'
-          : 'Đã lưu ${saved.join(', ')} vào Android/data/com.kovi.kovi_talk/files/logs';
+      if (isHost && _guestRecentOpus.isNotEmpty) {
+        final ogg = OggOpusWriter();
+        await save('mau_doi_tac_$stamp.ogg',
+            [...ogg.header(), ...ogg.end([for (final c in _guestRecentOpus) ...c.packets])]);
+      } else if (isHost) {
+        await write('doi_tac', _guestRecent);
+      }
+      if (saved.isNotEmpty) await save('mau_chu_$stamp.txt', utf8.encode(note));
+      lastSampleInfo = saved.isEmpty ? 'Chưa có âm thanh để lưu' : 'Đã lưu đoạn vừa nói.';
+      if (saved.isNotEmpty) _logEvent('Người dùng lưu $clipSeconds giây vừa nói (mau_…_$stamp)');
     } catch (e) {
       lastSampleInfo = 'Lỗi lưu âm thanh: $e';
     }
     notifyListeners();
+    return saved;
+  }
+
+  /// Phần chữ đi kèm đoạn ghi âm: thu bằng gì và 15 câu gần nhất.
+  String _clipNote() {
+    String clock(int ms) => DateTime.fromMillisecondsSinceEpoch(ms).toIso8601String().substring(11, 19);
+    final all = captions;
+    return [
+      'KoVi Talk $appVersion · ${isHost ? 'máy chủ' : 'máy khách'} · lưu lúc ${clock(_nowMs())} · $clipSeconds giây cuối',
+      'Micro: ${route.input ?? '?'} · kiểu $audioSource · ${_micStats.line()}',
+      if (isHost) 'Micro Đối tác: ${_guestStats.line(bandRatio: guestBandwidth.ratio)}',
+      '',
+      for (final c in all.length > 15 ? all.sublist(all.length - 15) : all)
+        '${clock(c.speechEndMs)} ${c.speaker == 'host' ? 'Tôi (máy chủ)' : 'Đối tác'} [${c.sourceLang}'
+            '${c.confidence == null ? '' : ', độ chắc ${c.confidence!.toStringAsFixed(2)}'}'
+            '${c.ignored ? ', BỎ: ${c.ignoreReason}' : ''}] ${c.sourceText}'
+            '${c.translatedText.isEmpty ? '' : '\n         → ${c.translatedText}'}',
+      '',
+    ].join('\n');
+  }
+
+  // ---------------- chỉ dịch tiếng từ micro tai nghe (5.42)
+  final MicGate _micGate = MicGate();
+  int? _micHeldSinceMs;
+
+  /// Chờ tai nghe lâu hơn mức này mới báo (lúc mới mở, tai nghe thường nối xong trong vài giây).
+  static int micWaitNoticeMs = 5000;
+
+  /// Đang chờ tai nghe: giọng của người cầm máy này chưa được dịch.
+  bool get waitingForHeadset => localStatus.containsKey('mic_wait');
+
+  void _noteMicKind(String? kind) {
+    // Người dùng cho đọc ra loa khi không có tai nghe, và không có tai nghe nào đang nối → dùng micro máy là đúng ý
+    final alone = kind == 'device' &&
+        (settings?.speakWithoutHeadset ?? false) &&
+        !route.devices.any((d) => d['bluetooth'] == true);
+    _micGate.update(alone ? 'chosen' : kind, _nowMs());
+  }
+
+  void _setRoute(AudioRoute r) {
+    route = r;
+    if (r.running && !r.pausedForCall) _noteMicKind(r.micKind);
+  }
+
+  /// Có dịch gói âm thanh vừa thu không; chờ lâu thì báo trên cả hai máy.
+  bool _micOpen() {
+    final now = _nowMs();
+    if (_micGate.open(now)) {
+      final since = _micHeldSinceMs;
+      if (since != null) {
+        _logEvent('Bắt đầu dịch bằng ${_micGate.useDevice ? 'micro máy này (người dùng chọn)' : 'micro tai nghe'} '
+            'sau ${((now - since) / 1000).toStringAsFixed(1)} giây chờ');
+      }
+      _clearMicWait();
+      return true;
+    }
+    final since = _micHeldSinceMs;
+    if (since == null) {
+      _micHeldSinceMs = now;
+      _logEvent('Chờ tai nghe ổn định – chưa dịch tiếng thu lúc này');
+    } else if (now - since >= micWaitNoticeMs && !waitingForHeadset) {
+      localStatus['mic_wait'] = 'Chưa nghe giọng của bạn: đang chờ tai nghe Bluetooth.';
+      _sendMicWait();
+    }
+    return false;
+  }
+
+  void _clearMicWait() {
+    _micHeldSinceMs = null;
+    if (localStatus.remove('mic_wait') != null) _sendMicWait();
+  }
+
+  void _sendMicWait() {
+    if (!connected) return;
+    const guestText = 'Máy kia đang chờ tai nghe – chưa nghe được người kia.';
+    const hostText = 'Máy khách đang chờ tai nghe – chưa nghe được đối tác.';
+    _send(jsonPacket(
+        PacketType.notice,
+        _nowMs(),
+        isHost
+            ? _guestNotice('peer_mic', waitingForHeadset ? guestText : null)
+            : {'key': 'peer_mic', 'text': waitingForHeadset ? hostText : null}));
+  }
+
+  /// Nút "Dùng micro máy này": dịch bằng micro máy cho tới khi tai nghe dùng được trở lại.
+  void useDeviceMic() {
+    _micGate.useDevice = true;
+    _logEvent('Người dùng bấm "Dùng micro máy này"');
+    _clearMicWait();
+    notifyListeners();
+  }
+
+  // ---------------- số đo micro ghi vào nhật ký mỗi phút (5.42)
+  MicStats _micStats = MicStats();
+  MicStats _guestStats = MicStats();
+  final Map<String, int> _quietMinutes = {};
+
+  void _logMicStats() {
+    void log(String who, MicStats s, {double? band}) {
+      if (s.frames == 0 && s.sentences == 0 && s.dropped.isEmpty) return;
+      if (s.quiet) {
+        _quietMinutes[who] = (_quietMinutes[who] ?? 0) + 1;
+        return;
+      }
+      final quiet = _quietMinutes.remove(who);
+      _logEvent('Đo micro $who: ${quiet == null ? '' : '(trước đó im lặng $quiet phút) '}${s.line(bandRatio: band)}');
+    }
+
+    log(isHost ? 'Tôi' : 'máy khách', _micStats);
+    if (isHost) log('Đối tác', _guestStats, band: guestBandwidth.ratio);
+    _micStats = MicStats();
+    _guestStats = MicStats();
   }
 
   /// Đổi kiểu thu âm và khởi động lại micro ngay.
@@ -306,7 +451,8 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
 
   List<String> get warnings => [
         for (final e in localStatus.entries)
-          if (e.key != 'host_wifi') e.value,
+          // 'mic_wait' có dải riêng kèm nút trên màn hình
+          if (e.key != 'host_wifi' && e.key != 'mic_wait') e.value,
         if (ttsProblem != null) ttsProblem!,
         ...?pipeline?.status.values,
         ...?pipeline?.warnings,
@@ -390,6 +536,52 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
   bool wifiSettingsHint = false;
   int? _wifiReadySinceMs;
 
+  // ---------------- "Nối lại" của máy khách ở chế độ Điểm phát di động (5.36)
+
+  /// Mạng của máy chủ đã lưu trong máy này (bấm "Lưu Wi-Fi" nữa cũng không có tác dụng).
+  bool hostWifiSaved = false;
+
+  /// Cổng mạng của Wi-Fi đang nối, và địa chỉ máy chủ nối được gần nhất: giống nhau = đang ở đúng điểm phát.
+  String? _gateway;
+  String? _lastHostIp;
+  /// Cổng mạng của điểm phát app vừa xin vào: địa chỉ có thể khác lúc quét mã (Samsung đổi khi bật lại điểm phát).
+  String? _joinedGateway;
+  bool _joinFresh = false;
+  bool get _onHostWifi =>
+      _gateway != null && (_gateway == _lastHostIp || _gateway == _joinedGateway || _gateway == pairing?.hostIp);
+
+  /// Đang chờ Android đưa máy sang điểm phát của máy chủ.
+  bool hostJoinBusy = false;
+  int _hostJoinStartMs = 0;
+  int _hostJoinEndMs = 0;
+  bool _hostJoinDeclined = false;
+  int _autoJoins = 0;
+  bool _savingWifi = false;
+  int _reattachMs = 0;
+  int _reattaches = 0;
+  int _reconnectTapMs = 0;
+
+  /// Android đã được người dùng cho vào mạng này một lần: từ Android 13, xin lại không hiện hộp thoại nào, kể cả khi
+  /// app chạy nền / tắt màn hình → tự tìm điểm phát mãi tới khi nối được. Máy thật 24/12 (bản 5.36): app bị ẩn thì
+  /// đứng chờ 43–96 giây tới lúc người dùng mở app, dù điểm phát đã bật lại từ lâu.
+  bool _hostApproved = false;
+  int _sdk = 0;
+  int _quickFails = 0;
+  bool get _silentJoin => _hostApproved && _sdk >= 33;
+
+  /// Không hiện hộp thoại nên không phải chờ lâu: ở nhầm Wi-Fi bao lâu thì xin, và nghỉ bao lâu giữa hai lần xin.
+  /// Mỗi lần xin, Android dò sóng khoảng 30 giây; khoảng nghỉ để máy còn vào được Wi-Fi khác nếu điểm phát tắt hẳn.
+  static int silentWaitMs = 3000;
+  static int silentGapMs = 5000;
+  static int silentSlowGapMs = 60000;
+  static int silentFastTries = 15;
+
+  /// Ở nhầm Wi-Fi / đúng Wi-Fi mà chưa nối được quá chừng này thì tự xin chuyển mạng / tự gắn lại Wi-Fi.
+  static int wrongWifiMs = 8000;
+  static int maxAutoJoins = 3;
+  static int autoJoinGapMs = 20000;
+  static int quickFailMs = 15000;
+
   /// Lúc mất kết nối với máy kia gần nhất. Bản 5.19: "có Wi-Fi nhưng không thấy máy chủ" tính từ lúc VÀO Wi-Fi
   /// (từ đầu phiên) → mỗi lần rớt 1 giây là báo ngay "nối nhầm mạng" + bíp + rung, dù vẫn đúng mạng.
   int? _linkLostAtMs;
@@ -452,11 +644,20 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
       AppLifecycleState.hidden => 'App bị ẩn',
     };
     _logEvent(text);
+    if (lifecycle != AppLifecycleState.inactive) _onScreen = lifecycle == AppLifecycleState.resumed;
+    if (_onScreen) notifyListeners(); // lúc ẩn không cập nhật dày (xem _notifySoon)
     if (!_stopped && _serviceWanted && lifecycle == AppLifecycleState.resumed) {
       _serviceRestarts = 0;
       unawaited(_checkService(foreground: true));
     }
   }
+
+  /// Đổi chế độ tối làm cả điện thoại vẽ lại, có máy đứng hàng chục giây (23/12: máy khách mất kết nối 21 giây).
+  @override
+  void didChangePlatformBrightness() => _logEvent('Điện thoại vừa đổi chế độ sáng / tối');
+
+  /// App đang hiện trên màn hình (chỉ lúc đó mới tự mở hộp thoại xin vào Wi-Fi).
+  bool _onScreen = true;
 
   // ---------------- tự khôi phục
   int hotspotRestarts = 0;
@@ -549,7 +750,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     if (_stopped || info == null || _wifiReady) return;
     if (_rejoinAttempts >= maxRejoinAttempts) {
       _logEvent('Thôi thử vào lại Wi-Fi sau $maxRejoinAttempts lần');
-      _setState('wifi_unavailable', 'Không vào lại được Wi-Fi của máy chủ. Bấm "Quét lại mã" và quét mã đang hiện trên máy chủ.');
+      _setState('wifi_unavailable', 'Không vào lại được Wi-Fi của máy chủ. Bấm "Nối lại"; vẫn không được thì "Quét lại mã" đang hiện trên máy chủ.');
       return;
     }
     _rejoinAttempts++;
@@ -613,7 +814,8 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> _startAudio() async {
     try {
-      route = await NativeBridge.audioStart(audioSource).timeout(nativeTimeout);
+      _setRoute(await NativeBridge.audioStart(audioSource).timeout(nativeTimeout));
+      _logEvent('Mở micro kiểu ${audioSource == 'recognition' ? 'nhận dạng (âm thanh gốc)' : 'đàm thoại (lọc ồn)'}');
       if (_audioFailed) _logEvent('Đã mở lại được micro');
       _audioFailed = false;
       _nativeRetrying = false;
@@ -693,7 +895,11 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     if (_stopped) return;
     await _startAudio();
     _tickTimer = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
-    _routeTimer = Timer.periodic(const Duration(seconds: 1), (_) => _refreshRoute());
+    // Màn hình tắt: 3 giây một lần là đủ (phần Kotlin vẫn tự canh tai nghe, và kiểm tra lại ngay trước khi đọc)
+    var routeTick = 0;
+    _routeTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (_onScreen || ++routeTick % 3 == 0) _refreshRoute();
+    });
     if (_stopped) return;
     if (isHost) {
       await _startHost();
@@ -862,12 +1068,24 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
         if (tetherIp != null || state != 'tether_off') _logEvent('Điểm phát di động đang tắt');
         tetherIp = null;
         if (state != 'tether_off') {
-          _setState('tether_off',
-              'Bật Điểm phát di động "${settings?.tetherSsid.trim()}" (kéo thanh thông báo xuống → Điểm phát di động).');
+          final m = await _safe(NativeBridge.wifiInfo);
+          if (_stopped) return;
+          _setTetherOff(m?['sta_enabled'] == true);
         }
       }
     } finally {
       _checkingTether = false;
+    }
+  }
+
+  void _setTetherOff(bool ownWifiOn) {
+    final ssid = settings?.tetherSsid.trim();
+    if (ownWifiOn) {
+      // Nhiều máy (Galaxy S20 FE…) bật Wi-Fi là tắt luôn điểm phát
+      _setState('tether_off', 'Wi-Fi của máy này đang bật, có thể đã làm tắt Điểm phát di động "$ssid". '
+          'Hãy tắt Wi-Fi rồi bật lại Điểm phát di động.');
+    } else {
+      _setState('tether_off', 'Bật Điểm phát di động "$ssid" (kéo thanh thông báo xuống → Điểm phát di động).');
     }
   }
 
@@ -906,6 +1124,8 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
       glossary: glossary,
       sttFactory: debugSttFactory,
       routerOverride: debugRouterFactory?.call(),
+      onHeard: (mic, droppedFor, confidence) =>
+          (mic == 'host' ? _micStats : _guestStats).addSentence(droppedFor: droppedFor, confidence: confidence),
       onStatus: (key, text) => _send(jsonPacket(PacketType.notice, _nowMs(), _guestNotice(key, text))),
       onCaption: (c) {
         _noteTranslated(c);
@@ -997,6 +1217,10 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void _onAudioEvent(String event) {
+    if (event.startsWith('mic_route:')) {
+      _noteMicKind(event.substring(10));
+      return;
+    }
     _logEvent('Âm thanh: $event');
     if (event.startsWith('audio_restarted')) {
       // Phần Kotlin vừa tự mở lại micro/loa (micro "chết", sau cuộc gọi…)
@@ -1015,6 +1239,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     }
     switch (event) {
       case 'phone_call':
+        _clearMicWait();
         localStatus['call'] = 'Đang có cuộc gọi – tạm dừng dịch';
         _send(jsonPacket(
             PacketType.notice,
@@ -1106,13 +1331,13 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> selectAudioDevice(int? id) async {
     final r = await _safe(() => NativeBridge.audioSelect(id), 'chọn thiết bị âm thanh');
-    if (r != null) route = r;
+    if (r != null) _setRoute(r);
     notifyListeners();
   }
 
   Future<void> reselectAudio() async {
     final r = await _safe(NativeBridge.audioReselect, 'tìm lại tai nghe');
-    if (r != null) route = r;
+    if (r != null) _setRoute(r);
     notifyListeners();
   }
 
@@ -1240,6 +1465,8 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
     if (on) {
       micLevel = 0;
+      _clearMicWait();
+      _logMicStats();
       await pipeline?.pause();
       await _stopSpeaking();
       await _safe(NativeBridge.audioStop, 'tắt micro');
@@ -1295,6 +1522,8 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
     if (on) {
       micLevel = 0;
+      _clearMicWait();
+      _logMicStats();
       _resendBuffer.clear();
       await _stopSpeaking();
       await _safe(NativeBridge.audioStop, 'tắt micro');
@@ -1317,7 +1546,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     if (isHost) {
       pipeline?.setPushToTalk('host', on);
     } else {
-      _send(jsonPacket(PacketType.control, _nowMs(), {'ptt': on, 'pressed': false}));
+      _sendInOrder(jsonPacket(PacketType.control, _nowMs(), {'ptt': on, 'pressed': false}));
     }
     notifyListeners();
   }
@@ -1328,7 +1557,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     if (isHost) {
       pipeline?.press('host');
     } else {
-      _send(jsonPacket(PacketType.control, _nowMs(), {'ptt': true, 'pressed': true}));
+      _sendInOrder(jsonPacket(PacketType.control, _nowMs(), {'ptt': true, 'pressed': true}));
     }
     notifyListeners();
   }
@@ -1339,7 +1568,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     if (isHost) {
       pipeline?.release('host');
     } else {
-      _send(jsonPacket(PacketType.control, _nowMs(), {'ptt': true, 'pressed': false}));
+      _sendInOrder(jsonPacket(PacketType.control, _nowMs(), {'ptt': true, 'pressed': false}));
     }
     notifyListeners();
   }
@@ -1384,6 +1613,8 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     guest.start();
     _logEvent('Chế độ Điểm phát di động: ${info.ssid}');
     _setState('joining_wifi', 'Đang chờ vào Wi-Fi "${info.ssid}" của máy chủ…');
+    _resetHostJoin();
+    await _loadHostApproval(info);
     await _safe(() => NativeBridge.wifiWatch(info.ssid), 'theo dõi Wi-Fi');
     unawaited(_ensureWifiSaved(info));
   }
@@ -1415,22 +1646,31 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
       prefs = await SharedPreferences.getInstance();
     } catch (_) {}
     final key = savedWifiKey(info);
-    if (!force && await wifiAlreadySaved(prefs, info)) return;
+    if (!force && await wifiAlreadySaved(prefs, info)) {
+      hostWifiSaved = true;
+      return;
+    }
     if (!force) {
       // Máy có thể đã nối sẵn mạng này (lưu từ trước bằng tay): chờ chút, nối được thì khỏi hỏi
       await Future<void>.delayed(const Duration(seconds: 3));
       if (_stopped || !identical(pairing, info)) return;
       if (connected) {
         await prefs?.setString('savedTetherWifi', key);
+        hostWifiSaved = true;
         return;
       }
     }
-    final result = await _safe(() => NativeBridge.wifiSave(info.ssid, info.passphrase, info.security), 'lưu Wi-Fi');
+    if (hostJoinBusy) return; // Android đang hỏi "Kết nối": không chồng thêm hộp thoại "Lưu mạng"
+    _savingWifi = true;
+    final result = await _safe(() => NativeBridge.wifiSave(info.ssid, info.passphrase, info.security), 'lưu Wi-Fi',
+        const Duration(minutes: 1)); // chờ người dùng trả lời hộp thoại
+    _savingWifi = false;
     if (_stopped) return;
     _logEvent('Lưu Wi-Fi "${info.ssid}": ${result ?? 'lỗi'}');
     switch (result) {
       case 'saved':
         await prefs?.setString('savedTetherWifi', key);
+        hostWifiSaved = true;
         wifiSettingsHint = false;
         if (!connected) _setState(state, 'Đã lưu Wi-Fi "${info.ssid}" – đang chờ máy tự nối…');
       case 'unsupported':
@@ -1441,6 +1681,128 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
         wifiSettingsHint = true;
         _setState(state, 'Chưa lưu được Wi-Fi "${info.ssid}". Bấm "Lưu Wi-Fi" hoặc nối tay trong Cài đặt Wi-Fi.');
     }
+  }
+
+  Future<void> _loadHostApproval(PairingInfo info) async {
+    _hostApproved = false;
+    _sdk = await _safe(NativeBridge.sdkInt) ?? 0;
+    try {
+      _hostApproved = (await SharedPreferences.getInstance()).getString('approvedHostWifi') == savedWifiKey(info);
+    } catch (_) {}
+  }
+
+  Future<void> _setHostApproved(bool on) async {
+    final info = pairing;
+    if (info == null || on == _hostApproved) return;
+    _hostApproved = on;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      on ? await prefs.setString('approvedHostWifi', savedWifiKey(info)) : await prefs.remove('approvedHostWifi');
+    } catch (_) {}
+  }
+
+  void _resetHostJoin() {
+    hostJoinBusy = false;
+    _hostJoinDeclined = false;
+    _autoJoins = 0;
+    _reattaches = 0;
+    _quickFails = 0;
+  }
+
+  /// Nút "Nối lại" trên máy khách: không cần quét mã. Đúng điểm phát rồi thì gắn lại Wi-Fi và nối lại ngay;
+  /// đang ở Wi-Fi khác / chưa có Wi-Fi thì xin Android chuyển sang điểm phát của máy chủ.
+  Future<void> reconnect() async {
+    final info = pairing;
+    if (isHost || _stopped || connected || info == null) return;
+    _logEvent('Bấm "Nối lại"');
+    if (!info.isTether) return rejoin(info);
+    if (hostJoinBusy) return;
+    final now = _nowMs();
+    final again = now - _reconnectTapMs < 30000; // vừa bấm mà vẫn chưa được: thử cách kia
+    _reconnectTapMs = now;
+    _resetHostJoin();
+    if (_onHostWifi && !again) return _reattachWifi();
+    await _requestHostWifi(auto: false);
+  }
+
+  Future<void> _requestHostWifi({required bool auto}) async {
+    final info = pairing!;
+    hostJoinBusy = true;
+    _hostJoinStartMs = _nowMs();
+    if (auto) _autoJoins++;
+    final silent = auto && _silentJoin;
+    if (_logThisJoin) {
+      _logEvent('Xin Android chuyển sang Wi-Fi "${info.ssid}"${auto ? ' (tự động, lần $_autoJoins'
+          '${_onScreen ? '' : ', app đang chạy nền'})' : ''}');
+    }
+    _setState('joining_wifi', silent
+        ? _searchingText
+        : 'Đang chuyển sang Wi-Fi "${info.ssid}". Android hỏi thì chọn mạng này rồi bấm "Kết nối".');
+    final ok = await _safe(() => NativeBridge.wifiJoinHost(info.ssid, info.passphrase, info.security), 'chuyển Wi-Fi');
+    if (ok == true || _stopped) return;
+    // Wi-Fi đang tắt, hoặc Android không cho xin: người dùng bấm thì mở thẳng Cài đặt Wi-Fi
+    _endHostJoin(auto ? null : 'Mở Cài đặt Wi-Fi và chọn "${info.ssid}".');
+    if (!auto) await _safe(NativeBridge.openWifiSettings);
+  }
+
+  String get _searchingText =>
+      'Đang tự tìm lại Wi-Fi "${pairing?.ssid}" của máy chủ. Máy chủ bật Điểm phát di động là tự nối, không cần bấm gì.';
+
+  /// Điểm phát tắt hàng giờ: chỉ ghi vài lần đầu rồi thưa dần, không lấp đầy nhật ký.
+  bool get _logThisJoin => _autoJoins <= 3 || _autoJoins % 10 == 0;
+
+  void _endHostJoin(String? text) {
+    hostJoinBusy = false;
+    _hostJoinEndMs = _nowMs();
+    if (connected) return;
+    // Còn tự tìm tiếp: giữ nguyên trạng thái, không nhấp nháy (và không bíp lại) mỗi lượt
+    _setState(_silentJoin && !_hostJoinDeclined ? 'joining_wifi' : (_wifiReady ? 'connecting' : 'wifi_lost'), text ?? message);
+  }
+
+  void _onHostJoin(String? st) {
+    if (!hostJoinBusy) return;
+    final took = _nowMs() - _hostJoinStartMs;
+    if (st == 'joined') {
+      hostJoinBusy = false;
+      _quickFails = 0;
+      _joinFresh = true;
+      unawaited(_setHostApproved(true));
+      _hostJoinEndMs = _nowMs();
+      _reattachMs = _nowMs(); // vừa vào mạng mới: cho đủ thời gian nối trước khi gắn lại
+      if (!connected) _guest?.networkReady = false; // bỏ lần nối dở qua mạng cũ; "available" ngay sau đây mở lại
+      _logEvent('Đã chuyển sang Wi-Fi của máy chủ (${(took / 1000).toStringAsFixed(1)} giây)');
+      return;
+    }
+    if (_silentJoin) {
+      // Không thấy điểm phát thì Android dò đủ 3 lượt (hơn 20 giây) mới thôi. Hai lần liền trả lời quá nhanh: sự cho
+      // phép đã bị xóa (Android lại hỏi, người dùng bấm Hủy) hoặc sai mật khẩu → về cách hỏi thường, không hỏi dồn.
+      _quickFails = took < quickFailMs ? _quickFails + 1 : 0;
+      if (_quickFails < 2) {
+        if (_logThisJoin) _logEvent('Chưa thấy Wi-Fi của máy chủ sau ${(took / 1000).toStringAsFixed(0)} giây – sẽ tự tìm tiếp');
+        _endHostJoin(_searchingText);
+        return;
+      }
+      unawaited(_setHostApproved(false));
+    }
+    // Android không phân biệt "bấm Hủy" với "không thấy mạng"; nhanh như vậy là người dùng bấm Hủy → thôi tự hỏi lại
+    _hostJoinDeclined = took < 25000;
+    _logEvent('Chưa chuyển được sang Wi-Fi của máy chủ sau ${(took / 1000).toStringAsFixed(0)} giây');
+    _endHostJoin('Chưa vào được Wi-Fi "${pairing?.ssid}". Máy chủ phải đang bật Điểm phát di động; bật rồi thì bấm "Nối lại".');
+  }
+
+  /// Đúng Wi-Fi mà không nối được: gắn lại Wi-Fi cho app rồi nối lại từ đầu (việc duy nhất "Quét lại mã" giúp được).
+  Future<void> _reattachWifi() async {
+    final guest = _guest;
+    if (guest == null) return;
+    _reattachMs = _nowMs();
+    _reattaches++;
+    _logEvent('Đúng Wi-Fi nhưng chưa nối được máy chủ → gắn lại Wi-Fi (lần $_reattaches)');
+    guest.networkReady = false;
+    await _safe(() => NativeBridge.wifiWatch(pairing?.ssid), 'theo dõi Wi-Fi');
+    // Còn Wi-Fi thì Android báo "available" lại ngay. Không báo gì = Wi-Fi đã mất
+    await Future<void>.delayed(const Duration(seconds: 3));
+    if (_stopped || connected || !identical(guest, _guest) || guest.networkReady || !_wifiReady) return;
+    _onWifiEvent({'type': 'wifi', 'state': 'lost'});
   }
 
   /// Nút "Lưu Wi-Fi" trên máy khách.
@@ -1466,7 +1828,10 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
   Future<void>? _stopFuture;
 
   Future<void> _stopInner() async {
+    _logMicStats();
     _logSessionLatency();
+    final power = _power.summary();
+    if (power != null) _logEvent(power);
     _logEvent(endedByPeer ? 'Kết thúc phiên (máy kia đã kết thúc)' : 'Kết thúc phiên');
     _stopped = true;
     // Ghép đôi cố định (Điểm phát di động): giữ thông tin máy chủ để lần sau nối lại thẳng, khỏi quét mã.
@@ -1475,6 +1840,9 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     if (identical(_activeGuest, this)) _activeGuest = null;
     _rejoinTimer?.cancel();
     _resumeTimer?.cancel();
+    _dropAudioOut();
+    _micOpus?.close();
+    _micOpus = null;
     _notifyTimer?.cancel();
     _tickTimer?.cancel();
     _routeTimer?.cancel();
@@ -1703,6 +2071,8 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> _checkHealth() async {
     final m = await _safe(NativeBridge.deviceHealth);
     if (m == null || _stopped) return;
+    final power = _power.add(m, _powerLabel, _nowMs());
+    if (power != null) _logEvent(power);
     final wasHot = health.hot;
     final changed = health.update(m);
     if (health.hot != wasHot) {
@@ -1800,6 +2170,10 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
       _noteWifiScan(event);
       return;
     }
+    if (type == 'host_join') {
+      if (!isHost && !_stopped) _onHostJoin(st);
+      return;
+    }
     if (type != 'wifi' || isHost) return;
     final guest = _guest;
     if (st != 'available' || state != 'connected') _logEvent('Wi-Fi máy khách: $st${msg == null ? '' : ' ($msg)'}');
@@ -1812,22 +2186,39 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
       _wifiReady = true;
       _rejoinTimer?.cancel();
       _rejoinAttempts = 0;
+      final gateway = event['gateway'] as String?;
+      if (gateway != null && gateway != _gateway) {
+        if (_gateway != null && !connected) {
+          // Chuyển thẳng từ Wi-Fi này sang Wi-Fi khác: tính giờ lại, bỏ lần nối dở qua mạng cũ, thử địa chỉ mới ngay
+          _wifiReadySinceMs = _nowMs();
+          guest?.networkReady = false;
+        }
+        _gateway = gateway;
+      }
+      if (gateway != null && _joinFresh) {
+        _joinFresh = false;
+        _joinedGateway = gateway;
+      }
       guest?.addCandidate(event['gateway'] as String?, preferred: true);
       guest?.networkReady = true;
-      if (state == 'joining_wifi' || state == 'wifi_lost' || state == 'wifi_unavailable') {
+      if (!hostJoinBusy && (state == 'joining_wifi' || state == 'wifi_lost' || state == 'wifi_unavailable')) {
         _setState('connecting', 'Đã vào Wi-Fi, đang nối tới máy chủ…');
       }
     } else if (st == 'lost') {
       if (_wifiReady) _logWifiTrail();
       _wifiReady = false;
       _wifiSearching = false;
+      _gateway = null;
       guest?.networkReady = false;
       // Kết nối TCP cũ đi qua mạng vừa mất: đóng ngay, không chờ hết hạn "kẹt"
       guest?.reconnectNow();
       _wifiReadySinceMs = null;
       if (tetherMode) {
-        // Mạng đã lưu như Wi-Fi thường: Android tự nối lại khi ở gần – không cần xin vào lại, không cần quét mã
-        _setState('wifi_lost', 'Mất Wi-Fi "${pairing?.ssid}" – máy sẽ tự nối lại khi ở gần máy chủ (không cần quét lại mã).');
+        // Mạng đã lưu như Wi-Fi thường: Android tự nối lại khi ở gần, trừ khi nó nhảy sang Wi-Fi khác có internet
+        // (xem [_tetherHealth]). Đang chờ Android chuyển mạng thì giữ lời nhắc "bấm Kết nối".
+        if (!hostJoinBusy) {
+          _setState('wifi_lost', 'Mất Wi-Fi "${pairing?.ssid}" – đang chờ vào lại. Chờ lâu thì bấm "Nối lại", không cần quét mã.');
+        }
       } else if (_wasConnected) {
         // Thường do Samsung tự chuyển về Wi-Fi có internet: xin vào lại ngay, không chờ
         _scheduleRejoin();
@@ -1862,6 +2253,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
 
   void _onLinkState(String linkState) {
     if (_stopped) return;
+    _dropAudioOut();
     if (linkState == 'connected') unawaited(_updateRecovery());
     _logEvent('Kết nối với máy kia: ${linkState == 'connected' ? 'đã nối' : 'mất – đang chờ nối lại'}');
     if (linkState == 'connected') {
@@ -1872,8 +2264,15 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
       _lastPacketTick = _heartbeatClock.elapsedMilliseconds;
       _probeSent = false;
       peerAddress = isHost ? null : _guest?.connectedHost;
+      if (!isHost) {
+        _lastHostIp = _guest?.connectedHost;
+        if (hostJoinBusy) unawaited(_safe(NativeBridge.wifiCancelJoinHost));
+        _resetHostJoin();
+      }
       receivedAudio.reset();
+      if (isHost) _guestKbps = _wantedGuestKbps ?? _guestKbps;
       _send(Packet.hello(isHost ? 'host' : 'guest', _nowMs(), extra: {
+        if (isHost) 'kbps': _guestKbps,
         if (!isHost) 'stream': _audioStream,
         if (isHost && _guestAudio.stream != null) ...{'stream': _guestAudio.stream, 'last': _guestAudio.last},
       }));
@@ -1897,6 +2296,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
         _send(jsonPacket(PacketType.control, _nowMs(), {'ptt': pushToTalk, 'pressed': false}));
       }
       _setState('connected');
+      _sendMicWait();
       if (_speech.busy) _sendListening(true);
       if (health.lowBattery) _sendHealth();
     } else if (state == 'connected') {
@@ -1910,6 +2310,10 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
 
   void _onMic(Uint8List pcm) {
     if (_stopped) return;
+    final open = _micOpen();
+    _micStats.add(pcmLevel(pcm), pcm: pcm, held: !open);
+    // Chưa có tai nghe: gửi im lặng thay cho tiếng thu được, để luồng âm thanh vẫn liền
+    if (!open) pcm = Uint8List(pcm.length);
     micLevel = pcmLevel(pcm);
     myBandwidth.add(pcm, micLevel);
     _myRecent.add(pcm);
@@ -1935,7 +2339,104 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void _sendAudio(SentAudio a) {
-    if (_send(Packet(PacketType.audio, a.seq, a.timeMs, a.pcm))) sentAudio++;
+    if (_micKbps == 0 && _audioOutWaiting == 0) {
+      if (_send(Packet(PacketType.audio, a.seq, a.timeMs, a.pcm))) sentAudio++;
+      return;
+    }
+    _queueAudioOut((fresh) async {
+      final packets = await _micOpus?.encode(a.pcm).timeout(const Duration(seconds: 2), onTimeout: () => null);
+      if (!fresh()) return;
+      if (packets == null && _micOpus != null) {
+        _logEvent('Bộ mã hóa Opus báo lỗi – gửi âm thanh không nén');
+        _micOpus?.close();
+        _micOpus = null;
+      }
+      final p = packets == null
+          ? Packet(PacketType.audio, a.seq, a.timeMs, a.pcm)
+          : Packet(PacketType.audioOpus, a.seq, a.timeMs, OpusChunk(packets, pcmLevel(a.pcm)).encode());
+      if (_send(p)) sentAudio++;
+    });
+  }
+
+  // ---------------- máy khách tự nén âm thanh (5.40)
+  /// Máy khách: đang nén ở mức này (kbps) theo lời máy chủ; 0 = gửi âm thanh gốc.
+  int _micKbps = 0;
+  OpusEncoder? _micOpus;
+
+  /// Máy chủ: mức đã xin máy khách.
+  int _guestKbps = 0;
+
+  /// Bộ mã hóa chạy bất đồng bộ: âm thanh và lệnh "giữ để nói" đi qua một hàng đợi để giữ đúng thứ tự. Kết nối đổi thì bỏ
+  /// phần còn chờ – bộ đệm gửi bù vẫn giữ âm thanh gốc và sẽ gửi lại đúng từ gói máy chủ thiếu.
+  Future<void> _audioOut = Future<void>.value();
+  int _audioOutWaiting = 0;
+  int _audioOutEpoch = 0;
+
+  void _dropAudioOut() => _audioOutEpoch++;
+
+  void _queueAudioOut(Future<void> Function(bool Function() fresh) step) {
+    final epoch = _audioOutEpoch;
+    bool fresh() => epoch == _audioOutEpoch && !_stopped;
+    _audioOutWaiting++;
+    _audioOut = _audioOut.then((_) => fresh() ? step(fresh) : null).catchError((Object _) {}).whenComplete(() {
+      _audioOutWaiting--;
+    });
+  }
+
+  void _sendInOrder(Packet p) {
+    if (_audioOutWaiting == 0) {
+      _send(p);
+    } else {
+      _queueAudioOut((_) async => _send(p));
+    }
+  }
+
+  /// Máy khách: làm theo cách gửi máy chủ xin.
+  void _setMicCodec(Object? kbps) {
+    final want = kbps is int && kbps > 0 && SonioxStream.opusFactory != null ? kbps.clamp(16, 128) : 0;
+    if (want == _micKbps) return;
+    _micKbps = want;
+    // Không bỏ được bước này kể cả khi kết nối đổi, nên tự nối vào hàng đợi (không qua [_queueAudioOut])
+    _audioOutWaiting++;
+    _audioOut = _audioOut.then((_) async {
+      _micOpus?.close();
+      _micOpus = null;
+      if (want == 0 || _stopped || want != _micKbps) return;
+      final opening = Future<OpusEncoder?>.value(SonioxStream.opusFactory!(want * 1000));
+      final enc = await opening.timeout(const Duration(seconds: 3), onTimeout: () {
+        unawaited(opening.then((e) => e?.close(), onError: (Object _) {})); // mở được muộn thì đóng, không để sót
+        return null;
+      });
+      if (_stopped) {
+        enc?.close();
+        return;
+      }
+      _micOpus = enc;
+      _logEvent(enc == null ? 'Máy không nén được Opus – gửi âm thanh không nén' : 'Tự nén âm thanh gửi máy chủ: Opus $want kbps');
+    }).catchError((Object e) {
+      _logEvent('Không mở được bộ mã hóa Opus: $e');
+    }).whenComplete(() {
+      _audioOutWaiting--;
+    });
+  }
+
+  /// Máy chủ: đang nghe trực tiếp tiếng máy khách ([playIncoming]) thì cần âm thanh gốc.
+  int? get _wantedGuestKbps => playIncoming ? 0 : pipeline?.guestOpusKbps;
+
+  void _syncGuestCodec() {
+    final want = _wantedGuestKbps;
+    if (want == null || want == _guestKbps) return;
+    _guestKbps = want;
+    _send(jsonPacket(PacketType.control, _nowMs(), {'codec': want == 0 ? 'pcm' : 'opus', 'kbps': want}));
+  }
+
+  double? _bandSent;
+
+  /// Máy khách: máy chủ không còn âm thanh gốc để đo chất lượng micro → gửi số đo của máy này.
+  void _sendMicBand() {
+    final r = myBandwidth.ratio;
+    if (_micKbps == 0 || r == null || r == _bandSent) return;
+    if (_send(jsonPacket(PacketType.control, _nowMs(), {'mic_band': r}))) _bandSent = r;
   }
 
   /// Máy khách vừa nối (lại): gửi phần âm thanh máy chủ chưa nhận rồi gửi trực tiếp như thường.
@@ -1966,7 +2467,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     var down = false;
     void mode(bool p, bool d) {
       if (p == ptt && d == down) return;
-      _send(jsonPacket(PacketType.control, _nowMs(), {'ptt': p, 'pressed': d}));
+      _sendInOrder(jsonPacket(PacketType.control, _nowMs(), {'ptt': p, 'pressed': d}));
       ptt = p;
       down = d;
     }
@@ -1983,7 +2484,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
   Timer? _notifyTimer;
 
   void _notifySoon() {
-    if (_notifyTimer?.isActive ?? false) return;
+    if (!_onScreen || (_notifyTimer?.isActive ?? false)) return; // màn hình tắt: không ai nhìn
     _notifyTimer = Timer(const Duration(milliseconds: 160), notifyListeners);
   }
 
@@ -1997,7 +2498,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
       // Gói hỏng / lạ không được làm hỏng cả phiên
       _logEvent('Bỏ qua gói ${packet.type.name} lỗi: $e');
     }
-    if (packet.type == PacketType.audio || packet.type == PacketType.ping || packet.type == PacketType.pong) {
+    if (packet.type == PacketType.audio || packet.type == PacketType.audioOpus || packet.type == PacketType.ping || packet.type == PacketType.pong) {
       _notifySoon();
     } else {
       notifyListeners();
@@ -2006,14 +2507,24 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
 
   void _handlePacket(Packet packet) {
     switch (packet.type) {
-      case PacketType.audio:
+      case PacketType.audio || PacketType.audioOpus:
+        final opus = packet.type == PacketType.audioOpus ? OpusChunk.decode(packet.body) : null;
+        if (packet.type == PacketType.audioOpus && (!isHost || opus == null)) return;
         final resent = isHost && _guestAudio.isResent(packet.seq);
         if (isHost && !_guestAudio.accept(packet.seq)) return;
         if (!resent) receivedAudio.add(packet.seq);
-        incomingLevel = pcmLevel(packet.body);
+        incomingLevel = opus?.level ?? pcmLevel(packet.body);
+        if (isHost) _guestStats.add(incomingLevel, pcm: opus == null ? packet.body : null);
         if (isHost) {
           // Âm thanh gửi bù cũ sẵn vài giây: không tính vào độ trễ đường truyền
           if (!resent) _noteGuestAudioArrival(packet.timeMs);
+          if (opus != null) {
+            pipeline?.addGuestOpus(opus);
+            _guestRecentOpus.add(opus);
+            if (_guestRecentOpus.length > clipSeconds * 10) _guestRecentOpus.removeAt(0);
+            return;
+          }
+          _guestRecentOpus.clear();
           pipeline?.addGuestAudio(packet.body);
           guestBandwidth.add(packet.body, incomingLevel);
           _guestRecent.add(packet.body);
@@ -2052,6 +2563,14 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
           _logEvent('Máy khách gửi bù ${(ms / 1000).toStringAsFixed(1)} giây âm thanh thu lúc mất kết nối');
           return;
         }
+        if (ctlJson != null && ctlJson['codec'] is String) {
+          if (!isHost) _setMicCodec(ctlJson['codec'] == 'opus' ? ctlJson['kbps'] : 0);
+          return;
+        }
+        if (ctlJson != null && ctlJson['mic_band'] is num) {
+          guestBandwidth.reported = (ctlJson['mic_band'] as num).toDouble();
+          return;
+        }
         if (ctlJson != null && ctlJson['listening'] is bool) {
           peerListening = ctlJson['listening'] as bool;
           if (ctlJson['tts'] == 'listening') return;
@@ -2080,6 +2599,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
         final key = '${noticeJson?['key'] ?? 'general'}';
         final text = noticeJson?['vi'] ?? noticeJson?['text'];
         if (text is String && text.isNotEmpty) {
+          if (key == 'peer_mic' && notices[key] == null) _logEvent('Máy kia đang chờ tai nghe – giọng bên đó chưa được dịch');
           notices[key] = text;
         } else {
           notices.remove(key);
@@ -2103,6 +2623,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
         if (isHost) {
           _guestAudio.open(stream is String ? stream : null);
         } else {
+          _setMicCodec(info['kbps']);
           _resumeAudio(stream == _audioStream && last is int ? last : null);
         }
       case PacketType.auth:
@@ -2127,10 +2648,12 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     final drift = tick - (_previousTick ?? tick) - 1000;
     _previousTick = tick;
     if (_stopped) return;
+    if (_onScreen && drift > 2000) _logEvent('App bị đứng khoảng ${(drift / 1000).toStringAsFixed(1)} giây');
     if (errorAlertEnabled) errorAlerter.update(currentProblems(), _nowMs());
     if (++_healthTick % healthEverySeconds == 1 % healthEverySeconds) unawaited(_checkHealth());
     if (_serviceWanted && _healthTick % 10 == 5) unawaited(_checkService());
     if (isHost) _latencyTick();
+    if (_healthTick % 60 == 0) _logMicStats();
     if (tetherMode) _tetherHealth();
     if (_healthTick % wifiSampleSeconds == 0) unawaited(_sampleWifi());
     // Micro chưa mở được → thử lại (3 giây, 5 lần đầu; sau đó 10 giây), kể cả khi chưa nối với máy kia.
@@ -2141,6 +2664,11 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     }
     if (!connected) return;
     if (!isHost && _healthTick % 300 == 0) unawaited(_updateRecovery());
+    if (isHost) {
+      _syncGuestCodec();
+    } else if (_healthTick % 30 == 0) {
+      _sendMicBand();
+    }
     _pingPeer();
     final last = _lastPacketTick;
     // Đang tạm dừng: chỉ còn vài gói ping nhỏ, Wi-Fi của máy tắt màn hình "ngủ" sâu hơn và hay trễ vài giây
@@ -2236,6 +2764,7 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     if (text != _hostWifiText) {
       _hostWifiText = text;
       _logEvent('Wi-Fi riêng của máy chủ: $text');
+      if (tetherMode && state == 'tether_off') _setTetherOff(on);
     }
     if (on && tetherMode) {
       if (localStatus.containsKey('host_wifi')) return;
@@ -2282,6 +2811,38 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     final lost = _linkLostAtMs;
     final since = ready == null ? null : (lost != null && lost > ready ? lost : ready);
     final ssid = pairing?.ssid ?? '';
+    if (hostJoinBusy) {
+      if (now - _hostJoinStartMs > 60000) _onHostJoin('unavailable'); // Android không báo lại
+      return;
+    }
+    if (since != null && _onHostWifi) {
+      // Đúng điểm phát, không nối được máy chủ (máy đứng, Wi-Fi kẹt): 8 giây, rồi 16, 24… gắn lại một lần
+      if (now - max(since, _reattachMs) > wrongWifiMs * min(_reattaches + 1, 3)) {
+        // Gắn lại rồi vẫn không được (24/12: máy chủ đổi chế độ tối, điểm phát kẹt): rời mạng rồi vào lại, như khi
+        // người dùng bấm "Nối lại" lần hai. Vài lần thôi: app máy chủ đã đóng thì vào lại mấy cũng vậy.
+        if (_silentJoin && _reattaches.isOdd && _autoJoins < maxAutoJoins) {
+          _reattaches++;
+          _reattachMs = now;
+          unawaited(_requestHostWifi(auto: true));
+        } else {
+          unawaited(_reattachWifi());
+        }
+      }
+    } else if (_silentJoin) {
+      _searchHostWifi(now, since);
+      return;
+    } else if (since != null &&
+        now - since > wrongWifiMs &&
+        // Chạy nền mà Android có thể phải hỏi: chỉ một lần cho mỗi lần mất kết nối
+        (_onScreen || _autoJoins == 0) &&
+        !_savingWifi &&
+        !_hostJoinDeclined &&
+        _autoJoins < maxAutoJoins &&
+        now - _hostJoinEndMs > autoJoinGapMs) {
+      // Android nhảy sang Wi-Fi khác và ở lì đó dù điểm phát đã bật lại
+      unawaited(_requestHostWifi(auto: true));
+      return;
+    }
     if (since != null && now - since > 12000 && !_wifiSearching) {
       _wifiSearching = true;
       unawaited(_safe(() => NativeBridge.wifiSearch(true), 'dò lại điểm phát'));
@@ -2289,21 +2850,41 @@ class LinkSession extends ChangeNotifier with WidgetsBindingObserver {
     if (since != null && now - since > 12000 && !wifiSettingsHint) {
       // Có Wi-Fi mà mãi không thấy máy chủ: nhiều khả năng đang nối nhầm mạng khác (Wi-Fi nhà, quán…)
       wifiSettingsHint = true;
+      if (_onHostWifi) {
+        _logEvent('Đúng Wi-Fi của máy chủ nhưng máy chủ không trả lời');
+        _setState(state, 'Đã vào Wi-Fi của máy chủ nhưng máy chủ chưa trả lời. Xem app trên máy chủ có đang mở không, '
+            'rồi bấm "Nối lại".');
+        return;
+      }
       _logEvent('Có Wi-Fi nhưng không thấy máy chủ – có thể đang nối nhầm mạng');
       _setState(state, 'Đã nối Wi-Fi nhưng không thấy máy chủ – có thể đang nối nhầm mạng. '
-          'Mở Cài đặt Wi-Fi và chọn "$ssid". Máy chủ phải đang bật Điểm phát di động.');
-    } else if (since == null && now - _guestStartMs > 20000 && !wifiSettingsHint) {
+          'Bấm "Nối lại" để chuyển sang "$ssid". Máy chủ phải đang bật Điểm phát di động.');
+    } else if (since == null && now - max(_guestStartMs, lost ?? 0) > 20000 && !wifiSettingsHint) {
       wifiSettingsHint = true;
-      _setState(state, 'Chưa vào được Wi-Fi "$ssid". Kiểm tra máy chủ đã bật Điểm phát di động, '
-          'rồi mở Cài đặt Wi-Fi trên máy này và chọn mạng đó.');
+      _setState(state, 'Chưa vào được Wi-Fi "$ssid". Kiểm tra máy chủ đã bật Điểm phát di động, rồi bấm "Nối lại".');
     }
+  }
+
+  /// Android không phải hỏi nữa: cứ xin vào điểm phát của máy chủ tới khi được, app ẩn hay tắt màn hình cũng vậy.
+  /// Không có Wi-Fi nào thì cũng xin: tắt màn hình, Android tự dò rất thưa (29/11: 3–7 phút mới vào lại).
+  void _searchHostWifi(int now, int? since) {
+    final waited = now - (since ?? max(_guestStartMs, _linkLostAtMs ?? 0));
+    if (waited > 30000 && !wifiSettingsHint) {
+      wifiSettingsHint = true;
+      notifyListeners();
+    }
+    if (_savingWifi || _hostJoinDeclined) return;
+    if (waited < (since == null ? wrongWifiMs : silentWaitMs)) return;
+    final gap = _autoJoins == 0 ? 0 : (_autoJoins < silentFastTries ? silentGapMs : silentSlowGapMs);
+    if (now - _hostJoinEndMs < gap) return;
+    unawaited(_requestHostWifi(auto: true));
   }
 
   Future<void> _refreshRoute() async {
     if (_stopped) return;
     try {
       final previous = route;
-      route = await NativeBridge.audioRoute();
+      _setRoute(await NativeBridge.audioRoute());
       if (previous.output != route.output || previous.input != route.input) {
         _logEvent('Âm thanh: thu ${route.input ?? '?'} • phát ${route.output ?? '?'}');
         final out = route.output ?? '';

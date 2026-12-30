@@ -17,6 +17,7 @@ import 'dart:typed_data';
 
 import 'package:translator_core/translator_core.dart';
 
+import '../stt/ogg_opus.dart' show OpusChunk;
 import '../stt/stt_source.dart';
 
 class SpeakerStream {
@@ -86,11 +87,19 @@ class SpeakerStream {
     _subs.add(stt.tokens.listen(_onToken));
     _subs.add(stt.status.listen(_onSttStatus));
     stt.start();
-    _silenceTimer = Timer.periodic(const Duration(milliseconds: 50), (_) {
+  }
+
+  /// Chỉ hẹn giờ khi đang có câu dở (5.40): bản cũ kiểm tra 20 lần mỗi giây cả khi không ai nói, CPU không được nghỉ.
+  void _watchSilence() {
+    if (_stopped || _segments.state == SegmentState.idle || (_silenceTimer?.isActive ?? false)) return;
+    _silenceTimer = Timer.periodic(const Duration(milliseconds: 50), (t) {
       final done = _segments.checkSilenceTimeout();
       if (done != null) _emit(done);
+      if (_segments.state == SegmentState.idle) t.cancel();
     });
   }
+
+  bool _stopped = false;
 
   bool _sttConnected = false;
 
@@ -114,6 +123,13 @@ class SpeakerStream {
   void addAudio(Uint8List pcm) {
     if (_muted) return;
     if (!_pushToTalk || _pressed || _inTail) stt.sendAudio(pcm);
+  }
+
+  /// Âm thanh máy khách đã nén sẵn (5.40), cùng quy tắc với [addAudio].
+  void addOpus(OpusChunk chunk) {
+    final sink = stt;
+    if (_muted || sink is! OpusAudioSink) return;
+    if (!_pushToTalk || _pressed || _inTail) (sink as OpusAudioSink).sendOpus(chunk);
   }
 
   bool _muted = false;
@@ -162,6 +178,9 @@ class SpeakerStream {
       _publishLive();
       return;
     }
+    final chars = token.text.trim().length;
+    _confidenceSum += token.confidence * chars;
+    _confidenceChars += chars;
     if (token.isEndpoint) _flushPendingEnglish('en', now);
     if (token.isEndpoint && _awaitingFin) {
       // Buông nút "Giữ để nói": mọi chữ đã nói là một câu trọn vẹn
@@ -198,6 +217,7 @@ class SpeakerStream {
     final done = _segments.addToken(token, currentTime: now);
     if (token.text.isNotEmpty) _partial = '';
     if (done != null) _emit(done);
+    _watchSilence();
   }
 
   int _pendingWords() => pySplit(_pendingEn.map((t) => t.text).join()).length;
@@ -235,7 +255,15 @@ class SpeakerStream {
         speechEndTime: s.speechEndTime,
       );
 
+  /// Độ chắc trung bình (0..1, theo Soniox) của các chữ từ câu trước tới câu đang báo ở [onSentence].
+  double? sentenceConfidence;
+  double _confidenceSum = 0;
+  int _confidenceChars = 0;
+
   void _emit(CompletedSentence s) {
+    sentenceConfidence = _confidenceChars == 0 ? null : _confidenceSum / _confidenceChars;
+    _confidenceSum = 0;
+    _confidenceChars = 0;
     onSentence(s);
     _publishLive();
   }
@@ -272,6 +300,7 @@ class SpeakerStream {
   }
 
   Future<void> stop() async {
+    _stopped = true;
     _silenceTimer?.cancel();
     _tailTimer?.cancel();
     for (final s in _subs) {

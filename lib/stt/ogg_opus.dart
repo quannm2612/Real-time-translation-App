@@ -18,6 +18,51 @@ abstract class OpusEncoder {
   void close();
 }
 
+/// Mức nén Opus (bit/giây). Bình thường (5.40): 64 kbps – giữ tiếng nói nhỏ tốt hơn 32 kbps. Mạng gửi lên yếu: 32 kbps.
+const int opusNormalBitrate = 64000;
+const int opusLowBitrate = 32000;
+
+/// Âm thanh một micro đã nén sẵn (5.40: máy khách tự nén, máy chủ chỉ chuyển tiếp cho Soniox).
+class OpusChunk {
+  final List<Uint8List> packets;
+
+  /// Độ to của ~100 ms âm thanh gốc (pcmLevel, 0..1): máy chủ không giải nén nên không tự đo được.
+  final double level;
+  const OpusChunk(this.packets, this.level);
+
+  /// Độ dài âm thanh trong các gói (bộ mã hóa trả trễ một chút nên có thể khác 100 ms).
+  int get ms => packets.fold(0, (a, p) => a + opusPacketSamples48k(p)) ~/ 48;
+
+  /// Nội dung gói [PacketType.audioOpus]: độ to (uint16) rồi từng gói Opus, mỗi gói có 2 byte độ dài đứng trước.
+  Uint8List encode() {
+    final out = Uint8List(2 + packets.fold(0, (a, p) => a + 2 + p.length));
+    final bd = ByteData.sublistView(out)..setUint16(0, (level.clamp(0.0, 1.0) * 65535).round());
+    var off = 2;
+    for (final p in packets) {
+      bd.setUint16(off, p.length);
+      out.setRange(off + 2, off + 2 + p.length, p);
+      off += 2 + p.length;
+    }
+    return out;
+  }
+
+  /// null = gói hỏng.
+  static OpusChunk? decode(Uint8List body) {
+    if (body.length < 2) return null;
+    final bd = ByteData.sublistView(body);
+    final packets = <Uint8List>[];
+    var off = 2;
+    while (off < body.length) {
+      if (off + 2 > body.length) return null;
+      final n = bd.getUint16(off);
+      if (n == 0 || off + 2 + n > body.length) return null;
+      packets.add(Uint8List.sublistView(body, off + 2, off + 2 + n));
+      off += 2 + n;
+    }
+    return OpusChunk(packets, bd.getUint16(0) / 65535);
+  }
+}
+
 /// Số mẫu (ở 48 kHz) trong một gói Opus, đọc từ byte TOC (RFC 6716 mục 3.1). 0 nếu gói hỏng.
 int opusPacketSamples48k(Uint8List packet) {
   if (packet.isEmpty) return 0;

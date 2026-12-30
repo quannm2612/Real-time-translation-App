@@ -42,6 +42,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late final TextEditingController _fallbackModel = TextEditingController(text: s.fallbackModel);
   late final TextEditingController _tetherSsid = TextEditingController(text: s.tetherSsid);
   late final TextEditingController _tetherPassword = TextEditingController(text: s.tetherPassword);
+  late final TextEditingController _knownNames = TextEditingController(text: s.knownNames);
   bool _showTetherPassword = false;
 
   /// Có thay đổi chưa lưu
@@ -159,7 +160,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   void dispose() {
-    for (final c in [_soniox, _anthropic, _openai, _gemini, _primaryModel, _fallbackModel, _tetherSsid, _tetherPassword]) {
+    for (final c in [_soniox, _anthropic, _openai, _gemini, _primaryModel, _fallbackModel, _tetherSsid, _tetherPassword, _knownNames]) {
       c.dispose();
     }
     super.dispose();
@@ -174,7 +175,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ..primaryModel = _primaryModel.text.trim()
       ..fallbackModel = _fallbackModel.text.trim()
       ..tetherSsid = _tetherSsid.text.trim()
-      ..tetherPassword = _tetherPassword.text;
+      ..tetherPassword = _tetherPassword.text
+      ..knownNames = _knownNames.text.trim();
   }
 
   static Map<String, String> get _securities => {
@@ -277,7 +279,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               koreanRegister: s.koreanRegister,
               address: s.vietnameseAddress,
               speakerIsHost: src == 'vi',
-              context: context);
+              context: context,
+              knownNames: s.knownNames);
           try {
             final r = await router.translate(msg,
                 validate: (t) => suspiciousTranslation(text, t, tgt, withContext: context.isNotEmpty));
@@ -694,15 +697,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ],
                           onChanged: (v) => _set(() => s.thinkingMode = v ?? 'off'),
                         ),
-                        SwitchListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(tr('Dịch cả câu nói hoàn toàn bằng tiếng Anh', '영어로만 말한 문장도 번역')),
-                          subtitle: Text(tr('Từ tiếng Anh chêm vào câu tiếng Việt/Hàn luôn được dịch. Bật để '
-                              'nhận đúng từ tiếng Anh (nên bật nếu hay chêm tiếng Anh); tắt nếu gần như không nói '
-                              'tiếng Anh.', '베트남어·한국어 문장에 섞인 영어 단어는 항상 번역돼요. 영어를 자주 섞어 쓰면 켜고, 거의 쓰지 않으면 끄세요. (한 대로 대화할 때는 영어만 있는 문장을 번역하지 않아요.)')),
-                          value: s.recognizeEnglish,
-                          onChanged: (v) => _set(() => s.recognizeEnglish = v),
-                        ),
                       ],
                     ),
                   ),
@@ -713,6 +707,37 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   title: tr('Hội thoại & giọng đọc', '대화와 음성'),
                 ),
                 _group([
+                  DropdownButtonFormField<bool>(
+                    itemHeight: null,
+                    initialValue: s.recognizeEnglish,
+                    isExpanded: true,
+                    decoration: InputDecoration(labelText: tr('Tôi (máy chủ) nói', '나 (호스트)의 언어')),
+                    items: [
+                      DropdownMenuItem(value: true, child: Text(tr('Tiếng Việt + tiếng Anh', '베트남어 + 영어'))),
+                      DropdownMenuItem(value: false, child: Text(tr('Chỉ tiếng Việt', '베트남어만'))),
+                    ],
+                    onChanged: (v) => _set(() => s.recognizeEnglish = v ?? true),
+                  ),
+                  const SizedBox(height: Gap.lg),
+                  DropdownButtonFormField<bool>(
+                    itemHeight: null,
+                    initialValue: s.guestEnglish,
+                    isExpanded: true,
+                    decoration: InputDecoration(
+                      labelText: tr('Đối tác (máy khách) nói', '상대방 (게스트)의 언어'),
+                      helperMaxLines: 6,
+                      helperText: tr(
+                          'Chọn đúng tiếng mỗi người hay nói để nghe chính xác hơn. Bên nào không chọn tiếng Anh thì câu nói '
+                              'hoàn toàn bằng tiếng Anh của bên đó không được dịch. Có tác dụng từ phiên sau.',
+                          '각자 자주 쓰는 언어를 고르면 더 정확하게 들어요. 영어를 고르지 않은 쪽은 영어로만 말한 문장이 번역되지 않아요. 다음 통역부터 적용돼요.'),
+                    ),
+                    items: [
+                      DropdownMenuItem(value: false, child: Text(tr('Chỉ tiếng Hàn', '한국어만'))),
+                      DropdownMenuItem(value: true, child: Text(tr('Tiếng Hàn + tiếng Anh', '한국어 + 영어'))),
+                    ],
+                    onChanged: (v) => _set(() => s.guestEnglish = v ?? false),
+                  ),
+                  const SizedBox(height: Gap.lg),
                   _label(tr('Chốt câu', '문장 끊기')),
                   SegmentedButton<String>(
                     showSelectedIcon: false,
@@ -747,11 +772,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: Text(tr('Dịch theo ngữ cảnh', '문맥을 보고 번역')),
-                    subtitle: Text(tr('Gửi kèm tối đa 4 câu vừa nói (trong 60 giây) để dịch đúng "cái đó", "chỗ đó", '
-                        'ai làm gì.', '"그거", "거기" 같은 말을 바르게 번역하도록 최근 60초 안의 문장을 최대 4개 함께 보내요.')),
+                    subtitle: Text(tr('Gửi kèm tối đa 12 câu vừa nói (trong 3 phút) để dịch đúng "cái đó", "chỗ đó", '
+                        'ai làm gì.', '"그거", "거기" 같은 말을 바르게 번역하도록 최근 3분 안의 문장을 최대 12개 함께 보내요.')),
                     value: s.useContext,
                     onChanged: (v) => _set(() => s.useContext = v),
                   ),
+                  const SizedBox(height: Gap.sm),
+                  TextField(
+                    controller: _knownNames,
+                    autocorrect: false,
+                    minLines: 1,
+                    maxLines: 4,
+                    maxLength: maxKnownNamesChars,
+                    onChanged: (_) => _touch(),
+                    decoration: InputDecoration(
+                      labelText: tr('Tên người, nơi hay nhắc tới', '자주 말하는 이름과 장소'),
+                      hintText: tr('Tuấn (뚜언), Minji (민지)', '민지 (Minji), 준호 (Junho)'),
+                      helperMaxLines: 6,
+                      helperText: tr('Giúp nghe và dịch đúng tên. Cách nhau bằng dấu phẩy, nên ghi cả hai cách viết. Chỉ '
+                              'ghi tên, đừng ghi cả câu. Có tác dụng từ phiên sau.',
+                          '이름을 바르게 듣고 번역하는 데 도움이 돼요. 쉼표로 구분하고 두 언어로 함께 적어 주세요. 문장 말고 이름만 적으세요. 다음 통역부터 적용돼요.'),
+                    ),
+                  ),
+                  const SizedBox(height: Gap.sm),
                   _label(tr('Tốc độ đọc bản dịch', '번역 읽기 속도')),
                   Wrap(
                     spacing: Gap.sm,
@@ -781,6 +824,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         DropdownMenuItem(value: v, child: Text(v == 0 ? tr('Không tự nghỉ', '쉬지 않음') : tr('Sau $v phút im lặng', '$v분 동안 말이 없으면'))),
                     ],
                     onChanged: (v) => _set(() => s.autoSleepMin = v ?? 5),
+                  ),
+                  const SizedBox(height: Gap.lg),
+                  DropdownButtonFormField<bool>(
+                    itemHeight: null,
+                    initialValue: s.compressAudio,
+                    isExpanded: true,
+                    decoration: InputDecoration(
+                      helperMaxLines: 8,
+                      labelText: tr('Âm thanh gửi đi', '보내는 음성'),
+                      helperText: tr('Nén đỡ dữ liệu và pin máy chủ. Chọn trên máy chủ, máy khách tự làm theo. Chọn Không nén thì app vẫn tự nén khi mạng yếu.',
+                          '압축하면 호스트의 데이터와 배터리를 아껴요. 호스트에서 고르면 게스트도 따라가요. 압축 안 함이어도 신호가 약하면 자동으로 압축해요.'),
+                    ),
+                    items: [
+                      DropdownMenuItem(value: true, child: Text(tr('Nén (~60 MB/giờ)', '압축 (시간당 약 60MB)'))),
+                      DropdownMenuItem(value: false, child: Text(tr('Không nén (~230 MB/giờ)', '압축 안 함 (시간당 약 230MB)'))),
+                    ],
+                    onChanged: (v) => _set(() => s.compressAudio = v ?? true),
                   ),
                   const SizedBox(height: Gap.sm),
                   SwitchListTile(
@@ -812,7 +872,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           color: _glossaryCount == 0 ? cs.onSurfaceVariant : KoviColors.of(context).success),
                       const SizedBox(width: Gap.sm),
                       Expanded(
-                        child: Text(_glossaryCount == 0 ? tr('Chưa có từ khóa', '용어 없음') : tr('Đang dùng $_glossaryCount từ khóa', '용어 $_glossaryCount개 사용 중'),
+                        child: Text(_glossaryCount == 0 ? tr('Có sẵn địa danh Hàn – Việt. Chưa thêm từ khóa riêng', '한국·베트남 지명 기본 포함. 추가한 용어 없음') : tr('Đang dùng $_glossaryCount từ khóa', '용어 $_glossaryCount개 사용 중'),
                             style: const TextStyle(fontWeight: FontWeight.w600)),
                       ),
                     ],

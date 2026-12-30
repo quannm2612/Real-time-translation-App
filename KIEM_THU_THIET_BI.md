@@ -1,4 +1,4 @@
-# Kiểm thử KoVi Talk trên máy thật (bản 5.35)
+# Kiểm thử KoVi Talk trên máy thật (bản 5.45)
 
 Máy chủ = điện thoại Samsung có SIM (của bạn). Máy khách = máy Samsung còn lại (không cần SIM).
 Cách nối mặc định từ bản 5.7: **Điểm phát di động** của máy chủ (xem mục 0b).
@@ -66,6 +66,28 @@ Phần lớn lỗi "tự nhiên ngừng dịch" trên Samsung là do các cài �
 | 1.30 | (5.34) Một máy, tự động, model chính Soniox, ngồi chỗ nhiều gió / ồn 5 phút | Nếu một câu bị lặp dồn dập thì nhật ký có "bị kẹt, lặp câu … → mở phiên mới" và app nghe lại bình thường. Gửi nhật ký |
 | 1.31 | (5.35) Cả hai máy 5.35. Máy khách đang nói liền một câu dài, tắt Wi-Fi máy khách 5 giây rồi bật lại, vẫn nói tiếp | Sau khi nối lại, câu nói trong lúc tắt vẫn ra chữ và được dịch (muộn vài giây), không bị lặp. Nhật ký máy khách có "Gửi bù … giây", máy chủ có "Máy khách gửi bù". Gửi nhật ký hai máy |
 | 1.32 | (5.35) Máy khách cầm máy đi xa dần / qua góc tường đến khi khựng, đứng nói một câu rồi quay lại | Như trên; nếu rớt lâu hơn 12 giây thì nhật ký ghi thêm "mất hẳn … giây đầu" |
+| 1.33 | (5.36) Quan trọng nhất. Máy khách có lưu một Wi-Fi khác có internet. Đang nối thì tắt Điểm phát trên máy chủ, chờ máy khách nhảy sang Wi-Fi kia, bật lại Điểm phát; để app máy khách trên màn hình | Khoảng 8 giây sau app tự xin chuyển mạng; lần đầu bấm "Kết nối", rồi hai máy nối lại, không quét mã. Nhật ký máy khách: "Xin Android chuyển sang Wi-Fi", "Đã chuyển sang Wi-Fi của máy chủ" |
+| 1.34 | (5.36) Làm lại 1.33 lần thứ hai | Android không hỏi nữa, tự nối lại |
+| 1.35 | (5.36) Như 1.33 nhưng bấm Hủy trên hộp thoại, rồi bấm "Nối lại" | Bấm Hủy thì app không tự hỏi nữa (từ 5.37: nếu đã từng đồng ý thì sau lần Hủy thứ hai); bấm "Nối lại" thì hỏi ngay |
+| 1.36 | (5.36) Bắt đầu phiên, không nói gì 30 giây, rồi nói một câu; làm 3 lần | Đủ chữ đầu câu, không báo "Sóng yếu". Nhật ký máy chủ không có "Mạng gửi lên chậm" khi 4G/5G tốt |
+| 1.37 | (5.36) Máy chủ: đang nối thì đổi chế độ tối; lần khác thì bật Wi-Fi | Đổi chế độ tối: nếu rớt thì tự nối lại, nhật ký có "vừa đổi chế độ sáng / tối". Bật Wi-Fi làm tắt điểm phát: máy chủ nhắc tắt Wi-Fi rồi bật lại Điểm phát |
+| 1.38 | (5.37) Quan trọng nhất. Đang nối thì **tắt màn hình máy khách**, tắt Điểm phát trên máy chủ 30 giây rồi bật lại, không chạm vào máy khách | Trong khoảng 15 giây sau khi bật lại, hai máy tự nối. Nhật ký máy khách: "Xin Android chuyển sang Wi-Fi … app đang chạy nền", không có "Bấm Nối lại" |
+| 1.39 | (5.37) Như 1.38 nhưng máy khách đang mở app khác; lần khác thì tắt điểm phát 3 phút | Tự nối lại, không có hộp thoại nào bật lên |
+| 1.40 | (5.37) Đang nối thì đổi chế độ tối trên máy chủ, không chạm vào máy khách | Nếu rớt thì tự nối lại trong khoảng 30 giây |
+| 1.41 | (5.38) Hai tai nghe để gần nhau, một người nói 5 câu tiếng Hàn rồi 5 câu tiếng Việt | Mỗi câu chỉ hiện và đọc một lần. Nhật ký máy chủ có "Một tiếng nói lọt vào cả hai micro" |
+| 1.42 | (5.38) Hai người ngồi đối diện, cố ý nói cùng lúc 5 lần, và đáp "ừ" / "네" thật nhanh | Không câu nào bị mất. Mất câu thì gửi nhật ký máy chủ |
+| 1.43 | (5.38) Nói "Mai 7 giờ anh đi từ Daecheon lên Seoul" 3 lần | Đủ tên Daecheon và Seoul |
+| 1.44 | (5.39) Máy chủ nói 5 câu hẳn bằng tiếng Anh và 5 câu Việt chêm tiếng Anh, máy khách ngồi đối diện im lặng | Câu nào cũng được dịch và đọc ở máy khách |
+| 1.45 | (5.40) Cả hai máy cài 5.41, máy chủ để "Nén", rút sạc, tắt màn hình, dịch 30 phút. Gửi nhật ký | Có dòng "Tự nén âm thanh gửi máy chủ: Opus 64 kbps" (máy khách) và "Điện cả phiên" (máy chủ) |
+| 1.46 | (5.40) Như 1.45 nhưng chọn "Không nén", cùng chỗ, cùng độ dài | So mA với 1.45 để biết nén đỡ bao nhiêu pin |
+| 1.47 | (5.40) Máy khách nói nhỏ 10 câu tiếng Hàn, một lần Nén, một lần Không nén | Nghe đúng như nhau |
+| 1.48 | (5.41) Gửi nhật ký lỗi → Theo ngày → chọn hôm nay ở cả hai ô → Gửi… | File có đủ mọi phiên trong ngày, số phiên khớp dòng "Sẽ gửi … phiên" |
+| 1.49 | (5.42) Bắt đầu phiên khi tai nghe còn trong hộp, nói vài câu, rồi đeo tai nghe và nói tiếp | Lúc đầu không ra câu nào, có dải "Đang chờ tai nghe"; đeo vào khoảng 2–5 giây là dịch |
+| 1.50 | (5.42) Đang dịch thì cất tai nghe vào hộp, bấm "Dùng micro máy này", nói; rồi đeo lại | Bấm xong dịch bằng micro máy; đeo lại thì tự về tai nghe |
+| 1.51 | (5.42) Thấy câu sai: ⋮ → "Nghe sai – lưu đoạn vừa nói" → Gửi… | File .zip có âm thanh hai người và file chữ |
+| 1.52 | (5.43) Ghi tên hai người trong Cài đặt → "Tên người, nơi hay nhắc tới", bắt đầu phiên mới, gọi tên nhau vài lần | Bản dịch viết đúng tên; câu không nhắc tên thì không tự chèn tên |
+| 1.53 | (5.44) Nói chuyện ngoài đường có gió / xe cộ 5–10 phút, rồi gửi nhật ký | Có lúc im thì khoảng 10–60 giây sau ra chữ lại; nhật ký có dòng "có tiếng mà không ra chữ → mở phiên mới" |
+| 1.54 | (5.45) Để mặc định, đối tác nói 10 câu tiếng Hàn, vài câu có chêm từ tiếng Anh | Không câu nào ra tiếng Anh vô nghĩa; từ tiếng Anh chêm vẫn được dịch |
 
 ## 2. Từ phía app / người dùng
 
@@ -157,7 +179,7 @@ Phần lớn lỗi "tự nhiên ngừng dịch" trên Samsung là do các cài �
    Tải về → KoVi Talk) rồi gửi sau.
 4. App bị tắt bất thường (crash, treo, Android tắt giữa phiên): lần mở sau màn hình đầu hiện thẻ đỏ
    **"Lần trước app bị tắt bất thường"** → bấm **Gửi nhật ký**.
-5. Nhận dạng sai: bấm "Lưu 15 giây âm thanh" ngay sau câu đó (file WAV riêng, vẫn ở thư mục logs).
+5. Nhận dạng sai: bấm ⋮ → "Nghe sai – lưu đoạn vừa nói" ngay sau câu đó, rồi Gửi… (file .zip riêng).
 
 File gộp có: thông tin máy + cài đặt (KHÔNG có API key, mật khẩu – đã che), trạng thái phiên, lý do Android đã tắt
 app, crash Kotlin (kèm logcat lúc crash), lỗi Dart, nhật ký sự kiện 8 phiên gần nhất, logcat của app. Tối đa ~4 MB.

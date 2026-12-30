@@ -3,16 +3,21 @@
 // qua mạng thật của máy ảo) và dịch (model giả, chậm như thật). Script pair_test.sh trên máy tính điều khiển và
 // "phá" từ bên ngoài (mất Wi-Fi, đổi mạng, cuộc gọi, pin yếu, nóng máy, khóa màn hình, Android tắt app…).
 //
-// Vai trò đọc từ files/role.txt (host | guest). Máy khách đọc mã QR từ files/pairing.txt (đổi nội dung = quét lại).
+// Vai trò đọc từ files/role.txt (host | guest | both = cả hai phiên trên MỘT máy ảo, nối nhau qua 127.0.0.1 – 5.40). Máy khách đọc mã QR từ files/pairing.txt (đổi nội dung = quét lại).
 // Lệnh từ máy tính: files/cmd.txt, mỗi dòng "<số> <lệnh>" (pause, resume, flap, restart, quit).
 // In ra logcat: PAIR|QR|<mã>, PAIR|STAT|<vai>|k=v|k=v…, PAIR|EVENT|…, PAIR|CMD|<lệnh>|xong
 import 'dart:async';
 import 'dart:io';
 
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:kovi_talk/diagnostics/power_meter.dart';
 import 'package:kovi_talk/link/link_session.dart';
 import 'package:kovi_talk/link/protocol.dart';
 import 'package:kovi_talk/native/native_bridge.dart';
 import 'package:kovi_talk/settings/app_settings.dart';
+import 'package:kovi_talk/stt/ogg_opus.dart';
 import 'package:kovi_talk/stt/soniox.dart';
 import 'package:kovi_talk/translation/model_translators.dart';
 import 'package:kovi_talk/translation/translation_router.dart';
@@ -80,6 +85,38 @@ AppSettings _hostSettings() => AppSettings(
       autoSleepMin: 0,
     );
 
+/// Bộ mã hóa thật của Android ở 64 / 32 kbps: âm chuẩn 440 Hz to rồi nhỏ, ghi ra file để giải mã trên máy tính.
+Future<void> _encoderCheck(String dir) async {
+  for (final rate in [opusNormalBitrate, opusLowBitrate]) {
+    final enc = await NativeOpusEncoder.create(rate);
+    if (enc == null) {
+      _p('ENC|$rate|KHÔNG CÓ');
+      continue;
+    }
+    final ogg = OggOpusWriter();
+    final out = BytesBuilder()..add(ogg.header());
+    final sw = Stopwatch()..start();
+    var bytes = 0, late = 0, got = 0;
+    final counts = <int>[];
+    for (var c = 0; c < 100; c++) {
+      final d = ByteData(3200);
+      for (var i = 0; i < 1600; i++) {
+        d.setInt16(i * 2, (math.sin((c * 1600 + i) * 2 * math.pi * 440 / 16000) * (c < 50 ? 8000 : 400)).round(), Endian.little);
+      }
+      final p = await enc.encode(d.buffer.asUint8List()) ?? const [];
+      counts.add(p.length);
+      got += p.length;
+      if (got < (c + 1) * 5) late++;
+      bytes += p.fold(0, (x, y) => x + y.length);
+      out.add(ogg.pages(p));
+    }
+    final ms = sw.elapsedMilliseconds;
+    out.add(ogg.end(await enc.flush()));
+    await File('$dir/enc_$rate.ogg').writeAsBytes(out.takeBytes());
+    _p('ENC|$rate|${bytes * 8 / 10000} kbps|${ms / 100} ms mỗi gói 100 ms|số gói đầu ${counts.take(4).toList()}|$late/100 lần trả chưa đủ');
+  }
+}
+
 Future<void> runPair() async {
   final dir = await NativeBridge.appDir();
   var role = '';
@@ -93,6 +130,7 @@ Future<void> runPair() async {
         apiKey: 'k',
         label: speaker,
         url: url,
+        compress: true,
         startRequest: buildSonioxStartRequest(languageHints: [own, 'en']),
       );
   LinkSession.debugRouterFactory = () => TranslationRouter(primary: _SlowTranslator());
@@ -128,7 +166,28 @@ Future<void> runPair() async {
     }
   }
 
+  SonioxStream.opusFactory = NativeOpusEncoder.create;
   if (role == 'host') await startHost();
+  if (role == 'both') {
+    await _encoderCheck(dir);
+    PowerMeter.reportEveryMs = 40000;
+    await startHost();
+    final m = s!.pairing!;
+    final g = LinkSession.guest(
+        PairingInfo(
+            ssid: m.ssid, passphrase: m.passphrase, security: m.security, hostIp: '127.0.0.1', port: m.port, secret: m.secret, code: m.code, mode: 'tether'),
+        _hostSettings());
+    await g.start();
+    var a = 0, b = 0;
+    Timer.periodic(const Duration(seconds: 1), (_) {
+      for (; a < s!.events.length; a++) {
+        _p('EVENT|chủ|${s!.events[a]}');
+      }
+      for (; b < g.events.length; b++) {
+        _p('EVENT|khách|${g.events[b]}');
+      }
+    });
+  }
 
   // Ảnh chụp trạng thái mỗi 2 giây
   final statTimer = Timer.periodic(const Duration(seconds: 2), (_) {

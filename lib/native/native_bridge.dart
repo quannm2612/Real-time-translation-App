@@ -29,6 +29,9 @@ class AudioRoute {
   /// Số lần phần Kotlin tự mở lại micro/loa (micro "chết", sau cuộc gọi…)
   final int restarts;
 
+  /// Đang thu bằng micro nào: 'headset' | 'device' | 'chosen' – xem [MicGate]. null = bản Android chưa báo.
+  final String? micKind;
+
   const AudioRoute({
     required this.running,
     this.input,
@@ -43,6 +46,7 @@ class AudioRoute {
     this.pausedForCall = false,
     this.source = 'communication',
     this.restarts = 0,
+    this.micKind,
   }) : ttsHeadset = ttsHeadset ?? headset;
 
   factory AudioRoute.fromMap(Map<Object?, Object?>? m) {
@@ -61,6 +65,7 @@ class AudioRoute {
       pausedForCall: m['paused_for_call'] == true,
       source: (m['source'] as String?) ?? 'communication',
       restarts: (m['restarts'] as num?)?.toInt() ?? 0,
+      micKind: m['mic_kind'] as String?,
     );
   }
 }
@@ -72,10 +77,10 @@ class NativeOpusEncoder implements OpusEncoder {
   NativeOpusEncoder._(this.id);
 
   /// null = máy không có bộ mã hóa Opus.
-  static Future<OpusEncoder?> create() async {
+  static Future<OpusEncoder?> create(int bitrate) async {
     final e = NativeOpusEncoder._(_next++);
     try {
-      return await NativeBridge.opusOpen(e.id) ? e : null;
+      return await NativeBridge.opusOpen(e.id, bitrate: bitrate) ? e : null;
     } catch (_) {
       return null;
     }
@@ -170,6 +175,10 @@ class NativeBridge {
   /// Thư mục tạm để chia sẻ file (cache/share).
   static Future<String?> shareDir() => _method.invokeMethod<String>('shareDir');
 
+  /// Gộp các file thành một .zip để gửi; trả về đường dẫn, null nếu không được.
+  static Future<String?> zipFiles(List<String> paths, String name) =>
+      _method.invokeMethod<String>('zipFiles', {'paths': paths, 'name': name});
+
   /// Mở bảng "Chia sẻ" của Android cho file (Zalo, Gmail, KakaoTalk, Quick Share…).
   static Future<bool> shareFile(String path, String title) async =>
       (await _method.invokeMethod<bool>('shareFile', {'path': path, 'title': title})) ?? false;
@@ -181,7 +190,7 @@ class NativeBridge {
   static Future<String?> abnormalExit() => _method.invokeMethod<String>('abnormalExit');
   static Future<void> ackAbnormalExit() => _method.invokeMethod<void>('ackAbnormalExit');
 
-  /// Pin / nhiệt độ: {level, charging, temp_c, thermal}.
+  /// Pin / nhiệt độ: {level, charging, temp_c, thermal, volt_mv, current, screen_on}.
   static Future<Map<Object?, Object?>?> deviceHealth() => _method.invokeMethod<Map<Object?, Object?>>('deviceHealth');
 
   /// App đã được bỏ khỏi "tối ưu pin" chưa (Samsung hay cho app chạy nền lâu "ngủ" → phiên dịch bị tắt).
@@ -336,6 +345,16 @@ class NativeBridge {
 
   /// Máy khách đang ở trong Wi-Fi nhưng không thấy máy chủ: nhờ Android tiếp tục dò điểm phát.
   static Future<void> wifiSearch(bool on) => _method.invokeMethod<void>('wifiSearch', on);
+
+  /// Máy khách đang ở Wi-Fi khác / chưa có Wi-Fi: xin Android chuyển sang điểm phát của máy chủ (lần đầu Android hỏi).
+  /// true = đã xin; kết quả tới qua sự kiện {type: host_join, state: joined | unavailable}.
+  static Future<bool> wifiJoinHost(String ssid, String? passphrase, String security) async =>
+      (await _method.invokeMethod<bool>(
+          'wifiJoinHost', {'ssid': ssid, 'passphrase': passphrase, 'security': security})) ??
+      false;
+
+  /// Thôi chờ [wifiJoinHost] (đã nối được bằng cách khác).
+  static Future<void> wifiCancelJoinHost() => _method.invokeMethod<void>('wifiCancelJoinHost');
 
   /// Máy khách: hộp thoại "Lưu mạng Wi-Fi này?" của Android 11+. Lưu xong Android tự nối lại mãi về sau.
   /// Trả về 'saved' | 'rejected' | 'unsupported' (Android 10) | 'no_screen'.

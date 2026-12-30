@@ -19,7 +19,7 @@ Không cần thêm thư viện, không cần sửa pubspec.yaml.
 - Bỏ bộ lọc ồn thứ hai (lọc chồng làm méo tiếng). Chỉ giữ khử vọng.
 - Soniox chỉ được gợi ý ngôn ngữ của người nói (+ tiếng Anh nếu bật), không gợi ý ngôn ngữ của người kia.
 - Cài đặt: "Nhận diện thêm tiếng Anh" (tắt = mỗi micro một ngôn ngữ, chính xác nhất).
-- Chẩn đoán: đo micro băng rộng/hẹp, lưu 15 giây âm thanh (WAV), chọn kiểu thu âm "nhận dạng".
+- Chẩn đoán: đo micro băng rộng/hẹp, lưu 30 giây âm thanh (WAV), chọn kiểu thu âm "nhận dạng".
 
 ## Bản sửa 5.2 – chạy nền khi thoát app
 - KoviApp.kt (mới): bộ máy Flutter + âm thanh + Wi-Fi + giọng đọc chạy ở cấp ứng dụng, không phụ thuộc màn hình.
@@ -352,6 +352,233 @@ không phải lúc đọc.
   câu 1, 5, 6; câu chờ quá hạn bị bỏ; tạm dừng bỏ câu chờ; bộ đọc không báo gì vẫn không kẹt) – tổng 201/201 (dart analyze không lỗi).
 - Chưa thử trên máy thật: mục 2.24 trong KIEM_THU_THIET_BI.md.
 
+## Bản 5.45 – mỗi bên chọn riêng tiếng hay nói
+- Trước đây một công tắc "tiếng Anh" chung cho cả hai micro, nên micro máy khách cũng bị gợi ý tiếng Anh. Nhật ký thật 25–26/12: máy chủ
+  246/1.548 câu ra tiếng Anh, máy khách chỉ 21/1.017.
+- Cài đặt → Hội thoại & giọng đọc: **"Tôi (máy chủ) nói"** (Việt + Anh mặc định / chỉ Việt; `recognizeEnglish`, giữ lựa chọn cũ) và
+  **"Đối tác (máy khách) nói"** (chỉ Hàn mặc định / Hàn + Anh; `guestEnglish`). Đi vào `language_hints` và bối cảnh của Soniox.
+- Bên không chọn tiếng Anh: câu hoàn toàn bằng tiếng Anh bị bỏ (other_language); từ tiếng Anh chêm trong câu vẫn dịch.
+- Một máy tự động: vẫn gợi ý cả Việt và Hàn, tiếng Anh theo lựa chọn của máy chủ.
+- **Chưa đo** với Soniox thật xem bỏ gợi ý tiếng Anh ở máy khách đúng hơn bao nhiêu. Soniox còn có `language_hints_strict` (ép ra đúng tiếng
+  đã chọn, không chắc tuyệt đối): chưa bật, vì tiếng người kia lọt vào micro có thể bị ép thành chữ sai thay vì bị nhận ra và bỏ.
+- Test: sim_test/v545_test.dart (3).
+
+## Bản 5.44 – có tiếng nói mà Soniox không ra chữ thì tự mở phiên mới
+- **Lỗi:** sau một đoạn gió to, phiên Soniox im luôn dù người vẫn nói. Phiên mới mở lúc gió bớt thì ra chữ lại; mở lúc gió còn to
+  thì cũng im, nên phải thử lại vài lần.
+- **`SilentGuard`** (lib/stt/soniox.dart), tính theo âm thanh đã gửi, cho từng micro. Mở phiên mới khi: 10 giây không ra chữ mà trong 15
+  giây gần nhất có 4 giây tiếng nói (to hơn nền 6 dB, tối thiểu -45 dBFS); hoặc 20 giây không ra chữ mà ~cả 15 giây đều to (≥ -30 dBFS,
+  gió liên tục). Vẫn im thì chờ 20, 40, rồi 60 giây một lần. Có chữ là tính lại từ đầu. Mạng chậm / Soniox không báo tiến độ: không mở.
+- Kẹt mãi thì tốn thêm tối đa ~0,15 USD / giờ mỗi micro (0,0025 USD mỗi lần mở); 5 phút không ai nói thì app vẫn tự nghỉ như cũ.
+- **Đo 27/12 với Soniox thật, đúng lớp SonioxStream của app** (`tool/benchmark/silence_benchmark.dart`, từ sai so với phụ đề đã sửa):
+
+| File | Không có | Có |
+|---|---:|---:|
+| Nhiều gió, 170 giây | 72% (im từ giây 35) | 44%, 54% |
+| Yên tĩnh, 163 giây | 28%, 29% | 30%, 34% |
+
+  File yên tĩnh gần như không đổi, có lượt kém hơn chút (một câu ra nhầm tiếng Hàn sau khi mở lại). Mới đo trên hai file này.
+- **Đã thử và bỏ:** cho phiên mới nghe lại 10 giây vừa mất – 7 lần không cứu được chữ nào, Soniox không đuổi kịp nên app phải bỏ thêm
+  8–12 giây âm thanh.
+- Nhật ký: "Soniox (micro …): N giây có tiếng mà không ra chữ → mở phiên mới (lần N)". Test: sim_test/v544_test.dart (8).
+
+## Bản 5.43 – ngữ cảnh dài hơn, tên riêng tự ghi
+- **Ngữ cảnh cho model dịch: 12 câu trong 3 phút** (trước: 4 câu / 60 giây). Nhật ký thật 25–26/12: 78% số câu đã chạm mức 4 câu,
+  mà 4 câu đó thường chỉ dài ~24 giây, ~15 từ.
+- **Cài đặt → Hội thoại & giọng đọc → "Tên người, nơi hay nhắc tới"** (`knownNames`, tối đa 300 ký tự), ví dụ "Tuấn (뚜언), Minji
+  (민지)". Vào bối cảnh `terms` của Soniox và một dòng trong yêu cầu dịch. Nhật ký chỉ ghi số lượng tên.
+- **Đo 27/12** (82 câu tự soạn, Gemini 3.5 flash-lite, 반말, anh – em; Claude / GPT chưa đo vì key trên máy tính báo 401):
+
+| Nhóm câu | Bản 5.42 | 12 câu | 12 câu + tên |
+|---|---:|---:|---:|
+| Đầu mối ở xa hơn 4 câu | 26/48 | 42/48 | 28/32 |
+| Tên bị nghe sai | 6/18 | 5/18 | 12/12 |
+| Từ nghe nhầm, đầu mối ở gần | 80/81 | 81/81 | 54/54 |
+| Câu đúng, dễ bị sửa oan | 72/75 | 72/75 | 48/50 |
+
+- **Đã thử và bỏ:** luật cho model tự sửa từ nghe nhầm (không đúng thêm, lại sửa oan và bịa ở câu hỏng); câu tả chủ đề trong ngày
+  (tên đúng 18/18 nhưng câu khác bị kéo theo chủ đề: "ăn phố" → đường phố, 눈이 아파 → tuyết).
+- **Soniox:** thêm tên / chủ đề không làm nhận dạng tốt hơn hay kém đi rõ. **Danh sách địa danh không gây mất chữ:** 90 giây đầu
+  file nhiều gió, đo cùng lúc 4 kiểu (77 từ, không có, 64 từ, 13 từ), mỗi kiểu 2 lần, cả 8 lần ra y hệt nhau và im từ giây 34.
+- **Phát hiện:** sau giây 34 file đó vẫn có tiếng nói to như trước, nhưng Soniox không trả chữ nào nữa. Cùng âm thanh, cùng cấu
+  hình, 23–24/12 vẫn ra chữ tới cuối, nên nhiều khả năng phía Soniox đã đổi. Sửa ở bản 5.44.
+- Test: sim_test/v543_test.dart. Chạy lại bộ câu: `benchmark.dart --cases …/ctx_cases.jsonl --labels …/ctx_labels.jsonl --names "…"`.
+
+## Bản 5.42 – chỉ dịch tiếng từ tai nghe đã ổn định, đo micro, lưu đoạn nghe sai
+Nhật ký 25–26/12: lúc mới mở, app dịch cả tiếng thu bằng micro của máy khi tai nghe chưa nối xong. Trong 150 câu tiếng Việt lấy
+ngẫu nhiên, khoảng 1/5 có dấu hiệu nghe nhầm (đọc bằng mắt, không có ghi âm để so) dù đều thu bằng tai nghe; chưa biết lỗi ở tiếng
+tai nghe hay ở Soniox. Bản này bớt phần đầu và thu dữ liệu để trả lời phần sau.
+- **Chờ tai nghe** (mic_gate.dart, `micKind()` trong AudioEngine.kt): tai nghe thu ổn định 2 giây (vừa rớt trong 60 giây trước: 5 giây)
+  mới dịch. Trong lúc chờ vẫn gửi im lặng để luồng âm thanh liền. Quá 5 giây thì hiện dải kèm nút **Dùng micro máy này**, bíp / rung,
+  và máy kia cũng biết. Không áp dụng cho chế độ một máy, khi tự chọn loa điện thoại trong Chẩn đoán, hoặc khi bật "đọc ra loa khi
+  không có tai nghe" mà không có tai nghe nào.
+- **Đo micro mỗi phút trong nhật ký** (mic_stats.dart): nền ồn, độ to giọng, phần thời gian có tiếng, băng rộng / hẹp, vỡ tiếng, số câu,
+  độ chắc của Soniox, số câu bỏ theo lý do. Máy chủ ghi cả hai micro. Phút im lặng gộp lại. metrics_….jsonl có thêm `conf` cho từng câu.
+- **⋮ → Nghe sai – lưu đoạn vừa nói**: 30 giây âm thanh đúng như gửi Soniox + 15 câu gần nhất, gửi một file .zip. Không tự kèm nhật ký.
+- **Đo 27/12 trên hai file ghi âm bằng tai nghe** (app Ghi âm của Samsung, không qua KoVi Talk; người nói tự sửa đáp án, để trên máy):
+  tỉ lệ từ sai, chấm cùng một cách ("3만" và "3 man" tính như nhau). Đáp án gốc lấy từ Soniox rồi người nói sửa, nên có thể hơi lợi cho Soniox:
+
+| Máy nghe | Yên tĩnh /147 từ | Nhiều gió /154 từ |
+|---|---:|---:|
+| **Trực tiếp:** Soniox (như app) | 20–22% | 29–35% |
+| Trực tiếp: gemini-transcribe-live-1 | 35% | 87–90% |
+| Trực tiếp: gemini-3.5-transcribe-live | 38% | 88% |
+| Trực tiếp: gemini-4-live-translate (dịch thẳng sang tiếng Hàn) | 47% | 84% |
+| Trực tiếp: gemini-live-1 | 50–57% | 99% |
+| Trực tiếp: gemini-3.8-live | 54–67% | 95–98% |
+| Trực tiếp: gemini-4-live | 59–62% | 99% |
+| **Nghe trọn file:** Soniox | 18% | 23% |
+| gemini-4-neon (3 lần) | 20–24% | 44–47% |
+| gemini-helium (3 lần) | 20–29% | 40–55% |
+| gemini-4-hydrogen (3 lần) | 22–31% | 45–53% |
+| gemini-4-carbon (3 lần) | 25–30% | 42–57% |
+| gemini-3.8-flash (4 lần) | 26–31% | 53%, 2 lần không trả kết quả |
+| gemini-transcribe-1 / gemini-3.5-transcribe | 37–41% | 77–99% |
+
+  Neon nghe được gần đúng hai câu Soniox bỏ mất ở file yên tĩnh, nhưng hỏng nhiều câu khác. Cắt từng câu: Neon sai 26% và 57%,
+  chờ khoảng 6–7 giây mỗi câu. Khi gió to, các bản Gemini hay bịa thêm câu. Vẫn dùng Soniox.
+  Ba bản live trò chuyện thử ba cách: mặc định, tăng độ nhạy phát hiện tiếng nói, và tự báo đầu/cuối câu; cách nào khi gió to cũng bỏ gần hết.
+  Google không có chỗ chọn tiếng Việt cho ba bản này, nên hay nghe ra tiếng Tây Ban Nha, tiếng Hàn. Bản Live Translate cũng tự đoán tiếng,
+  khi gió to nó bịa cả câu tiếng Anh.
+- Nhật ký sự kiện của một phiên gửi tối đa 6000 dòng (trước 3000, phiên 10 tiếng bị cắt đầu).
+- Test: test/mic_quality_test.dart (6), sim_test/v542_test.dart (5). Bộ đầy đủ 446/446, `flutter test` 132/132. Máy ảo: dải chờ, nút dùng
+  micro máy, lưu và mở bảng chia sẻ. Chưa thử với tai nghe Bluetooth thật (máy ảo không có).
+
+## Bản 5.41 – gửi nhật ký theo ngày
+- Hộp thoại "Gửi nhật ký lỗi" có hai kiểu: **Một phiên** (như cũ) và **Theo ngày** (từ ngày … đến ngày …, chỉ liệt kê ngày có phiên).
+  Mọi phiên trong khoảng đó vào một file, mới nhất trước, mỗi phiên kèm hội thoại của nó nếu bật; lỗi app / crash / lý do Android tắt
+  app lấy cả lúc không có phiên nào chạy. Phiên qua nửa đêm thuộc cả hai ngày. Tối đa 20 MB, quá thì bỏ phiên cũ nhất và ghi rõ.
+- **Giữ nhật ký lâu hơn:** trước chỉ giữ 10 phiên nên một ngày thử nhiều là mất phiên đầu ngày. Giờ giữ mọi phiên trong 14 ngày
+  (tối đa 100 phiên, ít nhất 10 phiên dù cũ). Hội thoại vì thế cũng nằm trên máy lâu hơn.
+- Logcat (nhật ký hệ thống Android) chỉ còn của lần mở app hiện tại, nên gửi ngày cũ thường không có phần này.
+- Sửa lỗi của 5.40: mẫu âm thanh .ogg không được xóa cùng phiên.
+- test/soniox_handover_test.dart: bài "đổi mạng 2 lần liền" chờ đúng 2 lần chuyển nên thỉnh thoảng trượt lúc máy bận (5.39 cũng vậy).
+- Bài "gói phụ đề hỏng" (link_session_sim_test) gửi trước khi máy chủ giả nối xong nên cũng thỉnh thoảng trượt: đã sửa bài thử.
+- Test: sim_test/v541_test.dart (7), test/send_log_test.dart (6). Bộ đầy đủ 435/435, `flutter test` 126/126. Máy ảo: gửi ngày 24/12 đúng 2 phiên.
+
+## Bản 5.40 – tiết kiệm pin máy chủ: luôn nén âm thanh, máy khách tự nén
+Máy khách (Galaxy Tab S10+ không SIM) chỉ ra mạng qua máy chủ, nên 4G và điểm phát phải ở máy chủ. Bản này giảm lượng dữ liệu
+và việc máy chủ phải làm, kể cả lúc tắt màn hình.
+- **Cài đặt "Âm thanh gửi đi": Nén (mặc định) / Không nén.** Nén = Opus 64 kbps suốt phiên (5.33 chỉ nén khi mạng yếu): khoảng
+  60 MB mỗi giờ thay vì 230 MB. Mạng yếu thì vẫn hạ xuống 32 kbps. Chọn trên máy chủ, máy khách làm theo.
+- **Máy khách tự nén** (gói audioOpus, protocol.dart), máy chủ chỉ đóng vỏ Ogg rồi gửi Soniox, không giải nén; độ to đi kèm
+  từng gói để lọc "một tiếng nói lọt hai micro". Máy chủ xin kiểu gửi bằng lệnh {codec, kbps}; bật nghe trực tiếp máy khách,
+  Soniox không nhận Opus hoặc bộ mã hóa hỏng thì về âm thanh gốc. Hai máy khác bản vẫn nối được, máy khách gửi âm thanh gốc.
+- **Không cắt lúc im lặng:** máy khách hay nói nhỏ, cắt theo độ to dễ mất chữ.
+- **Vì sao 64 chứ không phải 32 kbps** – Soniox thật 24/12, mỗi kiểu 2 lượt. Bản nói nhỏ là bản ghi thật giảm 20 dB, có thêm ồn nền:
+
+| Bản thử | Không nén | Opus 32 kbps | Opus 64 kbps |
+|---|---:|---:|---:|
+| Yên tĩnh – số từ lệch bản đối chiếu /160 | 58–59 | 57–58 | 57–58 |
+| Nhiều gió – số từ lệch /349 | 107–113 | 95–101 | 105–112 |
+| Nói nhỏ – số từ khác bản nói to không nén /133 | 32–33 | 39–40 | 29–32 |
+| Tiếng Hàn nói nhỏ (giọng máy, 25 câu) – lỗi ký tự | 2,3% | 2,3% | 2,3% |
+
+  Bản đối chiếu cũng do máy nghe nên chỉ dùng để so ba cột với nhau.
+- **Đo lại 24/12 bằng giọng người thật có người chép chữ**, nén bằng bộ mã hóa thật của Android (tool/emulator_crash_test/encode_main.dart),
+  Soniox thật, mỗi kiểu 2 lượt. "Nhỏ" là cùng đoạn đó giảm 20 dB, thêm ồn nền:
+
+| Đoạn thử | Không nén | Opus 64 kbps |
+|---|---:|---:|
+| Tiếng Việt (8 người miền Nam trả lời phỏng vấn, 122 giây) – sai số từ /427 | 44, 44 | 43, 43 |
+| Tiếng Việt, nhỏ | 46, 44 | 44, 42 |
+| Tiếng Hàn (video nói về mỹ phẩm, 118 giây) – sai số chữ /629 | 32, 29 | 32, 29 |
+| Tiếng Hàn, nhỏ | 34, 32 | 33, 33 |
+
+  Phần lớn chỗ "sai" tiếng Việt là tiếng đệm (á, ờ, nó nó) mà người chép bỏ qua: không tính chúng thì còn 7–8%. Âm thanh gốc: ViMD
+  (nguyendv02/ViMD_Dataset, chỉ dùng phi thương mại) và mẫu công khai của Nexdata, để trên máy, không đưa vào repo.
+- **Bớt việc chạy ngầm:** hẹn giờ chốt câu (20 lần/giây mỗi micro) chỉ chạy khi có câu dở; màn hình tắt thì không cập nhật giao
+  diện dày, đọc đường âm thanh 3 giây một lần; luồng phát không tự dậy 10 lần/giây.
+- **Đo điện:** nhật ký có dòng "Điện đang dùng: màn hình tắt, đang dịch, nén, dữ liệu di động ~… mA (… W)" mỗi 5 phút và "Điện cả
+  phiên" lúc kết thúc (lib/diagnostics/power_meter.dart). Lúc sạc thì không tính.
+- **Bộ mã hóa Android trả gói trễ một nhịp** ở 64 kbps (chỉ chờ 2 ms): chờ tối đa 25 ms cho đủ gói, không còn trễ thêm 100 ms.
+- Mẫu 15 giây của máy khách lưu dạng .ogg khi đang nén.
+- Test: sim_test/v540_test.dart (19). Bộ đầy đủ 428/428, `flutter test` 120/120. Máy ảo (tool/emulator_crash_test/both_main.dart, cả hai
+  vai trên một máy, bộ mã hóa thật): 64,5 kbps, giải mã đúng, 638 gói không mất gói nào, tắt màn hình vẫn chạy.
+- **Chưa đo trên hai máy thật:** đỡ được bao nhiêu pin (mục 1.45–1.47 trong KIEM_THU_THIET_BI.md).
+
+## Bản 5.39 – không bỏ oan câu nói hẳn bằng tiếng Anh
+- Người dùng hay chêm tiếng Anh, có lúc nói cả câu tiếng Anh. Câu chêm vẫn tính là tiếng Việt nên không bị ảnh hưởng. Câu 100% tiếng
+  Anh thì luật "một tiếng nói lọt vào cả hai micro" của 5.38 có thể bỏ nhầm khi micro kia nghe lọt thành tiếng Hàn. Giờ micro nghe
+  tiếng Anh to hơn 3 dB thì giữ câu tiếng Anh, bỏ câu ở micro kia.
+- Soniox thật, giọng máy đọc kiểu người Việt, gợi ý vi+en: đúng 6/6 câu chêm ("Anh book vé rồi nhé, em check email đi") và 6/6 câu
+  thuần tiếng Anh.
+- Còn giữ nguyên từ trước: câu tiếng Anh rất ngắn (tối đa 3 từ) nói đúng lúc tai nghe đang đọc bản dịch bị coi là tiếng vọng.
+- Test: test/v538_test.dart thêm 2 (13). Bộ đầy đủ 409/409, `flutter test` 120/120.
+
+## Bản 5.38 – một tiếng nói chỉ dịch một lần, địa danh có sẵn, số kiểu Hàn
+Từ hội thoại thật sáng 24/12 (134 câu, chấm theo ngữ cảnh vì nhật ký không có âm thanh).
+- **Một tiếng nói lọt vào cả hai micro:** 18/20 câu của máy khách bị máy chủ nghe cùng lúc, nhiều câu thành nghĩa khác hẳn
+  ("안녕하세요" → "I know I see you") mà vẫn được dịch và đọc. Bản cũ chỉ bỏ câu tiếng Anh khi micro kia to hơn 6 dB. Giờ
+  (HostPipeline._dropDuplicate) hai câu bắt đầu và dừng gần như cùng lúc thì chỉ giữ một: bỏ bên nhỏ hơn 6 dB; to ngang nhau thì
+  bỏ câu tiếng Anh, giữ câu đúng tiếng của người dùng micro đó; hai câu giống nhau thì giữ bên to hơn. Câu thua đã gửi đi dịch
+  thì rút lại. Hai người nói cùng lúc, mỗi người một thứ tiếng và to ngang nhau thì vẫn dịch cả hai.
+  Nhật ký: "Một tiếng nói lọt vào cả hai micro → bỏ câu ở micro … (chênh … dB)".
+- **Không phải do gợi ý ngôn ngữ:** Soniox thật, giọng máy tiếng Hàn, gợi ý vi+en hay vi+ko+en đều ra đúng 13/13 câu là tiếng Hàn.
+- **Địa danh có sẵn** (lib/stt/builtin_terms.dart, 32 nơi ở Hàn, KTX, 6 nơi ở Việt Nam), chỉ dùng cho nhận dạng. Soniox thật: tên trong câu tiếng Việt sai
+  1/38 (không có từ khóa: 13/38); tiếng Hàn "이천 가려면" trước ra "2,000 가려면", giờ đúng, "이천 원" vẫn ra 2,000원. File từ
+  khóa riêng vẫn dùng được và được ưu tiên.
+- **Số:** bản tiếng Hàn viết kiểu Việt "1.322.400" được đổi thành "1,322,400". Bỏ hai kiểu báo nhầm "Con số không khớp"
+  ("1 triệu 322.400", "2 máy" → "두 기기").
+- **Benchmark Gemini 24/12** (key trả phí; 162 câu, anh – em, 반말). Claude và GPT đo 19/12:
+
+| Model | Đạt /162 | Chữ đầu (giây) | Ghi chú |
+|---|---:|---:|---|
+| gpt-6-luna | 160 | 0,66 | |
+| gemini-4-hydrogen | 160 | 1,9 | |
+| claude-haiku-5-5 | 159 | 0,62 | |
+| gemini-3.8-flash | 159 | 2,0 | |
+| gemini-3.5-flash | 157 | 0,92 | lẫn chữ Việt trong câu Hàn |
+| gemini-3.6-flash | 157 | 0,92 | lẫn chữ Việt / Nga trong câu Hàn |
+| gemini-helium | 157 | 1,6 | |
+| gemini-3.5-flash-lite | 150 | 0,59 | sai xưng hô anh / em |
+
+  gemini-4-neon, gemini-4-carbon, gemini-3.7-flash, gemini-3.1-pro-preview: chữ đầu 3–4 giây, không hợp hội thoại.
+- Test: test/v538_test.dart (11). Bộ đầy đủ 407/407, `flutter test` 118/118, translator_core 52/52.
+- **Chưa thử trên hai máy thật:** mục 1.41–1.43 trong KIEM_THU_THIET_BI.md.
+
+## Bản 5.37 – máy khách tự nối lại, không phải chạm vào máy khách
+Từ nhật ký hai máy sáng 24/12 (bản 5.36): 6 lần điểm phát tắt rồi bật lại, máy khách đều nhảy sang Wi-Fi nhà. App đang hiện trên
+màn hình thì tự nối lại sau 10–13 giây. App bị ẩn hoặc màn hình tắt thì chờ 43–96 giây, tới lúc người dùng mở app.
+- **Nguyên nhân:** 5.36 chỉ cho tự xin chuyển Wi-Fi khi app đang hiện, vì sợ hộp thoại của Android bật lên lung tung. Mã nguồn
+  Android cho thấy: app có dịch vụ chạy nền vẫn được xin; từ Android 13, mạng có mật khẩu đã được đồng ý một lần thì xin lại
+  không hiện hộp thoại.
+- **Giờ (Android 13+, đã bấm "Kết nối" một lần với điểm phát này):** ở nhầm Wi-Fi 3 giây, hoặc không có Wi-Fi 8 giây, là tự xin,
+  kể cả khi app ẩn / tắt màn hình. Chưa thấy điểm phát thì nghỉ 5 giây rồi tìm tiếp; sau 15 lần thì nghỉ 60 giây, tìm tới khi kết
+  thúc phiên. Android từ chối nhanh (dưới 15 giây) hai lần liền thì coi như người dùng bấm Hủy, thôi tự hỏi.
+- **Android 10–12, hoặc chưa từng đồng ý:** app hiện trên màn hình thì như 5.36; chạy nền thì chỉ xin một lần mỗi lần rớt.
+- **Đúng Wi-Fi mà máy chủ im** (09:46, máy chủ đổi chế độ tối): gắn lại Wi-Fi không được thì tự rời mạng rồi vào lại, như khi bấm
+  "Nối lại" lần hai. Tối đa 3 lần mỗi lần rớt.
+- App nhớ cổng mạng của điểm phát vừa vào, nên điểm phát đổi địa chỉ cũng không bị tưởng là nhầm mạng.
+- **Đổi lại:** trong phiên, máy khách luôn bị kéo về điểm phát của máy chủ. Muốn dùng Wi-Fi khác thì kết thúc phiên trước.
+- Test: sim_test/v537_test.dart (10). Bộ đầy đủ 396/396, `flutter test` 107/107. Máy ảo Android 17 đang tắt màn hình: tự vào lại
+  Wi-Fi và tự nối lại máy chủ, không chạm vào máy.
+- **Chưa thử trên hai máy thật:** mục 1.38–1.40 trong KIEM_THU_THIET_BI.md. Máy ảo không tắt được Wi-Fi của nó như tắt điểm phát,
+  nên cảnh "điểm phát tắt lâu rồi bật lại" mới chỉ có test mô phỏng.
+
+## Bản 5.36 – nối lại không cần quét mã, hết báo nhầm "mạng chậm"
+Từ nhật ký hai máy tối 23/12 (Galaxy S20 FE làm máy chủ, Galaxy Tab S10+ làm máy khách, bản 5.35).
+- **Máy khách nhảy sang Wi-Fi khác rồi ở lì đó** (3/4 lần rớt, 30–58 giây): điểm phát tắt vài giây, Android chuyển sang
+  Wi-Fi khác có internet và không tự quay lại dù mạng của máy chủ đã lưu. Quét lại mã hay "Lưu Wi-Fi" đều không đổi được mạng.
+  Giờ app xin Android chuyển thẳng sang điểm phát (WifiLink.joinHost, WifiNetworkSpecifier): tự xin sau 8 giây nếu app đang
+  hiện trên màn hình (tối đa 3 lần, bấm Hủy thì thôi), hoặc khi bấm nút **"Nối lại"**. Lần đầu Android hỏi "Kết nối"; máy ảo
+  Android 17: lần sau không hỏi nữa, vào mạng sau 2,8 giây.
+- Mất Wi-Fi mà không nhảy sang mạng khác thì để Android tự vào lại như cũ (app không tự mở hộp thoại); nút "Nối lại" vẫn dùng
+  được.
+- **Đổi lại:** vào điểm phát theo cách này thì mạng chỉ dành cho KoVi Talk, app khác trên máy khách có thể không có internet
+  cho tới khi kết thúc phiên.
+- **Đúng Wi-Fi mà không nối được** (22:12, lúc điện thoại đứng vì đổi chế độ tối): 8 giây thì tự gắn lại Wi-Fi rồi nối lại từ
+  đầu. Đo trên máy ảo: đổi chế độ tối chỉ làm app khựng 0,12 giây, tức cả điện thoại đứng chứ không phải app.
+- **Báo nhầm "mạng gửi lên chậm"** (8/8 lần, 11–16 giây sau khi nối Soniox): Soniox chỉ báo tiến độ khi nhận thêm âm thanh, lúc
+  im gom ~1,1 giây mới báo. App chỉ cho 1,5 giây âm thanh đi trước nên ngừng gửi để chờ, hai bên chờ nhau; app bỏ âm thanh và
+  chuyển âm thanh nhẹ oan. Giờ đoạn im được đi trước 3 giây, chờ quá 0,5 giây thì vẫn gửi một gói. Đang nói thì giữ mức cũ.
+  Mạng yếu thật mà phải bỏ bớt thì bỏ đoạn im trước. Soniox thật (tool/benchmark/quiet_benchmark.dart), im 31–35 giây có ồn rồi
+  nói: bản cũ bỏ 12,8 giây và sai câu đầu ("Em lên xe rồi nhé"), bản mới bỏ 0 và đúng cả câu.
+- **Máy chủ:** điểm phát tắt trong lúc Wi-Fi đang bật thì nhắc tắt Wi-Fi rồi bật lại điểm phát; gợi ý Auto Hotspot của Samsung.
+- **Nhật ký thêm:** "Chưa nối được tới …: lý do (lần n)", "App bị đứng khoảng … giây", "vừa đổi chế độ sáng / tối".
+- Test: sim_test/v536_test.dart (12). Bộ đầy đủ 386/386, `flutter test` 107/107.
+- **Chưa thử trên hai máy thật:** mục 1.33–1.37 trong KIEM_THU_THIET_BI.md.
+
 ## Bản 5.35 – gửi bù âm thanh máy khách sau khi rớt kết nối
 - **Vì sao:** Wi-Fi giữa hai máy khựng thì app chờ 5 giây không nhận được gì mới ngắt rồi nối lại. Lời người Hàn nói trong
   khoảng đó (đã gửi vào đường truyền cũ, hoặc thu lúc chưa nối lại) mất hẳn. Khựng ngắn không ngắt kết nối thì trước giờ
@@ -376,7 +603,7 @@ không phải lúc đọc.
 **Thử với Soniox thật (23/12, tool/benchmark/stt_benchmark.dart, gửi đúng nhịp nói, cùng gói cấu hình với app):**
 - **Soniox nhận Ogg/Opus gửi dần theo thời gian thực** (audio_format "auto"): chạy trọn 163 và 256 giây, ~32–36 kbps, không
   lỗi. Có hay không có trang hết luồng (EOS) kết quả như nhau. Trên hai file ghi âm (yên tĩnh / nhiều gió, không có đáp án
-  chuẩn nên chỉ so bằng mắt) chữ của Opus, PCM và mu-law gần như nhau: lợi ích đo được của Opus là nhẹ một nửa, chưa thấy
+  chuẩn nên chỉ so bằng mắt) chữ của Opus, PCM và mu-law gần như nhau (5.40 đo lại bằng số: nói nhỏ thì Opus 32 kbps kém hơn một chút, xem bảng ở bản 5.40): lợi ích đo được của Opus là nhẹ một nửa, chưa thấy
   chính xác hơn mu-law.
 - **Soniox dịch thẳng chỉ trả chữ dịch đã chốt**, chưa từng thấy chữ dịch tạm (5 phiên). Vì vậy lỗi "khung chữ gốc xóa chữ
   dịch tạm" trong nhận xét 23/12 không xảy ra với Soniox hiện nay; vẫn sửa để phòng khi Soniox đổi cách trả.

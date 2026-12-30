@@ -124,7 +124,12 @@ class RawServer {
             final hostNonce = LinkAuth.nonce();
             p.send(Packet(PacketType.authOk, 0, nowMs(),
                 LinkAuth.body({'v': 2, 'n': hostNonce, 'p': LinkAuth.hostProof(secret, guestNonce, hostNonce)})));
-            p.send(Packet.hello('host', nowMs()));
+            // Như máy chủ thật: chỉ chào sau khi máy khách đã chứng minh khóa
+            Timer.periodic(const Duration(milliseconds: 5), (h) {
+              if (!p.closed && !p.received.any((x) => x.type == PacketType.authProof)) return;
+              h.cancel();
+              if (!p.closed) p.send(Packet.hello('host', nowMs()));
+            });
           }
         }
       });

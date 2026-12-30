@@ -3,6 +3,7 @@ enum AppLifecycleState { detached, resumed, inactive, hidden, paused }
 
 mixin WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {}
+  void didChangePlatformBrightness() {}
 }
 
 class WidgetsBinding {

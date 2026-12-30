@@ -49,6 +49,22 @@ final RegExp _letter = RegExp(r'[\p{L}\p{N}]', unicode: true);
 /// từ đếm quen thuộc ("두 명", "세 시", "이 층").
 final RegExp _koCounter = RegExp(r'^ ?(개|명|시|분|번|잔|병|장|권|살|달|일|월|층|호|원|인분|그릇|마리|대|주|년|가지|곳|사람|시간|번째|째)');
 
+/// "두", "세" đứng riêng trước một danh từ gần như luôn là số ("두 기기"), khác với "한", "네", "이"…
+const Set<String> _koOnlyNumber = {'두', '세'};
+final RegExp _koNoun = RegExp('^ [가-힣]');
+
+final RegExp _dotGroups = RegExp(r'(?<![\d.,])\d{1,3}(?:\.\d{3})+(?![\d]|[.,]\d)');
+
+/// Số viết kiểu Việt trong bản tiếng Hàn → kiểu Hàn: "1.322.400" → "1,322,400" (người Hàn và giọng đọc hiểu dấu chấm là
+/// thập phân). Chỉ một nhóm ("18.400") thì chỉ đổi khi câu gốc tiếng Việt viết y như vậy.
+String localThousands(String text, String source, String targetLang) {
+  if (targetLang != 'ko' || !text.contains('.')) return text;
+  return text.replaceAllMapped(_dotGroups, (m) {
+    final n = m.group(0)!;
+    return '.'.allMatches(n).length > 1 || source.contains(n) ? n.replaceAll('.', ',') : n;
+  });
+}
+
 bool _containsWord(String text, String word, String lang) {
   var from = 0;
   while (true) {
@@ -59,7 +75,7 @@ bool _containsWord(String text, String word, String lang) {
     if (before) {
       if (lang == 'vi') {
         if (rest.isEmpty || !_letter.hasMatch(rest[0])) return true;
-      } else if (word.length > 1 || _koCounter.hasMatch(rest)) {
+      } else if (word.length > 1 || _koCounter.hasMatch(rest) || (_koOnlyNumber.contains(word) && _koNoun.hasMatch(rest))) {
         return true;
       }
     }

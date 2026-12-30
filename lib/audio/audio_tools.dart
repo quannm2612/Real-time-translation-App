@@ -53,8 +53,13 @@ class BandwidthMeter {
     voicedFrames++;
   }
 
+  /// Số đo do máy kia gửi sang (5.40: máy khách tự nén nên máy chủ không có âm thanh gốc để đo).
+  double? reported;
+
   /// Tỉ lệ năng lượng trên 5 kHz (null khi chưa đủ dữ liệu).
-  double? get ratio => voicedFrames < minVoicedFrames || _totalEnergy <= 0 ? null : _hfEnergy / _totalEnergy;
+  double? get ratio => reported ?? _measured;
+
+  double? get _measured => voicedFrames < minVoicedFrames || _totalEnergy <= 0 ? null : _hfEnergy / _totalEnergy;
 
   /// true = băng hẹp, false = băng rộng, null = chưa đủ dữ liệu (cần nói khoảng 3 giây).
   bool? get narrowband {
@@ -66,6 +71,7 @@ class BandwidthMeter {
     _hfEnergy = 0;
     _totalEnergy = 0;
     voicedFrames = 0;
+    reported = null;
   }
 }
 

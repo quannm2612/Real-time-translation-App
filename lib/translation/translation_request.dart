@@ -15,7 +15,7 @@ const String translationOpenTag = '<dich>';
 const String translationCloseTag = '</dich>';
 
 /// Thông điệp gửi model = thông điệp của translator_core (giống bản Windows) + xưng hô + ngữ cảnh + yêu cầu đặt trong
-/// thẻ. [address] = '' thì không thêm dòng xưng hô.
+/// thẻ. [address] = '' thì không thêm dòng xưng hô. [knownNames]: tên người, nơi hay nhắc tới (Cài đặt).
 String buildTranslationMessage(
   String text,
   String sourceLang,
@@ -26,6 +26,7 @@ String buildTranslationMessage(
   String address = '',
   bool speakerIsHost = true,
   List<ContextLine> context = const [],
+  String knownNames = '',
 }) {
   var base = buildUserMessage(
     text,
@@ -40,8 +41,10 @@ String buildTranslationMessage(
       : addressRule(address,
           speakerIsHost: speakerIsHost, sourceLang: sourceLang, targetLang: targetLang, koreanRegister: koreanRegister);
   final ctx = contextBlock(context);
+  final names = knownNamesRule(knownNames);
   final extra = [
     if (rule != null) rule,
+    if (names.isNotEmpty) names,
     if (ctx.isNotEmpty) 'Các câu vừa nói trước đó (chỉ để hiểu ngữ cảnh, KHÔNG dịch):\n$ctx',
     if (ctx.isNotEmpty) 'Chỉ dịch câu sau:',
   ].join('\n');
