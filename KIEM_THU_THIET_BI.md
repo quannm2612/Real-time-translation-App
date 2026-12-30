@@ -46,7 +46,7 @@ Phần lớn lỗi "tự nhiên ngừng dịch" trên Samsung là do các cài �
 | 1.10 | (5.29) Nói chuyện 5 phút với suy nghĩ Tắt, rồi 5 phút với "Theo mặc định của model" | So hai dòng "Độ trễ CẢ PHIÊN" trong nhật ký; bản dịch không kém đi thì để Tắt |
 | 1.11 | (5.29) Nói các câu một từ: "Ừ", "응", "왜", "진짜", "배고파" | Bản dịch hiện trong ~2 giây, không câu nào đứng 4 giây |
 | 1.12 | (5.30) Một máy, không tai nghe: hai người lần lượt bấm nút và nói 5 câu mỗi bên | Dịch đúng chiều, đọc ra **loa ngoài** đúng giọng Việt / Hàn, đủ to ở khoảng cách 1 mét |
-| 1.13 | (5.30) Như 1.12 nhưng đang nối Galaxy Buds | Tiếng vẫn ra loa ngoài, micro điện thoại vẫn nghe rõ |
+| 1.13 | (5.30) Như 1.12 nhưng đang nối tai nghe Bluetooth | Tiếng vẫn ra loa ngoài, micro điện thoại vẫn nghe rõ |
 | 1.14 | (5.30) Vừa kết thúc phiên hai máy thì mở "Một điện thoại", và ngược lại | Micro chạy bình thường ở cả hai chế độ, tai nghe được dùng lại ở phiên hai máy |
 | 1.15 | (5.31) Một điện thoại → Tự động + Đọc ra loa, phòng yên tĩnh: hai người nói qua lại 5 câu mỗi bên | Nhận đúng ngôn ngữ, câu nằm đúng phía, đọc sau khi ngừng nói ~1 giây, **không dịch lại tiếng loa của chính nó** |
 | 1.16 | (5.31) Như 1.15, trả lời ngay khi máy vừa đọc xong | Không mất chữ đầu câu. Hay mất thì báo lại để giảm thời gian chờ |
@@ -158,7 +158,7 @@ Phần lớn lỗi "tự nhiên ngừng dịch" trên Samsung là do các cài �
 | 4.2f | Đang đeo tai nghe, gọi điện thoại cho máy chủ, nghe 30 giây rồi cúp | Trong ~15 giây tiếng về lại tai nghe (có thể thấy "headset_stuck_restart" trong nhật ký) | Gửi nhật ký máy chủ |
 | 4.2g | Dịch 15 phút bình thường (cả hai cùng nói), rồi Gửi nhật ký máy chủ | Có dòng "Độ trễ 5 phút qua – Đối tác→Tôi … \| Tôi→Đối tác …"; có dòng "Soniox (micro Tôi): đang dùng stt-rt-v6 – v6 + bối cảnh" (và micro Đối tác); nếu thấy "không nhận cấu hình" thì gửi nhật ký ngay | Gửi nhật ký máy chủ để so độ trễ hai chiều |
 | 4.2h | (5.25) Trên **máy khách**: Cài đặt → tốc độ đọc 0.8, tắt "Giữ màn hình sáng", rồi vào phiên | Máy khách đọc chậm hơn rõ; màn hình máy khách tự tắt theo hẹn giờ của máy | |
-| 4.2i | (5.27) Đeo Buds, máy chủ gọi điện 30 giây rồi cúp, đối tác nói liền 5 câu đánh số | Nghe đủ 5 câu (câu đầu có thể trễ tới 10 giây), không câu nào ra loa, không đọc lặp | Gửi nhật ký máy chủ; tìm "TTS drop" và "headset_stuck" |
+| 4.2i | (5.27) Đeo tai nghe Bluetooth, máy chủ gọi điện 30 giây rồi cúp, đối tác nói liền 5 câu đánh số | Nghe đủ 5 câu (câu đầu có thể trễ tới 10 giây), không câu nào ra loa, không đọc lặp | Gửi nhật ký máy chủ; tìm "TTS drop" và "headset_stuck" |
 | 4.3 | Phiên chạy khi chưa đeo tai nghe | Banner "Chưa dùng được tai nghe"; **không đọc ra loa** (trừ khi bật trong Cài đặt) | |
 | 4.4 | Có cuộc gọi đến (nghe máy 30 giây rồi cúp) trên từng máy | Tạm dừng, máy kia thấy thông báo; cúp máy thì **micro tự mở lại** và dịch tiếp | "phone_call", "resumed", "audio_restarted:hết cuộc gọi" |
 | 4.5 | Gọi Zalo / KakaoTalk (gọi qua app) giữa phiên | Như 4.4, hoặc báo "Micro đang bị app khác dùng"; tắt cuộc gọi là chạy lại | "mic_silenced", "mic_ok" |
