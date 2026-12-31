@@ -7,6 +7,8 @@
 /// OpenAI đọc được (.wav .m4a .mp3 .mp4 .ogg .webm .flac). Tham số khác:
 ///   --model gpt-transcribe (mặc định) | gpt-4o-transcribe | whisper-1 …  --langs vi,ko  --terms a,b,c  --prompt "…"
 ///   --runs N (chạy N lần, kết quả <name>_1 … <name>_N)
+///   --chunking auto (OpenAI tự cắt đoạn theo chỗ ngắt tiếng; bỏ trống thì cả file nghe như một khối, file dài dễ bị bỏ mất
+///   cả đoạn: đo 31/12 mất gần hết 4 phút có gió)
 /// Key: OPENAI_API_KEY trong biến môi trường hoặc tool/benchmark/keys.env.
 /// Kết quả: tool/benchmark/out/stt/<name>.txt (chữ) và <name>.json (gói trả về). Chấm: wer.dart với file .txt.
 library;
@@ -101,6 +103,7 @@ Future<void> main(List<String> argv) async {
     if (!multi && langs.isNotEmpty) 'language': langs.first,
     if (terms.isNotEmpty) 'keywords': terms,
     if (a['prompt'] != null) 'prompt': a['prompt']!,
+    if (a['chunking'] != null) 'chunking_strategy': a['chunking']!,
   };
 
   final client = HttpClient()..findProxy = HttpClient.findProxyFromEnvironment;

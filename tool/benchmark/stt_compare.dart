@@ -110,20 +110,29 @@ String transcriptFromJsonl(String jsonl) {
 
 /// Chuẩn hóa trước khi chấm: chữ thường, bỏ dấu câu, tách số khỏi chữ ("3만" → "3 만"), bỏ dấu phẩy / chấm trong số
 /// ("2,000" → "2000"). Không đổi số ↔ chữ: "ba" và "3" vẫn tính là khác, như nhau cho mọi máy nghe.
+/// Trong đáp án, `____` hoặc `...` là chỗ người nói không nghe rõ: thành [gapToken].
 List<String> normalizeWords(String s) {
-  var t = s.toLowerCase();
+  var t = s.toLowerCase().replaceAll(RegExp(r'_{2,}|\.{3,}|…'), ' $gapToken ');
   t = t.replaceAllMapped(RegExp(r'(\d)[.,](?=\d{3}(\D|$))'), (m) => m[1]!);
   t = t.replaceAll(RegExp(r'[^\p{L}\p{M}\p{N}\s]', unicode: true), ' ');
   t = t.replaceAllMapped(RegExp(r'(\p{N})(?=[\p{L}])|(\p{L}\p{M}*)(?=\p{N})', unicode: true), (m) => '${m[0]} ');
   return t.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
 }
 
-int _editDistance<T>(List<T> a, List<T> b) {
+/// Chỗ trống trong đáp án: khớp với bao nhiêu chữ nghe được cũng không tính lỗi, và không tính vào tổng số từ.
+const String gapToken = 'zzchotrongzz';
+
+/// Số lỗi (thay + thiếu + thừa) để biến đáp án [a] thành chữ nghe được [b]. Phần tử [gap] của [a] khớp 0..n phần tử của
+/// [b] không mất gì.
+int _editDistance<T>(List<T> a, List<T> b, T gap) {
   var prev = List<int>.generate(b.length + 1, (j) => j);
   for (var i = 1; i <= a.length; i++) {
-    final cur = List<int>.filled(b.length + 1, 0)..[0] = i;
+    final isGap = a[i - 1] == gap;
+    final cur = List<int>.filled(b.length + 1, 0)..[0] = isGap ? prev[0] : prev[0] + 1;
     for (var j = 1; j <= b.length; j++) {
-      cur[j] = min(min(prev[j] + 1, cur[j - 1] + 1), prev[j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1));
+      cur[j] = isGap
+          ? min(prev[j], cur[j - 1])
+          : min(min(prev[j] + 1, cur[j - 1] + 1), prev[j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1));
     }
     prev = cur;
   }
@@ -141,13 +150,16 @@ class ErrorRate {
 
 /// Tỉ lệ từ sai: (thay + thiếu + thừa) / số từ của đáp án.
 ErrorRate wordErrorRate(String reference, String hypothesis) {
-  final r = normalizeWords(reference), h = normalizeWords(hypothesis);
-  return ErrorRate(_editDistance(r, h), r.length);
+  final r = normalizeWords(reference), h = normalizeWords(hypothesis).where((w) => w != gapToken).toList();
+  return ErrorRate(_editDistance(r, h, gapToken), r.where((w) => w != gapToken).length);
 }
 
 /// Tỉ lệ ký tự sai, bỏ khoảng trắng: công bằng hơn cho tiếng Hàn (một "từ" tiếng Hàn dài, sai một âm là sai cả từ).
 ErrorRate charErrorRate(String reference, String hypothesis) {
-  List<String> chars(String s) => normalizeWords(s).join().runes.map(String.fromCharCode).toList();
-  final r = chars(reference), h = chars(hypothesis);
-  return ErrorRate(_editDistance(r, h), r.length);
+  List<String> chars(String s) => [
+        for (final w in normalizeWords(s))
+          if (w == gapToken) gapToken else ...w.runes.map(String.fromCharCode),
+      ];
+  final r = chars(reference), h = chars(hypothesis).where((c) => c != gapToken).toList();
+  return ErrorRate(_editDistance(r, h, gapToken), r.where((c) => c != gapToken).length);
 }

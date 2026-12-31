@@ -19,7 +19,7 @@ void main(List<String> args) {
     exit(2);
   }
   final reference = File(argv[0]).readAsStringSync();
-  print('Đáp án: ${normalizeWords(reference).length} từ');
+  print('Đáp án: ${normalizeWords(reference).where((w) => w != gapToken).length} từ đã nghe rõ');
   for (final path in argv.skip(1)) {
     final raw = File(path).readAsStringSync();
     final hyp = path.endsWith('.jsonl') ? transcriptFromJsonl(raw) : raw;

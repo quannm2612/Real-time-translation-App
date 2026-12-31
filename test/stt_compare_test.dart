@@ -97,4 +97,13 @@ void main() {
     expect(body, contains('filename="a.wav"'));
     expect(body.endsWith('\r\n--B--\r\n'), isTrue);
   });
+
+  test('chỗ trống ____ trong đáp án khớp với mọi chữ, không tính vào tổng', () {
+    final r = wordErrorRate('Đầu tiên ____ mình gặp nhau nhé', 'đầu tiên là mười giờ sáng mình gặp nhau nhé');
+    expect(r.errors, 0);
+    expect(r.total, 6);
+    expect(wordErrorRate('OK ____', 'OK').errors, 0);
+    expect(wordErrorRate('anh ... đi', 'em đi').errors, 1); // "anh" sai, chỗ trống không bù được
+    expect(charErrorRate('안녕 ____ 요', '안녕하세요').errors, 0);
+  });
 }
