@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import '../tool/benchmark/openai_file_benchmark.dart' show multipartBody, pcmToWav;
 import '../tool/benchmark/stt_compare.dart';
 
 void main() {
@@ -79,5 +80,21 @@ void main() {
     expect(r.total, 4);
     expect(charErrorRate('오늘 비가 와', '오늘 비 와').errors, 1);
     expect(wordErrorRate('', '').rate, 0);
+  });
+
+  test('gửi trọn file: bọc WAV đúng đầu file, multipart gửi mảng dạng ten[]', () {
+    final wav = pcmToWav(Uint8List(32000));
+    final h = ByteData.sublistView(wav);
+    expect(ascii.decode(wav.sublist(0, 4)), 'RIFF');
+    expect(ascii.decode(wav.sublist(8, 16)), 'WAVEfmt ');
+    expect(h.getUint32(24, Endian.little), 16000);
+    expect(h.getUint32(40, Endian.little), 32000);
+    expect(wav.length, 44 + 32000);
+
+    final body = utf8.decode(multipartBody('B', {'model': 'gpt-transcribe', 'languages': ['vi', 'ko']}, 'a.wav', Uint8List.fromList([65])));
+    expect(body, contains('name="model"\r\n\r\ngpt-transcribe\r\n'));
+    expect('name="languages[]"'.allMatches(body).length, 2);
+    expect(body, contains('filename="a.wav"'));
+    expect(body.endsWith('\r\n--B--\r\n'), isTrue);
   });
 }

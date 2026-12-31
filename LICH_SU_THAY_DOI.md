@@ -444,7 +444,8 @@ tai nghe hay ở Soniox. Bản này bớt phần đầu và thu dữ liệu đ�
   máy nghe trực tiếp của OpenAI (mặc định `gpt-live-transcribe`, gợi ý vi + ko, đổi 16 → 24 kHz), cùng nhịp 100 ms như
   stt_benchmark.dart. `tool/benchmark/wer.dart <đáp án> <kết quả…>` chấm tỉ lệ từ sai và ký tự sai cho cả file Soniox lẫn
   OpenAI bằng cùng một cách (số có thể lệch với bảng trên vì cách chuẩn hóa khác: chấm lại Soniox để so). Test:
-  test/stt_compare_test.dart (5).
+  test/stt_compare_test.dart (6). Máy cloud không mở được WebSocket, nên có thêm `openai_file_benchmark.dart`: gửi trọn file qua
+  HTTPS (mặc định `gpt-transcribe`), để so với dòng "Nghe trọn file" ở bảng trên.
 - Nhật ký sự kiện của một phiên gửi tối đa 6000 dòng (trước 3000, phiên 10 tiếng bị cắt đầu).
 - Test: test/mic_quality_test.dart (6), sim_test/v542_test.dart (5). Bộ đầy đủ 446/446, `flutter test` 132/132. Máy ảo: dải chờ, nút dùng
   micro máy, lưu và mở bảng chia sẻ. Chưa thử với tai nghe Bluetooth thật (máy ảo không có).
