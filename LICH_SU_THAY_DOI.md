@@ -440,6 +440,11 @@ tai nghe hay ở Soniox. Bản này bớt phần đầu và thu dữ liệu đ�
   Ba bản live trò chuyện thử ba cách: mặc định, tăng độ nhạy phát hiện tiếng nói, và tự báo đầu/cuối câu; cách nào khi gió to cũng bỏ gần hết.
   Google không có chỗ chọn tiếng Việt cho ba bản này, nên hay nghe ra tiếng Tây Ban Nha, tiếng Hàn. Bản Live Translate cũng tự đoán tiếng,
   khi gió to nó bịa cả câu tiếng Anh.
+- **Bộ đo thêm OpenAI (31/12, chưa chạy vì chưa có key):** `tool/benchmark/openai_stt_benchmark.dart` gửi cùng file ghi âm vào
+  máy nghe trực tiếp của OpenAI (mặc định `gpt-live-transcribe`, gợi ý vi + ko, đổi 16 → 24 kHz), cùng nhịp 100 ms như
+  stt_benchmark.dart. `tool/benchmark/wer.dart <đáp án> <kết quả…>` chấm tỉ lệ từ sai và ký tự sai cho cả file Soniox lẫn
+  OpenAI bằng cùng một cách (số có thể lệch với bảng trên vì cách chuẩn hóa khác: chấm lại Soniox để so). Test:
+  test/stt_compare_test.dart (5).
 - Nhật ký sự kiện của một phiên gửi tối đa 6000 dòng (trước 3000, phiên 10 tiếng bị cắt đầu).
 - Test: test/mic_quality_test.dart (6), sim_test/v542_test.dart (5). Bộ đầy đủ 446/446, `flutter test` 132/132. Máy ảo: dải chờ, nút dùng
   micro máy, lưu và mở bảng chia sẻ. Chưa thử với tai nghe Bluetooth thật (máy ảo không có).
